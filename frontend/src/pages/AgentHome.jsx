@@ -32,12 +32,8 @@ import mapArrowIcon from '../assets/agent/map-arrow.svg'
 import storeCheckIcon from '../assets/agent/store-check.svg'
 import storeNextIcon from '../assets/agent/store-next.svg'
 import storePendingIcon from '../assets/agent/store-pending.svg'
-import navHomeIcon from '../assets/agent/nav-home.svg'
-import navTransactIcon from '../assets/agent/nav-transact.svg'
-import navCustomersIcon from '../assets/agent/nav-customers.svg'
-import navOnboardIcon from '../assets/agent/nav-onboard.svg'
-import navLedgerIcon from '../assets/agent/nav-ledger.svg'
 import AgentCustomersPage from './AgentCustomersPage'
+import AgentBottomNav from '../components/AgentBottomNav'
 
 const money = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {
@@ -853,6 +849,11 @@ export default function AgentHome({ user, onLoggedOut }) {
           setSelectedTx(null)
           setActiveTab('ledger')
         }}
+        onNavigateCustomers={() => {
+          setDuplicateReceiptTx(null)
+          setSelectedTx(null)
+          setActiveTab('customers')
+        }}
       />
     )
   }
@@ -1456,75 +1457,14 @@ export default function AgentHome({ user, onLoggedOut }) {
         </main>
 
         {/* Fixed Bottom Navigation */}
-        <nav className="agent-bottom-nav" data-node-id="4:1921" aria-label="Agent Navigation">
-          <button
-            type="button"
-            className={`agent-nav-link ${activeTab === 'home' ? 'is-active' : ''}`}
-            onClick={() => setActiveTab('home')}
-            data-node-id="4:1923"
-          >
-            <div className="agent-nav-icon-wrap" data-node-id="4:1924">
-              <img src={navHomeIcon} alt="" width="16.5" height="16.5" />
-            </div>
-            <span className="agent-nav-text" data-node-id="4:1927">Home</span>
-          </button>
-
-          <button
-            type="button"
-            className={`agent-nav-link ${activeTab === 'transact' ? 'is-active' : ''}`}
-            onClick={() => {
-              setActiveTab('transact')
-            }}
-            data-node-id="4:1928"
-          >
-            <div className="agent-nav-icon-wrap" data-node-id="4:1929">
-              <img src={navTransactIcon} alt="" width="20.17" height="14.67" />
-            </div>
-            <span className="agent-nav-text" data-node-id="4:1932">Transact</span>
-          </button>
-
-          <button
-            type="button"
-            className={`agent-nav-link ${activeTab === 'customers' ? 'is-active' : ''}`}
-            onClick={() => {
-              setActiveTab('customers')
-            }}
-            data-node-id="4:1930"
-          >
-            <div className="agent-nav-icon-wrap">
-              <img src={navCustomersIcon} alt="" width="18" height="18" />
-            </div>
-            <span className="agent-nav-text">Customers</span>
-          </button>
-
-          <button
-            type="button"
-            className={`agent-nav-link ${activeTab === 'onboard' ? 'is-active' : ''}`}
-            onClick={() => {
-              setActiveTab('onboard')
-            }}
-            data-node-id="4:1933"
-          >
-            <div className="agent-nav-icon-wrap" data-node-id="4:1934">
-              <img src={navOnboardIcon} alt="" width="20.17" height="14.67" />
-            </div>
-            <span className="agent-nav-text" data-node-id="4:1937">Onboard</span>
-          </button>
-
-          <button
-            type="button"
-            className={`agent-nav-link ${activeTab === 'ledger' ? 'is-active' : ''}`}
-            onClick={() => {
-              setActiveTab('ledger')
-            }}
-            data-node-id="4:1938"
-          >
-            <div className="agent-nav-icon-wrap" data-node-id="4:1939">
-              <img src={navLedgerIcon} alt="" width="16.5" height="18.33" />
-            </div>
-            <span className="agent-nav-text" data-node-id="4:1942">Ledger</span>
-          </button>
-        </nav>
+        <AgentBottomNav
+          activeTab={activeTab}
+          onNavigateHome={() => setActiveTab('home')}
+          onNavigateTransact={() => setActiveTab('transact')}
+          onNavigateCustomers={() => setActiveTab('customers')}
+          onNavigateOnboard={() => setActiveTab('onboard')}
+          onNavigateLedger={() => setActiveTab('ledger')}
+        />
       </div>
 
       {/* Transaction Details & Cancellation Action Popup Menu */}

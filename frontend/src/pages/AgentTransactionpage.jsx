@@ -13,13 +13,7 @@ import txTransferIcon from '../assets/agent/tx-transfer-icon.svg'
 import txAmountIcon from '../assets/agent/tx-amount-icon.svg'
 import txProjectedIcon from '../assets/agent/tx-projected-icon.svg'
 import txCollectPrintIcon from '../assets/agent/tx-collect-print.svg'
-
-// Bottom Nav Icons
-import navHomeIcon from '../assets/agent/nav-home.svg'
-import navTransactIcon from '../assets/agent/nav-transact.svg'
-import navCustomersIcon from '../assets/agent/nav-customers.svg'
-import navOnboardIcon from '../assets/agent/nav-onboard.svg'
-import navLedgerIcon from '../assets/agent/nav-ledger.svg'
+import AgentBottomNav from '../components/AgentBottomNav'
 
 const money = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {
@@ -623,52 +617,14 @@ export default function AgentTransactionpage({
         </main>
 
         {/* Fixed Bottom Navigation (Matches Agent Shell) */}
-        <nav className="agent-tx-bottom-nav" aria-label="Agent Navigation">
-          <button
-            type="button"
-            className="agent-tx-nav-btn"
-            onClick={onNavigateHome}
-          >
-            <img src={navHomeIcon} alt="" width="16.5" height="16.5" />
-            <span>Home</span>
-          </button>
-
-          <button
-            type="button"
-            className="agent-tx-nav-btn is-active"
-            aria-current="page"
-          >
-            <img src={navTransactIcon} alt="" width="20" height="14.5" />
-            <span>Transact</span>
-          </button>
-
-          <button
-            type="button"
-            className="agent-tx-nav-btn"
-            onClick={onNavigateCustomers || onNavigateHome}
-          >
-            <img src={navCustomersIcon} alt="" width="18" height="18" />
-            <span>Customers</span>
-          </button>
-
-          <button
-            type="button"
-            className="agent-tx-nav-btn"
-            onClick={onNavigateOnboard || onNavigateHome}
-          >
-            <img src={navOnboardIcon} alt="" width="20" height="14.5" />
-            <span>Onboard</span>
-          </button>
-
-          <button
-            type="button"
-            className="agent-tx-nav-btn"
-            onClick={onNavigateLedger || onNavigateHome}
-          >
-            <img src={navLedgerIcon} alt="" width="16.5" height="18.5" />
-            <span>Ledger</span>
-          </button>
-        </nav>
+        <AgentBottomNav
+          activeTab="transact"
+          onNavigateHome={onNavigateHome}
+          onNavigateTransact={() => {}}
+          onNavigateCustomers={onNavigateCustomers || onNavigateHome}
+          onNavigateOnboard={onNavigateOnboard}
+          onNavigateLedger={onNavigateLedger || onNavigateHome}
+        />
       </div>
     </div>
   )

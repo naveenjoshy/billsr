@@ -8,11 +8,7 @@ import { useToast } from '../context/ToastContext'
 import './AgentCustomersPage.css'
 
 // Icons
-import navHomeIcon from '../assets/agent/nav-home.svg'
-import navTransactIcon from '../assets/agent/nav-transact.svg'
-import navCustomersIcon from '../assets/agent/nav-customers.svg'
-import navOnboardIcon from '../assets/agent/nav-onboard.svg'
-import navLedgerIcon from '../assets/agent/nav-ledger.svg'
+import AgentBottomNav from '../components/AgentBottomNav'
 import txMerchantStoreIcon from '../assets/agent/tx-merchant-store.svg'
 import txShareWhatsappIcon from '../assets/agent/tx-share-whatsapp.svg'
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
@@ -345,7 +341,7 @@ export default function AgentCustomersPage({
               onClick={onNavigateOnboard}
               title="Onboard New Customer"
             >
-              <span>+ Enroll</span>
+              <span>Onboard</span>
             </button>
           </div>
 
@@ -990,52 +986,14 @@ export default function AgentCustomersPage({
         )}
 
         {/* Fixed Bottom Navigation */}
-        <nav className="agent-customers-nav" aria-label="Agent Navigation">
-          <button
-            type="button"
-            className="agent-customers-nav-btn"
-            onClick={onNavigateHome}
-          >
-            <img src={navHomeIcon} alt="" width="16.5" height="16.5" />
-            <span>Home</span>
-          </button>
-
-          <button
-            type="button"
-            className="agent-customers-nav-btn"
-            onClick={onNavigateTransact}
-          >
-            <img src={navTransactIcon} alt="" width="20" height="14.5" />
-            <span>Transact</span>
-          </button>
-
-          <button
-            type="button"
-            className="agent-customers-nav-btn is-active"
-            aria-current="page"
-          >
-            <img src={navCustomersIcon} alt="" width="18" height="18" />
-            <span>Customers</span>
-          </button>
-
-          <button
-            type="button"
-            className="agent-customers-nav-btn"
-            onClick={onNavigateOnboard}
-          >
-            <img src={navOnboardIcon} alt="" width="20" height="14.5" />
-            <span>Onboard</span>
-          </button>
-
-          <button
-            type="button"
-            className="agent-customers-nav-btn"
-            onClick={onNavigateLedger}
-          >
-            <img src={navLedgerIcon} alt="" width="16.5" height="18.5" />
-            <span>Ledger</span>
-          </button>
-        </nav>
+        <AgentBottomNav
+          activeTab="customers"
+          onNavigateHome={onNavigateHome}
+          onNavigateTransact={onNavigateTransact}
+          onNavigateCustomers={() => {}}
+          onNavigateOnboard={onNavigateOnboard}
+          onNavigateLedger={onNavigateLedger}
+        />
       </div>
     </div>
   )

@@ -5,11 +5,7 @@ import './AgentLedgerPage.css'
 
 // Icons
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
-import navHomeIcon from '../assets/agent/nav-home.svg'
-import navTransactIcon from '../assets/agent/nav-transact.svg'
-import navCustomersIcon from '../assets/agent/nav-customers.svg'
-import navOnboardIcon from '../assets/agent/nav-onboard.svg'
-import navLedgerIcon from '../assets/agent/nav-ledger.svg'
+import AgentBottomNav from '../components/AgentBottomNav'
 
 const money = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {
@@ -518,7 +514,6 @@ export default function AgentLedgerPage({
                   <div className="agent-ledger-mode-group">
                     <div className="agent-ledger-mode-head">
                       <div className="agent-ledger-mode-title-wrap">
-                        <span className="agent-ledger-mode-pill mode-transfer">T</span>
                         <span className="agent-ledger-mode-heading">Transfer Transactions</span>
                       </div>
                       <span className="agent-ledger-group-count">
@@ -607,7 +602,6 @@ export default function AgentLedgerPage({
                 <div className={`agent-ledger-cancelled-section ${groupedTransactions.cancelled.items.length === 0 ? 'is-empty' : ''}`}>
                   <div className="agent-ledger-cancelled-head">
                     <div className="agent-ledger-cancelled-title-wrap">
-                      <span className="agent-ledger-cancelled-icon">🚫</span>
                       <span className="agent-ledger-cancelled-heading">Cancelled Receipts</span>
                     </div>
                     <span className={`agent-ledger-cancelled-count-pill ${groupedTransactions.cancelled.totalCount > 0 ? 'has-cancelled' : ''}`}>
@@ -1049,52 +1043,14 @@ export default function AgentLedgerPage({
         </main>
 
         {/* Bottom Navigation */}
-        <nav className="agent-ledger-nav" aria-label="Agent Navigation">
-          <button
-            type="button"
-            className="agent-ledger-nav-btn"
-            onClick={onNavigateHome}
-          >
-            <img src={navHomeIcon} alt="" width="18" height="18" />
-            <span>Home</span>
-          </button>
-
-          <button
-            type="button"
-            className="agent-ledger-nav-btn"
-            onClick={onNavigateTransact}
-          >
-            <img src={navTransactIcon} alt="" width="20" height="15" />
-            <span>Transact</span>
-          </button>
-
-          <button
-            type="button"
-            className="agent-ledger-nav-btn"
-            onClick={onNavigateCustomers || onNavigateHome}
-          >
-            <img src={navCustomersIcon} alt="" width="18" height="18" />
-            <span>Customers</span>
-          </button>
-
-          <button
-            type="button"
-            className="agent-ledger-nav-btn"
-            onClick={onNavigateOnboard}
-          >
-            <img src={navOnboardIcon} alt="" width="20" height="15" />
-            <span>Onboard</span>
-          </button>
-
-          <button
-            type="button"
-            className="agent-ledger-nav-btn is-active"
-            aria-current="page"
-          >
-            <img src={navLedgerIcon} alt="" width="18" height="20" />
-            <span>Ledger</span>
-          </button>
-        </nav>
+        <AgentBottomNav
+          activeTab="ledger"
+          onNavigateHome={onNavigateHome}
+          onNavigateTransact={onNavigateTransact}
+          onNavigateCustomers={onNavigateCustomers || onNavigateHome}
+          onNavigateOnboard={onNavigateOnboard}
+          onNavigateLedger={() => {}}
+        />
       </div>
     </div>
   )

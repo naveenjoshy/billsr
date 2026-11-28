@@ -12,11 +12,7 @@ import iconQrPreview from '../assets/onboard/5f05e.svg'
 import iconPrintPass from '../assets/onboard/9c3d3.svg'
 import iconLocationPin from '../assets/onboard/26833.svg'
 import iconPrinterGreen from '../assets/onboard/9a2c4.svg'
-import iconNavHome from '../assets/onboard/68f81.svg'
-import iconNavTransact from '../assets/onboard/de02b.svg'
-import iconNavCustomers from '../assets/agent/nav-customers.svg'
-import iconNavOnboard from '../assets/onboard/17855.svg'
-import iconNavLedger from '../assets/agent/nav-ledger.svg'
+import AgentBottomNav from '../components/AgentBottomNav'
 
 const CATEGORIES = [
   'Retail Daily Pigmy (MBS)',
@@ -586,56 +582,14 @@ export default function CustomerOnboardingPage({
         </main>
 
         {/* Fixed Bottom Navigation */}
-        <nav className="onboard-bottom-nav" data-node-id="4:2830" aria-label="Agent Navigation">
-          <button
-            type="button"
-            className="onboard-nav-link"
-            onClick={onNavigateHome}
-            data-node-id="4:2832"
-          >
-            <img src={iconNavHome} alt="" width="16.5" height="16.5" />
-            <span className="onboard-nav-text">Home</span>
-          </button>
-
-          <button
-            type="button"
-            className="onboard-nav-link"
-            onClick={onNavigateTransact || onNavigateHome}
-            data-node-id="4:2837"
-          >
-            <img src={iconNavTransact} alt="" width="20" height="15" />
-            <span className="onboard-nav-text">Transact</span>
-          </button>
-
-          <button
-            type="button"
-            className="onboard-nav-link"
-            onClick={onNavigateCustomers || onNavigateHome}
-            data-node-id="4:2840"
-          >
-            <img src={iconNavCustomers} alt="" width="18" height="18" />
-            <span className="onboard-nav-text">Customers</span>
-          </button>
-
-          <button
-            type="button"
-            className="onboard-nav-link is-active"
-            data-node-id="4:2842"
-          >
-            <img src={iconNavOnboard} alt="" width="20" height="15" />
-            <span className="onboard-nav-text">Onboard</span>
-          </button>
-
-          <button
-            type="button"
-            className="onboard-nav-link"
-            onClick={onNavigateLedger || onNavigateHome}
-            data-node-id="4:2847"
-          >
-            <img src={iconNavLedger} alt="" width="16.5" height="18" />
-            <span className="onboard-nav-text">Ledger</span>
-          </button>
-        </nav>
+        <AgentBottomNav
+          activeTab="onboard"
+          onNavigateHome={onNavigateHome}
+          onNavigateTransact={onNavigateTransact || onNavigateHome}
+          onNavigateCustomers={onNavigateCustomers || onNavigateHome}
+          onNavigateOnboard={() => {}}
+          onNavigateLedger={onNavigateLedger || onNavigateHome}
+        />
       </div>
     </div>
   )

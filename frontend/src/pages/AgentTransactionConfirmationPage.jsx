@@ -19,13 +19,8 @@ import succStoreProfileIcon from '../assets/agent/succ-store-profile.svg'
 // Share Icons
 import txShareWhatsappIcon from '../assets/agent/tx-share-whatsapp.svg'
 import txShareSmsIcon from '../assets/agent/tx-share-sms.svg'
-
-// Bottom Nav Icons
-import navHomeIcon from '../assets/agent/nav-home.svg'
-import navTransactIcon from '../assets/agent/nav-transact.svg'
-import navCustomersIcon from '../assets/agent/nav-customers.svg'
-import navOnboardIcon from '../assets/agent/nav-onboard.svg'
-import navLedgerIcon from '../assets/agent/nav-ledger.svg'
+import navHomeIcon from '../assets/Agents/Images/nav-home.svg'
+import AgentBottomNav from '../components/AgentBottomNav'
 
 const money = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {
@@ -618,58 +613,14 @@ export default function AgentTransactionConfirmationPage({
         </main>
 
         {/* Fixed Bottom Navigation (Figma Node 4:4589) */}
-        <nav className="succ-bottom-nav" data-node-id="4:4589" aria-label="Agent Navigation">
-          <button
-            type="button"
-            className="succ-nav-btn"
-            onClick={onNavigateHome}
-            data-node-id="4:4591"
-          >
-            <img src={navHomeIcon} alt="" width="16.5" height="16.5" />
-            <span>Home</span>
-          </button>
-
-          <button
-            type="button"
-            className="succ-nav-btn is-active"
-            onClick={onNewTransaction}
-            data-node-id="4:4596"
-            aria-current="page"
-          >
-            <img src={navTransactIcon} alt="" width="20" height="14.5" />
-            <span>Transact</span>
-          </button>
-
-          <button
-            type="button"
-            className="succ-nav-btn"
-            onClick={onNavigateCustomers || onNavigateHome}
-            data-node-id="4:4600"
-          >
-            <img src={navCustomersIcon} alt="" width="18" height="18" />
-            <span>Customers</span>
-          </button>
-
-          <button
-            type="button"
-            className="succ-nav-btn"
-            onClick={onNavigateOnboard || onNavigateHome}
-            data-node-id="4:4601"
-          >
-            <img src={navOnboardIcon} alt="" width="20" height="14.5" />
-            <span>Onboard</span>
-          </button>
-
-          <button
-            type="button"
-            className="succ-nav-btn"
-            onClick={onNavigateLedger || onNavigateHome}
-            data-node-id="4:4606"
-          >
-            <img src={navLedgerIcon} alt="" width="16.5" height="18.5" />
-            <span>Ledger</span>
-          </button>
-        </nav>
+        <AgentBottomNav
+          activeTab="transact"
+          onNavigateHome={onNavigateHome}
+          onNavigateTransact={onNewTransaction || onNavigateHome}
+          onNavigateCustomers={onNavigateCustomers || onNavigateHome}
+          onNavigateOnboard={onNavigateOnboard || onNavigateHome}
+          onNavigateLedger={onNavigateLedger || onNavigateHome}
+        />
       </div>
     </div>
   )

@@ -1,0 +1,124 @@
+/* --------------------------------------------------------------------------
+   Unified Agent Bottom Navigation Bar Styles
+   Identical layout, typography, dimensions, and active/inactive states
+   across all Agent screens.
+   -------------------------------------------------------------------------- */
+
+.agent-unified-bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 480px;
+  height: 66px;
+  background: rgba(248, 249, 255, 0.96);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(226, 232, 240, 0.8);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: center;
+  z-index: 50;
+  padding: 0 4px;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.05);
+}
+
+.agent-unified-nav-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: transparent;
+  border: none;
+  color: #64748b;
+  padding: 8px 4px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-decoration: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.agent-unified-nav-btn:hover {
+  background-color: rgba(0, 0, 0, 0.03);
+  border-radius: 8px;
+}
+
+.agent-unified-nav-icon-wrap {
+  width: 24px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.agent-unified-nav-icon {
+  display: block;
+  max-width: 22px;
+  max-height: 20px;
+  object-fit: contain;
+  transition: filter 0.15s ease, transform 0.15s ease;
+  filter: grayscale(1) opacity(0.55);
+}
+
+.agent-unified-nav-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #64748b;
+  line-height: 1.1;
+  letter-spacing: -0.2px;
+  transition: color 0.15s ease;
+}
+
+/* Active State */
+.agent-unified-nav-btn.is-active .agent-unified-nav-icon {
+  filter: drop-shadow(0 2px 4px rgba(255, 99, 59, 0.35));
+  transform: scale(1.05);
+}
+
+.agent-unified-nav-btn.is-active .agent-unified-nav-label {
+  color: #ff633b;
+  font-weight: 800;
+}
+
+/* Dark Theme Support */
+[data-theme='dark'] .agent-unified-bottom-nav,
+.dark .agent-unified-bottom-nav {
+  background: rgba(15, 23, 42, 0.96);
+  border-top: 1px solid #1e293b;
+  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.4);
+}
+
+[data-theme='dark'] .agent-unified-nav-btn,
+.dark .agent-unified-nav-btn {
+  color: #94a3b8;
+}
+
+[data-theme='dark'] .agent-unified-nav-btn:hover,
+.dark .agent-unified-nav-btn:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+[data-theme='dark'] .agent-unified-nav-label,
+.dark .agent-unified-nav-label {
+  color: #94a3b8;
+}
+
+[data-theme='dark'] .agent-unified-nav-btn:not(.is-active) .agent-unified-nav-icon,
+.dark .agent-unified-nav-btn:not(.is-active) .agent-unified-nav-icon {
+  filter: grayscale(1) brightness(1.2) opacity(0.5);
+}
+
+[data-theme='dark'] .agent-unified-nav-btn.is-active .agent-unified-nav-label,
+.dark .agent-unified-nav-btn.is-active .agent-unified-nav-label {
+  color: #ff633b;
+}
+
+/* Print Area: Hide nav in printed thermal slips */
+@media print {
+  .agent-unified-bottom-nav {
+    display: none !important;
+  }
+}
