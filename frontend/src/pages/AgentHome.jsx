@@ -34,8 +34,10 @@ import storeNextIcon from '../assets/agent/store-next.svg'
 import storePendingIcon from '../assets/agent/store-pending.svg'
 import navHomeIcon from '../assets/agent/nav-home.svg'
 import navTransactIcon from '../assets/agent/nav-transact.svg'
+import navCustomersIcon from '../assets/agent/nav-customers.svg'
 import navOnboardIcon from '../assets/agent/nav-onboard.svg'
 import navLedgerIcon from '../assets/agent/nav-ledger.svg'
+import AgentCustomersPage from './AgentCustomersPage'
 
 const money = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {
@@ -855,6 +857,30 @@ export default function AgentHome({ user, onLoggedOut }) {
     )
   }
 
+  if (activeTab === 'customers') {
+    return (
+      <AgentCustomersPage
+        user={user}
+        agent={homeData?.agent}
+        onNavigateHome={() => {
+          setActiveTab('home')
+          reloadHomeData()
+        }}
+        onNavigateTransact={(custId) => {
+          if (custId) setSelectedCustomerId(custId)
+          setTransactType('D')
+          setActiveTab('transact')
+        }}
+        onNavigateOnboard={() => {
+          setActiveTab('onboard')
+        }}
+        onNavigateLedger={() => {
+          setActiveTab('ledger')
+        }}
+      />
+    )
+  }
+
   if (activeTab === 'onboard') {
     return (
       <CustomerOnboardingPage
@@ -866,6 +892,9 @@ export default function AgentHome({ user, onLoggedOut }) {
         onNavigateTransact={() => {
           setTransactType('D')
           setActiveTab('transact')
+        }}
+        onNavigateCustomers={() => {
+          setActiveTab('customers')
         }}
         onNavigateLedger={() => {
           setActiveTab('ledger')
@@ -884,6 +913,9 @@ export default function AgentHome({ user, onLoggedOut }) {
         onNavigateHome={() => {
           setActiveTab('home')
           reloadHomeData()
+        }}
+        onNavigateCustomers={() => {
+          setActiveTab('customers')
         }}
         onNavigateOnboard={() => {
           setActiveTab('onboard')
@@ -911,6 +943,9 @@ export default function AgentHome({ user, onLoggedOut }) {
           onNavigateTransact={() => {
             setTransactType('D')
             setActiveTab('transact')
+          }}
+          onNavigateCustomers={() => {
+            setActiveTab('customers')
           }}
           onNavigateOnboard={() => {
             setActiveTab('onboard')
@@ -1446,6 +1481,20 @@ export default function AgentHome({ user, onLoggedOut }) {
               <img src={navTransactIcon} alt="" width="20.17" height="14.67" />
             </div>
             <span className="agent-nav-text" data-node-id="4:1932">Transact</span>
+          </button>
+
+          <button
+            type="button"
+            className={`agent-nav-link ${activeTab === 'customers' ? 'is-active' : ''}`}
+            onClick={() => {
+              setActiveTab('customers')
+            }}
+            data-node-id="4:1930"
+          >
+            <div className="agent-nav-icon-wrap">
+              <img src={navCustomersIcon} alt="" width="18" height="18" />
+            </div>
+            <span className="agent-nav-text">Customers</span>
           </button>
 
           <button

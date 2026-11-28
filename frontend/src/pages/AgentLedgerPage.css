@@ -458,6 +458,238 @@
   border-radius: 6px;
 }
 
+.agent-ledger-head-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.agent-ledger-section-count.is-cancelled-count {
+  color: #b91c1c;
+  background: rgba(239, 68, 68, 0.12);
+}
+
+[data-theme='dark'] .agent-ledger-section-count.is-cancelled-count {
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.2);
+}
+
+/* --------------------------------------------------------------------------
+   Grouped Transactions Layout (Mode Groups & Cancelled Receipts)
+   -------------------------------------------------------------------------- */
+.agent-ledger-groups-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.agent-ledger-mode-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--ledger-bg);
+  border: 1px solid var(--ledger-card-border);
+  border-radius: 14px;
+  padding: 12px;
+}
+
+.agent-ledger-mode-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px 4px;
+  border-bottom: 1px solid var(--ledger-card-border);
+}
+
+.agent-ledger-mode-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-ledger-mode-pill {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.agent-ledger-mode-pill.mode-cash {
+  background: rgba(255, 99, 59, 0.15);
+  color: #ff633b;
+}
+
+.agent-ledger-mode-pill.mode-transfer {
+  background: rgba(59, 130, 246, 0.15);
+  color: #2563eb;
+}
+
+.agent-ledger-mode-heading {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ledger-text-main);
+  letter-spacing: -0.2px;
+}
+
+.agent-ledger-group-count {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ledger-text-muted);
+}
+
+/* Subtotals Bar */
+.agent-ledger-group-subtotal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--ledger-card-bg);
+  border: 1px dashed var(--ledger-card-border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin-top: 4px;
+}
+
+.agent-ledger-subtotal-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.agent-ledger-subtotal-col.is-net {
+  text-align: right;
+  align-items: flex-end;
+}
+
+.subtotal-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--ledger-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.subtotal-val {
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: -0.3px;
+}
+
+.subtotal-val.text-emerald {
+  color: #10b981;
+}
+
+.subtotal-val.text-blue {
+  color: #2563eb;
+}
+
+.subtotal-val.text-rose {
+  color: #ef4444;
+}
+
+/* --------------------------------------------------------------------------
+   Cancelled Receipts Dedicated Section
+   -------------------------------------------------------------------------- */
+.agent-ledger-cancelled-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: rgba(239, 68, 68, 0.04);
+  border: 1px dashed rgba(239, 68, 68, 0.35);
+  border-radius: 14px;
+  padding: 12px;
+}
+
+[data-theme='dark'] .agent-ledger-cancelled-section {
+  background: rgba(239, 68, 68, 0.08);
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+.agent-ledger-cancelled-section.is-empty {
+  padding: 10px 12px;
+  opacity: 0.75;
+}
+
+.agent-ledger-cancelled-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px 4px;
+  border-bottom: 1px dashed rgba(239, 68, 68, 0.25);
+}
+
+.agent-ledger-cancelled-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.agent-ledger-cancelled-icon {
+  font-size: 13px;
+}
+
+.agent-ledger-cancelled-heading {
+  font-size: 13px;
+  font-weight: 800;
+  color: #b91c1c;
+  letter-spacing: -0.2px;
+}
+
+[data-theme='dark'] .agent-ledger-cancelled-heading {
+  color: #f87171;
+}
+
+.agent-ledger-cancelled-count-pill {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ledger-text-muted);
+  background: rgba(0, 0, 0, 0.05);
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.agent-ledger-cancelled-count-pill.has-cancelled {
+  color: #ffffff;
+  background: #ef4444;
+}
+
+.agent-ledger-cancelled-empty {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ledger-text-muted);
+  padding: 4px 2px;
+}
+
+.agent-ledger-group-subtotal-bar.is-cancelled-bar {
+  background: rgba(254, 242, 242, 0.8);
+  border-color: rgba(239, 68, 68, 0.3);
+}
+
+[data-theme='dark'] .agent-ledger-group-subtotal-bar.is-cancelled-bar {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.agent-ledger-cancel-reason {
+  font-size: 10px;
+  font-weight: 600;
+  color: #b91c1c;
+  margin-top: 2px;
+}
+
+[data-theme='dark'] .agent-ledger-cancel-reason {
+  color: #fca5a5;
+}
+
+.agent-ledger-tx-amount.is-cancelled-amount {
+  color: #ef4444 !important;
+  text-decoration: line-through;
+}
+
 .agent-ledger-tx-list {
   display: flex;
   flex-direction: column;
@@ -864,6 +1096,29 @@
 }
 
 /* Thermal Table Rows */
+.thermal-group-block {
+  margin: 6px 0;
+}
+
+.thermal-group-block.is-cancelled .thermal-group-header {
+  color: #b91c1c;
+}
+
+.thermal-group-header {
+  font-weight: 900;
+  font-size: 10px;
+  text-align: center;
+  letter-spacing: 0.5px;
+  padding: 3px 0 4px;
+}
+
+.thermal-group-subtotal {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px 0;
+}
+
 .thermal-tx-table-header {
   display: grid;
   grid-template-columns: 55px 1fr 45px 35px 55px;
@@ -961,7 +1216,7 @@
   background: var(--ledger-card-bg);
   border-top: 1px solid var(--ledger-card-border);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   align-items: center;
   z-index: 40;
   padding: 0 6px;

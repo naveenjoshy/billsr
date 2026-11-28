@@ -2,6 +2,9 @@ import { Router } from 'express'
 import {
   getAgentHome,
   getAgentLedger,
+  getAgentCustomersList,
+  updateAgentCustomer,
+  getCustomerTransactionReport,
   createAgentTransaction,
   onboardCustomer,
   requestTransactionCancellation,
@@ -15,6 +18,9 @@ const router = Router()
 router.use(requireAuth, requireRole('Agent'))
 router.get('/home', getAgentHome)
 router.get('/ledger', getAgentLedger)
+router.get('/customers', getAgentCustomersList)
+router.put('/customers/:id', updateAgentCustomer)
+router.get('/customers/:id/transactions', getCustomerTransactionReport)
 router.get('/transactions/:id', getAgentTransactionDetail)
 router.post('/transact', createAgentTransaction)
 router.post('/customers', onboardCustomer)

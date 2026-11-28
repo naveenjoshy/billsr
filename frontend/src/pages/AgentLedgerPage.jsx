@@ -7,6 +7,7 @@ import './AgentLedgerPage.css'
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
 import navHomeIcon from '../assets/agent/nav-home.svg'
 import navTransactIcon from '../assets/agent/nav-transact.svg'
+import navCustomersIcon from '../assets/agent/nav-customers.svg'
 import navOnboardIcon from '../assets/agent/nav-onboard.svg'
 import navLedgerIcon from '../assets/agent/nav-ledger.svg'
 
@@ -39,11 +40,14 @@ const formatDateLabel = (dateStr) => {
   })
 }
 
+const EMPTY_TRANSACTIONS = []
+
 export default function AgentLedgerPage({
   user,
   agent,
   onNavigateHome,
   onNavigateTransact,
+  onNavigateCustomers,
   onNavigateOnboard,
   onSelectTransaction,
 }) {
@@ -114,7 +118,7 @@ export default function AgentLedgerPage({
     )
   }
 
-  const transactions = ledgerData?.transactions || []
+  const transactions = ledgerData?.transactions || EMPTY_TRANSACTIONS
   const summary = ledgerData?.summary || {
     receipts: { cash: 0, transfer: 0, total: 0, count: 0, cashCount: 0, transferCount: 0 },
     payments: { cash: 0, transfer: 0, total: 0, count: 0, cashCount: 0, transferCount: 0 },
@@ -122,6 +126,96 @@ export default function AgentLedgerPage({
     currentHeldCash: 0,
     totalTransactions: 0,
   }
+
+  // Group transactions by Mode (Cash vs Transfer) and separate Cancelled Receipts
+  const groupedTransactions = useMemo(() => {
+    const cashList = []
+    const transferList = []
+    const cancelledList = []
+
+    let cashReceipts = 0
+    let cashReceiptCount = 0
+    let cashPayments = 0
+    let cashPaymentCount = 0
+
+    let transferReceipts = 0
+    let transferReceiptCount = 0
+    let transferPayments = 0
+    let transferPaymentCount = 0
+
+    let cancelledReceipts = 0
+    let cancelledReceiptCount = 0
+    let cancelledPayments = 0
+    let cancelledPaymentCount = 0
+
+    transactions.forEach((tx) => {
+      const isCancelled = tx.statusCode === 'C' || tx.status === 'Cancelled'
+      const isDeposit = (tx.type || 'D') === 'D'
+      const amt = Number(tx.amount || 0)
+
+      if (isCancelled) {
+        cancelledList.push(tx)
+        if (isDeposit) {
+          cancelledReceipts += amt
+          cancelledReceiptCount += 1
+        } else {
+          cancelledPayments += amt
+          cancelledPaymentCount += 1
+        }
+      } else {
+        const isCash = (tx.mode || 'C') === 'C'
+        if (isCash) {
+          cashList.push(tx)
+          if (isDeposit) {
+            cashReceipts += amt
+            cashReceiptCount += 1
+          } else {
+            cashPayments += amt
+            cashPaymentCount += 1
+          }
+        } else {
+          transferList.push(tx)
+          if (isDeposit) {
+            transferReceipts += amt
+            transferReceiptCount += 1
+          } else {
+            transferPayments += amt
+            transferPaymentCount += 1
+          }
+        }
+      }
+    })
+
+    return {
+      cash: {
+        items: cashList,
+        receipts: cashReceipts,
+        receiptCount: cashReceiptCount,
+        payments: cashPayments,
+        paymentCount: cashPaymentCount,
+        net: cashReceipts - cashPayments,
+        totalCount: cashList.length,
+      },
+      transfer: {
+        items: transferList,
+        receipts: transferReceipts,
+        receiptCount: transferReceiptCount,
+        payments: transferPayments,
+        paymentCount: transferPaymentCount,
+        net: transferReceipts - transferPayments,
+        totalCount: transferList.length,
+      },
+      cancelled: {
+        items: cancelledList,
+        receipts: cancelledReceipts,
+        receiptCount: cancelledReceiptCount,
+        payments: cancelledPayments,
+        paymentCount: cancelledPaymentCount,
+        total: cancelledReceipts + cancelledPayments,
+        totalCount: cancelledList.length,
+      },
+    }
+  }, [transactions])
 
   const agentName = ledgerData?.agent?.name || agent?.name || user?.name || 'Collection Agent'
   const agentId = ledgerData?.agent?.userID || agent?.userID || user?.userID || 'AGT-1021'
@@ -262,7 +356,7 @@ export default function AgentLedgerPage({
               </span>
               <div className="agent-ledger-kpi-sublines">
                 <span>Cash: {money(summary.receipts?.cash)}</span>
-                <span>Xfer: {money(summary.receipts?.transfer)}</span>
+                <span>Transfer: {money(summary.receipts?.transfer)}</span>
               </div>
             </div>
 
@@ -277,7 +371,7 @@ export default function AgentLedgerPage({
               </span>
               <div className="agent-ledger-kpi-sublines">
                 <span>Cash: {money(summary.payments?.cash)}</span>
-                <span>Xfer: {money(summary.payments?.transfer)}</span>
+                <span>Transfer: {money(summary.payments?.transfer)}</span>
               </div>
             </div>
 
@@ -297,15 +391,22 @@ export default function AgentLedgerPage({
             </div>
           </section>
 
-          {/* Transactions Stream for the Selected Day */}
+          {/* Transactions Stream for the Selected Day: Grouped by Mode & Cancelled Receipts */}
           <section className="agent-ledger-section-card">
             <div className="agent-ledger-section-head">
               <span className="agent-ledger-section-title">
-                Day Transactions • {formatDateLabel(selectedDate)}
+                Transactions • {formatDateLabel(selectedDate)}
               </span>
-              <span className="agent-ledger-section-count">
-                {transactions.length} Records
-              </span>
+              <div className="agent-ledger-head-badges">
+                <span className="agent-ledger-section-count">
+                  {transactions.length} Records
+                </span>
+                {groupedTransactions.cancelled.totalCount > 0 && (
+                  <span className="agent-ledger-section-count is-cancelled-count">
+                    {groupedTransactions.cancelled.totalCount} Cancelled
+                  </span>
+                )}
+              </div>
             </div>
 
             {isLoading ? (
@@ -322,77 +423,284 @@ export default function AgentLedgerPage({
                 </span>
               </div>
             ) : (
-              <div className="agent-ledger-tx-list">
-                {transactions.map((tx) => {
-                  const isDeposit = (tx.type || 'D') === 'D'
-                  const isCash = (tx.mode || 'C') === 'C'
-                  const isCancelled = tx.statusCode === 'C' || tx.status === 'Cancelled'
-                  const isPending = tx.statusCode === 'P' || tx.status === 'Pending Cancellation'
-
-                  return (
-                    <div
-                      key={tx._id}
-                      className={`agent-ledger-tx-item ${
-                        isCancelled ? 'is-cancelled' : isPending ? 'is-pending-cancel' : ''
-                      }`}
-                      onClick={() => onSelectTransaction && onSelectTransaction(tx)}
-                      title="Click to view transaction details"
-                      role="button"
-                      tabIndex={0}
-                    >
-                      <div className="agent-ledger-tx-left">
-                        <div className="agent-ledger-tx-time-row">
-                          <span>{formatTimeOnly(tx.transactTime || tx.at)}</span>
-                          <span className="agent-ledger-tx-ref">#{tx.receiptNo}</span>
-                        </div>
-                        <div className="agent-ledger-tx-cust-name">
-                          {tx.customer}
-                          {tx.shopName ? ` • ${tx.shopName}` : ''}
-                        </div>
-                        <div className="agent-ledger-tx-meta-row">
-                          <span
-                            className={`agent-ledger-badge ${
-                              isDeposit ? 'type-deposit' : 'type-payout'
-                            }`}
-                          >
-                            {isDeposit ? 'DEP' : 'WDL'}
-                          </span>
-                          <span
-                            className={`agent-ledger-badge ${
-                              isCash ? 'mode-cash' : 'mode-transfer'
-                            }`}
-                          >
-                            {isCash ? 'Cash' : 'Xfer'}
-                          </span>
-                          {isCancelled && (
-                            <span className="agent-ledger-badge status-cancelled">
-                              CANCELLED
-                            </span>
-                          )}
-                          {isPending && (
-                            <span className="agent-ledger-badge status-pending">
-                              PENDING CANCEL
-                            </span>
-                          )}
-                        </div>
+              <div className="agent-ledger-groups-container">
+                {/* 1. Cash Transactions Group */}
+                {groupedTransactions.cash.items.length > 0 ? (
+                  <div className="agent-ledger-mode-group">
+                    <div className="agent-ledger-mode-head">
+                      <div className="agent-ledger-mode-title-wrap">
+                        <span className="agent-ledger-mode-heading">Cash Transactions</span>
                       </div>
+                      <span className="agent-ledger-group-count">
+                        {groupedTransactions.cash.totalCount} {groupedTransactions.cash.totalCount === 1 ? 'record' : 'records'}
+                      </span>
+                    </div>
 
-                      <div className="agent-ledger-tx-right">
-                        <span
-                          className={`agent-ledger-tx-amount ${
-                            isDeposit ? 'is-deposit' : 'is-payout'
-                          }`}
-                        >
-                          {isDeposit ? '+' : '-'}
-                          {money(tx.amount)}
-                        </span>
-                        <span className="agent-ledger-tx-scheme-tag">
-                          {tx.scheme?.slice(0, 16)}
-                        </span>
+                    <div className="agent-ledger-tx-list">
+                      {groupedTransactions.cash.items.map((tx) => {
+                        const isDeposit = (tx.type || 'D') === 'D'
+                        const isPending = tx.statusCode === 'P' || tx.status === 'Pending Cancellation'
+
+                        return (
+                          <div
+                            key={tx._id}
+                            className={`agent-ledger-tx-item ${isPending ? 'is-pending-cancel' : ''}`}
+                            onClick={() => onSelectTransaction && onSelectTransaction(tx)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                onSelectTransaction && onSelectTransaction(tx)
+                              }
+                            }}
+                            title="Click to view transaction details"
+                            role="button"
+                            tabIndex={0}
+                          >
+                            <div className="agent-ledger-tx-left">
+                              <div className="agent-ledger-tx-time-row">
+                                <span>{formatTimeOnly(tx.transactTime || tx.at)}</span>
+                                <span className="agent-ledger-tx-ref">#{tx.receiptNo}</span>
+                              </div>
+                              <div className="agent-ledger-tx-cust-name">
+                                {tx.customer}
+                                {tx.shopName ? ` • ${tx.shopName}` : ''}
+                              </div>
+                              <div className="agent-ledger-tx-meta-row">
+                                <span className={`agent-ledger-badge ${isDeposit ? 'type-deposit' : 'type-payout'}`}>
+                                  {isDeposit ? 'DEP' : 'WDL'}
+                                </span>
+                                <span className="agent-ledger-badge mode-cash">
+                                  Cash [C]
+                                </span>
+                                {isPending && (
+                                  <span className="agent-ledger-badge status-pending">
+                                    PENDING CANCEL
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="agent-ledger-tx-right">
+                              <span className={`agent-ledger-tx-amount ${isDeposit ? 'is-deposit' : 'is-payout'}`}>
+                                {isDeposit ? '+' : '-'}
+                                {money(tx.amount)}
+                              </span>
+                              <span className="agent-ledger-tx-scheme-tag">
+                                {tx.scheme?.slice(0, 16)}
+                              </span>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+
+                    {/* Cash Subtotals Bar */}
+                    <div className="agent-ledger-group-subtotal-bar">
+                      <div className="agent-ledger-subtotal-col">
+                        <span className="subtotal-label">Cash Receipts ({groupedTransactions.cash.receiptCount})</span>
+                        <span className="subtotal-val text-emerald">+{money(groupedTransactions.cash.receipts)}</span>
+                      </div>
+                      {groupedTransactions.cash.paymentCount > 0 && (
+                        <div className="agent-ledger-subtotal-col">
+                          <span className="subtotal-label">Cash Payments ({groupedTransactions.cash.paymentCount})</span>
+                          <span className="subtotal-val text-rose">-{money(groupedTransactions.cash.payments)}</span>
+                        </div>
+                      )}
+                      <div className="agent-ledger-subtotal-col is-net">
+                        <span className="subtotal-label">Net Cash Total</span>
+                        <span className="subtotal-val text-emerald">{money(groupedTransactions.cash.net)}</span>
                       </div>
                     </div>
-                  )
-                })}
+                  </div>
+                ) : null}
+
+                {/* 2. Transfer Transactions Group */}
+                {groupedTransactions.transfer.items.length > 0 ? (
+                  <div className="agent-ledger-mode-group">
+                    <div className="agent-ledger-mode-head">
+                      <div className="agent-ledger-mode-title-wrap">
+                        <span className="agent-ledger-mode-pill mode-transfer">T</span>
+                        <span className="agent-ledger-mode-heading">Transfer Transactions</span>
+                      </div>
+                      <span className="agent-ledger-group-count">
+                        {groupedTransactions.transfer.totalCount} {groupedTransactions.transfer.totalCount === 1 ? 'record' : 'records'}
+                      </span>
+                    </div>
+
+                    <div className="agent-ledger-tx-list">
+                      {groupedTransactions.transfer.items.map((tx) => {
+                        const isDeposit = (tx.type || 'D') === 'D'
+                        const isPending = tx.statusCode === 'P' || tx.status === 'Pending Cancellation'
+
+                        return (
+                          <div
+                            key={tx._id}
+                            className={`agent-ledger-tx-item ${isPending ? 'is-pending-cancel' : ''}`}
+                            onClick={() => onSelectTransaction && onSelectTransaction(tx)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                onSelectTransaction && onSelectTransaction(tx)
+                              }
+                            }}
+                            title="Click to view transaction details"
+                            role="button"
+                            tabIndex={0}
+                          >
+                            <div className="agent-ledger-tx-left">
+                              <div className="agent-ledger-tx-time-row">
+                                <span>{formatTimeOnly(tx.transactTime || tx.at)}</span>
+                                <span className="agent-ledger-tx-ref">#{tx.receiptNo}</span>
+                              </div>
+                              <div className="agent-ledger-tx-cust-name">
+                                {tx.customer}
+                                {tx.shopName ? ` • ${tx.shopName}` : ''}
+                              </div>
+                              <div className="agent-ledger-tx-meta-row">
+                                <span className={`agent-ledger-badge ${isDeposit ? 'type-deposit' : 'type-payout'}`}>
+                                  {isDeposit ? 'DEP' : 'WDL'}
+                                </span>
+                                <span className="agent-ledger-badge mode-transfer">
+                                  Transfer [T]
+                                </span>
+                                {isPending && (
+                                  <span className="agent-ledger-badge status-pending">
+                                    PENDING CANCEL
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="agent-ledger-tx-right">
+                              <span className={`agent-ledger-tx-amount ${isDeposit ? 'is-deposit' : 'is-payout'}`}>
+                                {isDeposit ? '+' : '-'}
+                                {money(tx.amount)}
+                              </span>
+                              <span className="agent-ledger-tx-scheme-tag">
+                                {tx.scheme?.slice(0, 16)}
+                              </span>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+
+                    {/* Transfer Subtotals Bar */}
+                    <div className="agent-ledger-group-subtotal-bar">
+                      <div className="agent-ledger-subtotal-col">
+                        <span className="subtotal-label">Transfer Receipts ({groupedTransactions.transfer.receiptCount})</span>
+                        <span className="subtotal-val text-blue">+{money(groupedTransactions.transfer.receipts)}</span>
+                      </div>
+                      {groupedTransactions.transfer.paymentCount > 0 && (
+                        <div className="agent-ledger-subtotal-col">
+                          <span className="subtotal-label">Transfer Payments ({groupedTransactions.transfer.paymentCount})</span>
+                          <span className="subtotal-val text-rose">-{money(groupedTransactions.transfer.payments)}</span>
+                        </div>
+                      )}
+                      <div className="agent-ledger-subtotal-col is-net">
+                        <span className="subtotal-label">Net Transfer Total</span>
+                        <span className="subtotal-val text-blue">{money(groupedTransactions.transfer.net)}</span>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* 3. Cancelled Receipts Section */}
+                <div className={`agent-ledger-cancelled-section ${groupedTransactions.cancelled.items.length === 0 ? 'is-empty' : ''}`}>
+                  <div className="agent-ledger-cancelled-head">
+                    <div className="agent-ledger-cancelled-title-wrap">
+                      <span className="agent-ledger-cancelled-icon">🚫</span>
+                      <span className="agent-ledger-cancelled-heading">Cancelled Receipts</span>
+                    </div>
+                    <span className={`agent-ledger-cancelled-count-pill ${groupedTransactions.cancelled.totalCount > 0 ? 'has-cancelled' : ''}`}>
+                      {groupedTransactions.cancelled.totalCount} {groupedTransactions.cancelled.totalCount === 1 ? 'voided' : 'voided'}
+                    </span>
+                  </div>
+
+                  {groupedTransactions.cancelled.items.length === 0 ? (
+                    <div className="agent-ledger-cancelled-empty">
+                      <span>No cancelled receipts recorded for this date.</span>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="agent-ledger-tx-list">
+                        {groupedTransactions.cancelled.items.map((tx) => {
+                          const isDeposit = (tx.type || 'D') === 'D'
+                          const isCash = (tx.mode || 'C') === 'C'
+
+                          return (
+                            <div
+                              key={tx._id}
+                              className="agent-ledger-tx-item is-cancelled"
+                              onClick={() => onSelectTransaction && onSelectTransaction(tx)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  onSelectTransaction && onSelectTransaction(tx)
+                                }
+                              }}
+                              title="Click to view voided transaction details"
+                              role="button"
+                              tabIndex={0}
+                            >
+                              <div className="agent-ledger-tx-left">
+                                <div className="agent-ledger-tx-time-row">
+                                  <span>{formatTimeOnly(tx.transactTime || tx.at)}</span>
+                                  <span className="agent-ledger-tx-ref">#{tx.receiptNo}</span>
+                                </div>
+                                <div className="agent-ledger-tx-cust-name">
+                                  {tx.customer}
+                                  {tx.shopName ? ` • ${tx.shopName}` : ''}
+                                </div>
+                                <div className="agent-ledger-tx-meta-row">
+                                  <span className="agent-ledger-badge status-cancelled">
+                                    CANCELLED
+                                  </span>
+                                  <span className={`agent-ledger-badge ${isDeposit ? 'type-deposit' : 'type-payout'}`}>
+                                    {isDeposit ? 'DEP' : 'WDL'}
+                                  </span>
+                                  <span className={`agent-ledger-badge ${isCash ? 'mode-cash' : 'mode-transfer'}`}>
+                                    {isCash ? 'Cash' : 'Transfer'}
+                                  </span>
+                                </div>
+                                {tx.notes && (
+                                  <div className="agent-ledger-cancel-reason">
+                                    Void Reason: {tx.notes}
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="agent-ledger-tx-right">
+                                <span className="agent-ledger-tx-amount is-cancelled-amount">
+                                  {isDeposit ? '+' : '-'}
+                                  {money(tx.amount)}
+                                </span>
+                                <span className="agent-ledger-tx-scheme-tag">
+                                  {tx.scheme?.slice(0, 16)}
+                                </span>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+
+                      {/* Cancelled Subtotals Bar */}
+                      <div className="agent-ledger-group-subtotal-bar is-cancelled-bar">
+                        <div className="agent-ledger-subtotal-col">
+                          <span className="subtotal-label">Voided Receipts ({groupedTransactions.cancelled.receiptCount})</span>
+                          <span className="subtotal-val text-rose">{money(groupedTransactions.cancelled.receipts)}</span>
+                        </div>
+                        {groupedTransactions.cancelled.paymentCount > 0 && (
+                          <div className="agent-ledger-subtotal-col">
+                            <span className="subtotal-label">Voided Payments ({groupedTransactions.cancelled.paymentCount})</span>
+                            <span className="subtotal-val text-rose">{money(groupedTransactions.cancelled.payments)}</span>
+                          </div>
+                        )}
+                        <div className="agent-ledger-subtotal-col is-net">
+                          <span className="subtotal-label">Total Voided Value ({groupedTransactions.cancelled.totalCount} tx)</span>
+                          <span className="subtotal-val text-rose">{money(groupedTransactions.cancelled.total)}</span>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
             )}
           </section>
@@ -456,7 +764,6 @@ export default function AgentLedgerPage({
             <div className="agent-ledger-final-balance-box">
               <div className="agent-ledger-final-balance-label">
                 <strong>Cash Balance at Hand</strong>
-                <small>Net Day Cash Collected (Cash Receipts - Cash Payments)</small>
               </div>
               <span className="agent-ledger-final-balance-val">
                 {money(summary.cashBalanceAtHand)}
@@ -498,49 +805,182 @@ export default function AgentLedgerPage({
 
               <div className="thermal-divider-double" />
 
-              {/* Thermal Transactions Table */}
-              <div className="thermal-tx-table-header">
-                <span>TIME</span>
-                <span>REC#</span>
-                <span>TYPE</span>
-                <span>MOD</span>
-                <span style={{ textAlign: 'right' }}>AMOUNT</span>
-              </div>
-              <div className="thermal-divider-dashed" />
-
+              {/* Thermal Transactions Table Grouped by Mode & Cancelled Receipts */}
               {transactions.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '8px 0', fontSize: '10px' }}>
                   -- NO TRANSACTIONS RECORDED --
                 </div>
               ) : (
-                transactions.map((tx) => {
-                  const isDeposit = (tx.type || 'D') === 'D'
-                  const isCash = (tx.mode || 'C') === 'C'
-                  const isCancelled = tx.statusCode === 'C' || tx.status === 'Cancelled'
-
-                  return (
-                    <div key={tx._id} className="thermal-tx-item-block">
-                      <div className="thermal-tx-row-primary">
-                        <span>{formatTimeOnly(tx.transactTime || tx.at)}</span>
-                        <span>{String(tx.receiptNo || '').slice(-8)}</span>
-                        <span>{isDeposit ? 'DEP' : 'WDL'}</span>
-                        <span>{isCash ? 'CSH' : 'XFR'}</span>
-                        <span style={{ textAlign: 'right' }}>
-                          {isDeposit ? '+' : '-'}
-                          {Number(tx.amount || 0).toFixed(2)}
-                        </span>
+                <>
+                  {/* Cash Section in Thermal */}
+                  {groupedTransactions.cash.items.length > 0 && (
+                    <div className="thermal-group-block">
+                      <div className="thermal-group-header">
+                        <span>--- CASH TRANSACTIONS [{groupedTransactions.cash.totalCount}] ---</span>
                       </div>
-                      <div className="thermal-tx-row-sub">
-                        {tx.customer?.slice(0, 20)} ({tx.scheme?.slice(0, 10)})
+                      <div className="thermal-tx-table-header">
+                        <span>TIME</span>
+                        <span>REC#</span>
+                        <span>TYP</span>
+                        <span>MOD</span>
+                        <span style={{ textAlign: 'right' }}>AMOUNT</span>
                       </div>
-                      {isCancelled && (
-                        <div className="thermal-tx-cancelled-tag">
-                          ** CANCELLED / VOIDED **
+                      <div className="thermal-divider-dashed" />
+                      {groupedTransactions.cash.items.map((tx) => {
+                        const isDeposit = (tx.type || 'D') === 'D'
+                        return (
+                          <div key={tx._id} className="thermal-tx-item-block">
+                            <div className="thermal-tx-row-primary">
+                              <span>{formatTimeOnly(tx.transactTime || tx.at)}</span>
+                              <span>{String(tx.receiptNo || '').slice(-8)}</span>
+                              <span>{isDeposit ? 'DEP' : 'WDL'}</span>
+                              <span>CSH</span>
+                              <span style={{ textAlign: 'right' }}>
+                                {isDeposit ? '+' : '-'}
+                                {Number(tx.amount || 0).toFixed(2)}
+                              </span>
+                            </div>
+                            <div className="thermal-tx-row-sub">
+                              {tx.customer?.slice(0, 20)} ({tx.scheme?.slice(0, 10)})
+                            </div>
+                          </div>
+                        )
+                      })}
+                      <div className="thermal-divider-dashed" />
+                      <div className="thermal-group-subtotal">
+                        <div className="thermal-sum-row bold">
+                          <span>CASH SUB-TOTAL:</span>
+                          <span>{money(groupedTransactions.cash.net)}</span>
                         </div>
-                      )}
+                        <div className="thermal-sum-row">
+                          <span>  Receipts ({groupedTransactions.cash.receiptCount}):</span>
+                          <span>+{money(groupedTransactions.cash.receipts)}</span>
+                        </div>
+                        {groupedTransactions.cash.paymentCount > 0 && (
+                          <div className="thermal-sum-row">
+                            <span>  Payments ({groupedTransactions.cash.paymentCount}):</span>
+                            <span>-{money(groupedTransactions.cash.payments)}</span>
+                          </div>
+                        )}
+                      </div>
+                      <div className="thermal-divider-double" />
                     </div>
-                  )
-                })
+                  )}
+
+                  {/* Transfer Section in Thermal */}
+                  {groupedTransactions.transfer.items.length > 0 && (
+                    <div className="thermal-group-block">
+                      <div className="thermal-group-header">
+                        <span>--- TRANSFER TRANSACTIONS [{groupedTransactions.transfer.totalCount}] ---</span>
+                      </div>
+                      <div className="thermal-tx-table-header">
+                        <span>TIME</span>
+                        <span>REC#</span>
+                        <span>TYP</span>
+                        <span>MOD</span>
+                        <span style={{ textAlign: 'right' }}>AMOUNT</span>
+                      </div>
+                      <div className="thermal-divider-dashed" />
+                      {groupedTransactions.transfer.items.map((tx) => {
+                        const isDeposit = (tx.type || 'D') === 'D'
+                        return (
+                          <div key={tx._id} className="thermal-tx-item-block">
+                            <div className="thermal-tx-row-primary">
+                              <span>{formatTimeOnly(tx.transactTime || tx.at)}</span>
+                              <span>{String(tx.receiptNo || '').slice(-8)}</span>
+                              <span>{isDeposit ? 'DEP' : 'WDL'}</span>
+                              <span>XFR</span>
+                              <span style={{ textAlign: 'right' }}>
+                                {isDeposit ? '+' : '-'}
+                                {Number(tx.amount || 0).toFixed(2)}
+                              </span>
+                            </div>
+                            <div className="thermal-tx-row-sub">
+                              {tx.customer?.slice(0, 20)} ({tx.scheme?.slice(0, 10)})
+                            </div>
+                          </div>
+                        )
+                      })}
+                      <div className="thermal-divider-dashed" />
+                      <div className="thermal-group-subtotal">
+                        <div className="thermal-sum-row bold">
+                          <span>TRANSFER SUB-TOTAL:</span>
+                          <span>{money(groupedTransactions.transfer.net)}</span>
+                        </div>
+                        <div className="thermal-sum-row">
+                          <span>  Receipts ({groupedTransactions.transfer.receiptCount}):</span>
+                          <span>+{money(groupedTransactions.transfer.receipts)}</span>
+                        </div>
+                        {groupedTransactions.transfer.paymentCount > 0 && (
+                          <div className="thermal-sum-row">
+                            <span>  Payments ({groupedTransactions.transfer.paymentCount}):</span>
+                            <span>-{money(groupedTransactions.transfer.payments)}</span>
+                          </div>
+                        )}
+                      </div>
+                      <div className="thermal-divider-double" />
+                    </div>
+                  )}
+
+                  {/* Cancelled Section in Thermal */}
+                  {groupedTransactions.cancelled.items.length > 0 && (
+                    <div className="thermal-group-block is-cancelled">
+                      <div className="thermal-group-header">
+                        <span>--- CANCELLED RECEIPTS [{groupedTransactions.cancelled.totalCount}] ---</span>
+                      </div>
+                      <div className="thermal-tx-table-header">
+                        <span>TIME</span>
+                        <span>REC#</span>
+                        <span>TYP</span>
+                        <span>MOD</span>
+                        <span style={{ textAlign: 'right' }}>AMOUNT</span>
+                      </div>
+                      <div className="thermal-divider-dashed" />
+                      {groupedTransactions.cancelled.items.map((tx) => {
+                        const isDeposit = (tx.type || 'D') === 'D'
+                        const isCash = (tx.mode || 'C') === 'C'
+                        return (
+                          <div key={tx._id} className="thermal-tx-item-block">
+                            <div className="thermal-tx-row-primary">
+                              <span>{formatTimeOnly(tx.transactTime || tx.at)}</span>
+                              <span>{String(tx.receiptNo || '').slice(-8)}</span>
+                              <span>{isDeposit ? 'DEP' : 'WDL'}</span>
+                              <span>{isCash ? 'CSH' : 'XFR'}</span>
+                              <span style={{ textAlign: 'right' }}>
+                                {isDeposit ? '+' : '-'}
+                                {Number(tx.amount || 0).toFixed(2)}
+                              </span>
+                            </div>
+                            <div className="thermal-tx-row-sub">
+                              {tx.customer?.slice(0, 20)} ({tx.scheme?.slice(0, 10)})
+                            </div>
+                            <div className="thermal-tx-cancelled-tag">
+                              ** VOIDED: {tx.notes || 'CANCELLED'} **
+                            </div>
+                          </div>
+                        )
+                      })}
+                      <div className="thermal-divider-dashed" />
+                      <div className="thermal-group-subtotal">
+                        <div className="thermal-sum-row bold">
+                          <span>CANCELLED SUB-TOTAL:</span>
+                          <span>{money(groupedTransactions.cancelled.total)}</span>
+                        </div>
+                        <div className="thermal-sum-row">
+                          <span>  Voided Receipts ({groupedTransactions.cancelled.receiptCount}):</span>
+                          <span>{money(groupedTransactions.cancelled.receipts)}</span>
+                        </div>
+                        {groupedTransactions.cancelled.paymentCount > 0 && (
+                          <div className="thermal-sum-row">
+                            <span>  Voided Payments ({groupedTransactions.cancelled.paymentCount}):</span>
+                            <span>{money(groupedTransactions.cancelled.payments)}</span>
+                          </div>
+                        )}
+                      </div>
+                      <div className="thermal-divider-double" />
+                    </div>
+                  )}
+                </>
               )}
 
               <div className="thermal-divider-double" />
@@ -626,6 +1066,15 @@ export default function AgentLedgerPage({
           >
             <img src={navTransactIcon} alt="" width="20" height="15" />
             <span>Transact</span>
+          </button>
+
+          <button
+            type="button"
+            className="agent-ledger-nav-btn"
+            onClick={onNavigateCustomers || onNavigateHome}
+          >
+            <img src={navCustomersIcon} alt="" width="18" height="18" />
+            <span>Customers</span>
           </button>
 
           <button

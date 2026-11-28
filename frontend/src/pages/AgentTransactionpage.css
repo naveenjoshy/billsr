@@ -973,11 +973,31 @@
   background: var(--tx-card-bg);
   border-top: 1px solid var(--tx-card-border);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   align-items: center;
   z-index: 50;
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
+}
+
+.agent-tx-balance-warning {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 8px 12px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  text-align: center;
+  animation: fadeIn 0.2s ease-in;
+}
+
+[data-theme='dark'] .agent-tx-balance-warning,
+.dark .agent-tx-balance-warning {
+  background: rgba(220, 38, 38, 0.15);
+  border-color: rgba(220, 38, 38, 0.3);
+  color: #fca5a5;
 }
 
 .agent-tx-nav-btn {

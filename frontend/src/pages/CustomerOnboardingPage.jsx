@@ -14,6 +14,7 @@ import iconLocationPin from '../assets/onboard/26833.svg'
 import iconPrinterGreen from '../assets/onboard/9a2c4.svg'
 import iconNavHome from '../assets/onboard/68f81.svg'
 import iconNavTransact from '../assets/onboard/de02b.svg'
+import iconNavCustomers from '../assets/agent/nav-customers.svg'
 import iconNavOnboard from '../assets/onboard/17855.svg'
 import iconNavLedger from '../assets/agent/nav-ledger.svg'
 
@@ -27,6 +28,7 @@ export default function CustomerOnboardingPage({
   user,
   onNavigateHome,
   onNavigateTransact,
+  onNavigateCustomers,
   onNavigateLedger,
 }) {
   const { toast } = useToast()
@@ -37,8 +39,8 @@ export default function CustomerOnboardingPage({
   const [email, setEmail] = useState('rajesh.gupta.store@gmail.com')
   const [shopName, setShopName] = useState('Gupta Provisions & Daily Mart')
   const [category, setCategory] = useState('Retail Daily Pigmy (MBS)')
-  const [selectedSchemeId, setSelectedSchemeId] = useState('')
-  const [monthlyTarget, setMonthlyTarget] = useState(15000)
+  const [selectedSchemeIds, setSelectedSchemeIds] = useState([])
+  const [schemeTargets, setSchemeTargets] = useState({})
 
   // Geo-location & System Metadata
   const [latitude, setLatitude] = useState(19.076)
@@ -62,7 +64,12 @@ export default function CustomerOnboardingPage({
         if (!isMounted) return
         if (res.schemes && res.schemes.length > 0) {
           setSchemes(res.schemes)
-          setSelectedSchemeId(res.schemes[0]._id)
+          setSelectedSchemeIds([res.schemes[0]._id])
+          const initialTargets = {}
+          res.schemes.forEach((s) => {
+            initialTargets[s._id] = 15000
+          })
+          setSchemeTargets(initialTargets)
         }
       })
       .catch(() => {})
@@ -71,6 +78,26 @@ export default function CustomerOnboardingPage({
       isMounted = false
     }
   }, [])
+
+  const handleSchemeTargetChange = (schemeId, val) => {
+    setSchemeTargets((prev) => ({
+      ...prev,
+      [schemeId]: val,
+    }))
+  }
+
+  const toggleScheme = (schemeId) => {
+    setSelectedSchemeIds((prev) => {
+      if (prev.includes(schemeId)) {
+        if (prev.length === 1) {
+          toast.info('At least one enrolled scheme is required.', 'Scheme Selection')
+          return prev
+        }
+        return prev.filter((id) => id !== schemeId)
+      }
+      return [...prev, schemeId]
+    })
+  }
 
   // Geolocation trigger
   const handleRefreshGps = () => {
@@ -128,6 +155,16 @@ export default function CustomerOnboardingPage({
       return
     }
 
+    if (selectedSchemeIds.length === 0) {
+      toast.error('Please select at least one scheme for the customer.', 'Validation Error')
+      return
+    }
+
+    const totalMonthlyTarget = selectedSchemeIds.reduce(
+      (sum, id) => sum + (Number(schemeTargets[id]) || 15000),
+      0,
+    )
+
     setIsSubmitting(true)
     try {
       const res = await onboardCustomer({
@@ -136,8 +173,10 @@ export default function CustomerOnboardingPage({
         email,
         shopName,
         category,
-        schemeId: selectedSchemeId || undefined,
-        monthlyTarget: Number(monthlyTarget) || 15000,
+        schemeIds: selectedSchemeIds,
+        schemeId: selectedSchemeIds[0],
+        schemeTargets,
+        monthlyTarget: totalMonthlyTarget,
         latitude,
         longitude,
         customerPhotoUrl: ownerPhoto !== imgPortraitPlaceholder ? ownerPhoto : null,
@@ -164,9 +203,15 @@ export default function CustomerOnboardingPage({
     }
   }
 
-  const dailyEquivalent = (Number(monthlyTarget || 0) / 30).toFixed(2)
-  const activeSchemeObj = schemes.find((s) => s._id === selectedSchemeId)
-  const schemeNameDisplay = activeSchemeObj ? activeSchemeObj.name : category
+  const totalMonthlyTarget = selectedSchemeIds.reduce(
+    (sum, id) => sum + (Number(schemeTargets[id]) || 15000),
+    0,
+  )
+  const dailyEquivalent = (totalMonthlyTarget / 30).toFixed(2)
+  const selectedSchemesObjs = schemes.filter((s) => selectedSchemeIds.includes(s._id))
+  const schemeNameDisplay = selectedSchemesObjs.length > 0
+    ? selectedSchemesObjs.map((s) => s.name).join(', ')
+    : category
 
   return (
     <div className="onboard-shell" data-node-id="4:2542">
@@ -334,50 +379,97 @@ export default function CustomerOnboardingPage({
                 </div>
               </div>
 
-              {/* Scheme Profile Selector (if available) */}
+              {/* Scheme Profile Multi-Selector */}
               {schemes.length > 0 && (
-                <div className="onboard-input-wrap">
-                  <label className="onboard-label" htmlFor="onboard-scheme">
-                    Primary Deposit Scheme
-                  </label>
-                  <div className="onboard-input-box">
-                    <select
-                      id="onboard-scheme"
-                      value={selectedSchemeId}
-                      onChange={(e) => setSelectedSchemeId(e.target.value)}
-                    >
-                      {schemes.map((s) => (
-                        <option key={s._id} value={s._id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
+                <div className="onboard-schemes-group">
+                  <div className="onboard-schemes-header">
+                    <label className="onboard-label">
+                      Enrolled Scheme(s) <span className="onboard-required-hint">*Select applicable</span>
+                    </label>
+                    <span className="onboard-schemes-count">
+                      {selectedSchemeIds.length} selected
+                    </span>
+                  </div>
+                  <div className="onboard-schemes-list">
+                    {schemes.map((s) => {
+                      const isSelected = selectedSchemeIds.includes(s._id)
+                      const targetVal = schemeTargets[s._id] !== undefined ? schemeTargets[s._id] : 15000
+                      return (
+                        <div
+                          key={s._id}
+                          className={`onboard-scheme-card ${isSelected ? 'is-selected' : ''}`}
+                          onClick={() => toggleScheme(s._id)}
+                          role="checkbox"
+                          aria-checked={isSelected}
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === ' ' || e.key === 'Enter') {
+                              e.preventDefault()
+                              toggleScheme(s._id)
+                            }
+                          }}
+                        >
+                          <div className="onboard-scheme-top-row">
+                            <div className="onboard-scheme-check-circle">
+                              {isSelected ? '✓' : ''}
+                            </div>
+                            <div className="onboard-scheme-details">
+                              <span className="onboard-scheme-title">{s.name}</span>
+                              {s.description && (
+                                <span className="onboard-scheme-subtitle">{s.description}</span>
+                              )}
+                            </div>
+                            <span
+                              className={`onboard-scheme-badge ${
+                                s.permittedOperation === 'S' ? 'is-dep-only' : 'is-all-ops'
+                              }`}
+                            >
+                              {s.permittedOperation === 'S' ? 'Deposit Only' : 'Deposit & Withdraw'}
+                            </span>
+                          </div>
+
+                          {/* Individual Scheme Monthly Target */}
+                          {isSelected && (
+                            <div
+                              className="onboard-scheme-target-row"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <label htmlFor={`target-${s._id}`} className="onboard-scheme-target-label">
+                                Individual Monthly Target:
+                              </label>
+                              <div className="onboard-scheme-target-input-wrap">
+                                <span className="onboard-target-prefix">₹</span>
+                                <input
+                                  id={`target-${s._id}`}
+                                  type="number"
+                                  min="500"
+                                  step="500"
+                                  className="onboard-scheme-target-input"
+                                  value={targetVal}
+                                  onChange={(e) => handleSchemeTargetChange(s._id, e.target.value)}
+                                  placeholder="15000"
+                                />
+                                <span className="onboard-target-suffix">/mo</span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
               )}
 
-              {/* Monthly Collection Target */}
+              {/* Monthly Collection Target Summary */}
               <div className="onboard-target-box">
                 <div className="onboard-target-header">
-                  <span className="onboard-label">Monthly Collection Target</span>
-                  <span className="onboard-target-val">₹{Number(monthlyTarget).toLocaleString('en-IN')} / month</span>
-                </div>
-
-                <div className="onboard-target-input-row">
-                  <span className="onboard-currency-symbol">₹</span>
-                  <input
-                    className="onboard-target-input"
-                    type="number"
-                    min="1000"
-                    step="500"
-                    value={monthlyTarget}
-                    onChange={(e) => setMonthlyTarget(e.target.value)}
-                  />
-                  <span className="onboard-currency-tag">INR</span>
+                  <span className="onboard-label">Total Customer Monthly Target</span>
+                  <span className="onboard-target-val">₹{totalMonthlyTarget.toLocaleString('en-IN')} / month</span>
                 </div>
 
                 <p className="onboard-daily-calc">
-                  Daily MBS deposit equivalent: <strong>₹{dailyEquivalent} / day</strong> across 30 active cycles.
+                  Combined daily MBS deposit equivalent across {selectedSchemeIds.length} enrolled scheme(s):{' '}
+                  <strong>₹{dailyEquivalent} / day</strong> across 30 active cycles.
                 </p>
               </div>
             </div>
@@ -513,6 +605,16 @@ export default function CustomerOnboardingPage({
           >
             <img src={iconNavTransact} alt="" width="20" height="15" />
             <span className="onboard-nav-text">Transact</span>
+          </button>
+
+          <button
+            type="button"
+            className="onboard-nav-link"
+            onClick={onNavigateCustomers || onNavigateHome}
+            data-node-id="4:2840"
+          >
+            <img src={iconNavCustomers} alt="" width="18" height="18" />
+            <span className="onboard-nav-text">Customers</span>
           </button>
 
           <button

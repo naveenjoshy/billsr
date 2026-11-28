@@ -23,6 +23,7 @@ import txShareSmsIcon from '../assets/agent/tx-share-sms.svg'
 // Bottom Nav Icons
 import navHomeIcon from '../assets/agent/nav-home.svg'
 import navTransactIcon from '../assets/agent/nav-transact.svg'
+import navCustomersIcon from '../assets/agent/nav-customers.svg'
 import navOnboardIcon from '../assets/agent/nav-onboard.svg'
 import navLedgerIcon from '../assets/agent/nav-ledger.svg'
 
@@ -67,6 +68,7 @@ export default function AgentTransactionConfirmationPage({
   isDuplicate = false,
   onNavigateHome,
   onNewTransaction,
+  onNavigateCustomers,
   onNavigateLedger,
   onNavigateOnboard,
 }) {
@@ -636,6 +638,16 @@ export default function AgentTransactionConfirmationPage({
           >
             <img src={navTransactIcon} alt="" width="20" height="14.5" />
             <span>Transact</span>
+          </button>
+
+          <button
+            type="button"
+            className="succ-nav-btn"
+            onClick={onNavigateCustomers || onNavigateHome}
+            data-node-id="4:4600"
+          >
+            <img src={navCustomersIcon} alt="" width="18" height="18" />
+            <span>Customers</span>
           </button>
 
           <button

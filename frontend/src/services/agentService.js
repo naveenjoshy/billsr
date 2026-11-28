@@ -16,6 +16,24 @@ export const onboardCustomer = (data) =>
     body: JSON.stringify(data),
   })
 
+export const getAgentCustomers = () => request('/api/agent/customers')
+
+export const updateAgentCustomer = (id, data) =>
+  request(`/api/agent/customers/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  })
+
+export const getCustomerTransactionReport = (id, params = {}) => {
+  const query = new URLSearchParams()
+  if (params.range) query.append('range', params.range)
+  if (params.startDate) query.append('startDate', params.startDate)
+  if (params.endDate) query.append('endDate', params.endDate)
+  if (params.schemeId) query.append('schemeId', params.schemeId)
+  const qs = query.toString()
+  return request(`/api/agent/customers/${id}/transactions${qs ? `?${qs}` : ''}`)
+}
+
 export const requestTransactionCancellation = (id, reason) =>
   request(`/api/agent/transactions/${id}/cancel-request`, {
     method: 'POST',

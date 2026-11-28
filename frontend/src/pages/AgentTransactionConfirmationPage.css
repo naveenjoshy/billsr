@@ -1024,7 +1024,7 @@
   background: var(--succ-card-bg);
   border-top: 1px solid var(--succ-card-border);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   align-items: center;
   z-index: 50;
   -webkit-backdrop-filter: blur(10px);

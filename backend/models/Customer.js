@@ -15,6 +15,18 @@ const CustomerSchema = new mongoose.Schema({
     coordinates: { type: [Number], required: true } // [longitude, latitude]
   },
   shop_photo_url: { type: String },
+  status: { type: String, enum: ['A', 'P', 'I', 'R'], default: 'P' }, // [A]ctive, [P]ending approval, [I]nactive/Deactivated, [R]ejected
+  approval_status: {
+    type: String,
+    enum: ['PENDING_ENROLLMENT', 'PENDING_UPDATE', 'APPROVED', 'REJECTED'],
+    default: 'PENDING_ENROLLMENT'
+  },
+  is_approved: { type: Boolean, default: false },
+  approved_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  approved_at: { type: Date },
+  rejection_reason: { type: String },
+  deactivation_reason: { type: String },
+  pending_update: { type: mongoose.Schema.Types.Mixed, default: null }, // Proposed changes awaiting bank authorization
   audit_trail: {
     created_at: { type: Date, default: Date.now },
     created_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

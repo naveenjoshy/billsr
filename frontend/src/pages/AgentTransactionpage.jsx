@@ -17,6 +17,7 @@ import txCollectPrintIcon from '../assets/agent/tx-collect-print.svg'
 // Bottom Nav Icons
 import navHomeIcon from '../assets/agent/nav-home.svg'
 import navTransactIcon from '../assets/agent/nav-transact.svg'
+import navCustomersIcon from '../assets/agent/nav-customers.svg'
 import navOnboardIcon from '../assets/agent/nav-onboard.svg'
 import navLedgerIcon from '../assets/agent/nav-ledger.svg'
 
@@ -37,6 +38,7 @@ export default function AgentTransactionpage({
   initialType = 'D',
   initialMode = 'C',
   onNavigateHome,
+  onNavigateCustomers,
   onNavigateOnboard,
   onNavigateLedger,
   onTransactionSuccess,
@@ -103,26 +105,38 @@ export default function AgentTransactionpage({
     )
   }, [agentData, selectedCustomerId])
 
+  // Available Schemes for this Customer only
+  const availableCustomerSchemes = useMemo(() => {
+    if (currentCustomer?.enrolledSchemes && currentCustomer.enrolledSchemes.length > 0) {
+      return currentCustomer.enrolledSchemes
+    }
+    if (currentCustomer?.schemeId && agentData?.schemes) {
+      const matched = agentData.schemes.filter((s) => s._id === currentCustomer.schemeId)
+      if (matched.length > 0) return matched
+    }
+    return agentData?.schemes || []
+  }, [currentCustomer, agentData])
+
   // Active Scheme Object
   const currentScheme = useMemo(() => {
-    if (!agentData?.schemes) return null
+    if (availableCustomerSchemes.length === 0) return null
     if (selectedSchemeId) {
-      const found = agentData.schemes.find((s) => s._id === selectedSchemeId)
+      const found = availableCustomerSchemes.find(
+        (s) => (s.schemeId || s._id) === selectedSchemeId,
+      )
       if (found) return found
     }
-    if (currentCustomer?.schemeId) {
-      const found = agentData.schemes.find((s) => s._id === currentCustomer.schemeId)
-      if (found) return found
-    }
-    return agentData.schemes[0] || null
-  }, [agentData, selectedSchemeId, currentCustomer])
+    return availableCustomerSchemes[0] || null
+  }, [availableCustomerSchemes, selectedSchemeId])
 
-  // Update selected scheme when customer changes if customer has a specific scheme
+  // Update selected scheme when customer changes if customer has enrolled schemes
   const handleCustomerChange = (customerId) => {
     setSelectedCustomerId(customerId)
     setCompletedTx(null)
     const cust = agentData?.customers?.find((c) => c._id === customerId)
-    if (cust?.schemeId) {
+    if (cust?.enrolledSchemes && cust.enrolledSchemes.length > 0) {
+      setSelectedSchemeId(cust.enrolledSchemes[0].schemeId || cust.enrolledSchemes[0]._id)
+    } else if (cust?.schemeId) {
       setSelectedSchemeId(cust.schemeId)
     }
   }
@@ -134,7 +148,7 @@ export default function AgentTransactionpage({
   }
 
   // Calculation of Live & Projected Balance
-  const currentLedgerBalance = currentCustomer?.balance ?? 3210.0
+  const currentLedgerBalance = currentScheme?.balance ?? (currentCustomer?.balance ?? 3210.0)
   const parsedAmount = parseFloat(amount) || 0
 
   // Permitted Operation check: scheme permittedOperation === 'A' allows withdrawals, 'S' is Deposit Only
@@ -151,6 +165,7 @@ export default function AgentTransactionpage({
   // Derive effective transaction type: if scheme does not permit withdrawal, force 'D'
   const effectiveTransactType = !isWithdrawalEnabled && transactType === 'W' ? 'D' : transactType
   const isDeposit = effectiveTransactType === 'D'
+  const isInsufficientBalance = !isDeposit && parsedAmount > currentLedgerBalance
 
   // Keyboard shortcut listener for D, W, C, T
   useEffect(() => {
@@ -187,10 +202,10 @@ export default function AgentTransactionpage({
     ? currentLedgerBalance + parsedAmount
     : Math.max(currentLedgerBalance - parsedAmount, 0)
 
-  // Target metrics
-  const monthlyTarget = currentCustomer?.monthlyTarget || 15000
-  const collectedMonth = currentCustomer?.collectedMonth || Math.round(monthlyTarget * 0.653)
-  const targetPct = Math.min(Math.round((collectedMonth / monthlyTarget) * 100), 100)
+  // Target metrics - Individual per active Scheme for this customer
+  const monthlyTarget = currentScheme?.monthlyTarget ?? currentCustomer?.monthlyTarget ?? 15000
+  const collectedMonth = currentScheme?.collectedMonth ?? currentCustomer?.collectedMonth ?? Math.round(monthlyTarget * 0.653)
+  const targetPct = monthlyTarget > 0 ? Math.min(Math.round((collectedMonth / monthlyTarget) * 100), 100) : 0
 
   // Submit Transaction
   const handleCollectAndPrint = async (e) => {
@@ -278,8 +293,9 @@ export default function AgentTransactionpage({
         agent={agentData?.agent}
         user={user}
         onNavigateHome={onNavigateHome}
+        onNavigateCustomers={onNavigateCustomers || onNavigateHome}
         onNavigateOnboard={onNavigateOnboard}
-        onNavigateLedger={onNavigateHome}
+        onNavigateLedger={onNavigateLedger || onNavigateHome}
         onNewTransaction={() => {
           setCompletedTx(null)
           setAmount('1000')
@@ -399,11 +415,11 @@ export default function AgentTransactionpage({
                       </span>
                     )}
                   </div>
-                  {agentData?.schemes?.length > 1 && (
+                  {availableCustomerSchemes?.length > 1 && (
                     <div className="merchant-scheme-select-wrap">
                       <select
                         className="merchant-scheme-select"
-                        value={selectedSchemeId}
+                        value={selectedSchemeId || (currentScheme?.schemeId || currentScheme?._id)}
                         onChange={(e) => {
                           setSelectedSchemeId(e.target.value)
                           setCompletedTx(null)
@@ -411,9 +427,9 @@ export default function AgentTransactionpage({
                         disabled={isSubmitting}
                         aria-label="Change Scheme"
                       >
-                        {agentData.schemes.map((s) => (
-                          <option key={s._id} value={s._id}>
-                            {s.name}
+                        {availableCustomerSchemes.map((s) => (
+                          <option key={s._id || s.schemeId} value={s.schemeId || s._id}>
+                            {s.name || s.schemeName} {s.monthlyTarget ? `(Target: ₹${Number(s.monthlyTarget).toLocaleString('en-IN')})` : ''}
                           </option>
                         ))}
                       </select>
@@ -513,7 +529,8 @@ export default function AgentTransactionpage({
                 <div className="momentum-top">
                   <div className="momentum-metrics">
                     <span className="momentum-target-label">
-                      Monthly Target: <strong>{moneyShort(monthlyTarget)}</strong>
+                      {currentScheme?.name ? `${currentScheme.name} Target:` : 'Monthly Target:'}{' '}
+                      <strong>{moneyShort(monthlyTarget)}</strong>
                     </span>
                     <span className="momentum-collected-label">
                       Collected: <strong>{moneyShort(collectedMonth)} ({targetPct}%)</strong>
@@ -577,20 +594,27 @@ export default function AgentTransactionpage({
 
               {/* 5. Action Controls: Submit Transaction (Figma Node 4:5137) */}
               <section className="agent-tx-actions-section" data-node-id="4:5137">
+                {isInsufficientBalance && (
+                  <div className="agent-tx-balance-warning">
+                    <span>⚠️ Amount ({money(parsedAmount)}) exceeds available ledger balance ({money(currentLedgerBalance)})</span>
+                  </div>
+                )}
                 <button
                   type="button"
                   className={`agent-tx-submit-btn ${isDeposit ? 'is-deposit' : 'is-withdraw'}`}
                   onClick={handleCollectAndPrint}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || isInsufficientBalance}
                   data-node-id="4:5138"
                 >
                   <img src={txCollectPrintIcon} alt="" width="20" height="20" />
                   <span>
                     {isSubmitting
                       ? 'Committing to CBS...'
-                      : isDeposit
-                        ? 'Collect & Generate Slip'
-                        : 'Disburse & Generate Voucher'}
+                      : isInsufficientBalance
+                        ? 'Insufficient Balance for Withdrawal'
+                        : isDeposit
+                          ? 'Collect & Generate Slip'
+                          : 'Disburse & Generate Voucher'}
                   </span>
                 </button>
               </section>
@@ -616,6 +640,15 @@ export default function AgentTransactionpage({
           >
             <img src={navTransactIcon} alt="" width="20" height="14.5" />
             <span>Transact</span>
+          </button>
+
+          <button
+            type="button"
+            className="agent-tx-nav-btn"
+            onClick={onNavigateCustomers || onNavigateHome}
+          >
+            <img src={navCustomersIcon} alt="" width="18" height="18" />
+            <span>Customers</span>
           </button>
 
           <button

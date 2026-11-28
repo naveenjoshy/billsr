@@ -18,6 +18,16 @@ import {
   setAgentSuspension,
   updateAgentLimit,
   updateScheme,
+  getPendingCustomerApprovalsCount,
+  listBankCustomers,
+  approveCustomerEnrollment,
+  rejectCustomerEnrollment,
+  approveCustomerUpdate,
+  rejectCustomerUpdate,
+  updateBankCustomer,
+  setBankCustomerStatus,
+  reallocateSingleCustomer,
+  getBankCustomerTransactionReport,
 } from '../controllers/bank.controller.js'
 import { requireAuth, requireRole } from '../middleware/auth.js'
 
@@ -38,6 +48,18 @@ router.get('/cancellations/pending-count', getPendingCancellationsCount)
 router.post('/transactions/:id/approve', approveTransaction)
 router.post('/transactions/:id/cancel', cancelTransaction)
 router.post('/transactions/:id/reject-cancellation', rejectCancellation)
+
+// Customer Operations & Approvals
+router.get('/customers/pending-approvals-count', getPendingCustomerApprovalsCount)
+router.get('/customers', listBankCustomers)
+router.put('/customers/:id', updateBankCustomer)
+router.put('/customers/:id/status', setBankCustomerStatus)
+router.post('/customers/:id/approve-enrollment', approveCustomerEnrollment)
+router.post('/customers/:id/reject-enrollment', rejectCustomerEnrollment)
+router.post('/customers/:id/approve-update', approveCustomerUpdate)
+router.post('/customers/:id/reject-update', rejectCustomerUpdate)
+router.put('/customers/:id/reallocate', reallocateSingleCustomer)
+router.get('/customers/:id/transactions', getBankCustomerTransactionReport)
 
 // Scheme & Receipt Configuration
 router.get('/schemes', listSchemes)

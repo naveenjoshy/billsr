@@ -6,6 +6,7 @@ import BankHomePage from './pages/BankHomePage'
 import AgentManagementPage from './pages/AgentManagementPage'
 import TransactionLedgerPage from './pages/TransactionLedgerPage'
 import SchemesReceiptsPage from './pages/SchemesReceiptsPage'
+import BankCustomersPage from './pages/BankCustomersPage'
 import AgentHome from './pages/AgentHome'
 import './App.css'
 
@@ -97,6 +98,17 @@ function App() {
           key={`${bankView}-${ledgerFilters?.agent || 'all'}`}
           activeView={bankView}
           initialFilters={ledgerFilters}
+          onNavigate={handleBankNavigate}
+          onLoggedOut={handleLoggedOut}
+          onUserUpdated={setCurrentUser}
+          user={currentUser}
+        />
+      )
+    }
+
+    if (bankView === 'customers') {
+      return (
+        <BankCustomersPage
           onNavigate={handleBankNavigate}
           onLoggedOut={handleLoggedOut}
           onUserUpdated={setCurrentUser}

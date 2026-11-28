@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import '../pages/BankHomePage.css'
 import UserMenu from './UserMenu'
 import { dateText, licenseLabels } from './bankShellUtils'
-import { getPendingCancellationsCount } from '../services/bankService'
+import { getPendingCancellationsCount, getPendingCustomerApprovalsCount } from '../services/bankService'
 
 export default function BankShell({
   active,
@@ -11,6 +11,7 @@ export default function BankShell({
   displayName,
   user,
   pendingCancellationsCount,
+  pendingCustomerApprovalsCount,
   onNavigate,
   onUserUpdated,
   onLoggedOut,
@@ -19,37 +20,47 @@ export default function BankShell({
   children,
 }) {
   const [polledCount, setPolledCount] = useState(null)
+  const [polledCustCount, setPolledCustCount] = useState(null)
 
   useEffect(() => {
     let active = true
 
-    const fetchCount = async () => {
+    const fetchCounts = async () => {
       try {
-        const res = await getPendingCancellationsCount()
-        if (active && res && typeof res.count === 'number') {
-          setPolledCount(res.count)
+        const [cancelRes, custRes] = await Promise.all([
+          getPendingCancellationsCount().catch(() => null),
+          getPendingCustomerApprovalsCount().catch(() => null),
+        ])
+        if (active) {
+          if (cancelRes && typeof cancelRes.count === 'number') {
+            setPolledCount(cancelRes.count)
+          }
+          if (custRes && typeof custRes.count === 'number') {
+            setPolledCustCount(custRes.count)
+          }
         }
       } catch {
         // Silently ignore errors
       }
     }
 
-    fetchCount()
+    fetchCounts()
 
-    // Refresh ONLY when explicitly triggered (agent requested/cancelled cancellation, or bank accepted/rejected)
-    const handleCancellationsChanged = () => fetchCount()
+    const handleCountsChanged = () => fetchCounts()
     const handleStorage = (e) => {
-      if (e.key === 'billsr:cancellations-updated') {
-        fetchCount()
+      if (e.key === 'billsr:cancellations-updated' || e.key === 'billsr:customers-updated') {
+        fetchCounts()
       }
     }
 
-    window.addEventListener('bank:cancellations-updated', handleCancellationsChanged)
+    window.addEventListener('bank:cancellations-updated', handleCountsChanged)
+    window.addEventListener('bank:customers-updated', handleCountsChanged)
     window.addEventListener('storage', handleStorage)
 
     return () => {
       active = false
-      window.removeEventListener('bank:cancellations-updated', handleCancellationsChanged)
+      window.removeEventListener('bank:cancellations-updated', handleCountsChanged)
+      window.removeEventListener('bank:customers-updated', handleCountsChanged)
       window.removeEventListener('storage', handleStorage)
     }
   }, [])
@@ -61,12 +72,24 @@ export default function BankShell({
       ? pendingCancellationsCount
       : 0
 
+  const displayCustCount =
+    polledCustCount !== null
+      ? polledCustCount
+      : typeof pendingCustomerApprovalsCount === 'number'
+      ? pendingCustomerApprovalsCount
+      : 0
+
   const navItems = [
     {
       group: 'DAILY OPERATIONS',
       items: [
         { label: 'Dashboard', view: 'dashboard' },
         { label: 'Agent Management & Risk', view: 'agents' },
+        {
+          label: 'Customer Operations',
+          view: 'customers',
+          badge: displayCustCount > 0 ? displayCustCount : undefined,
+        },
         {
           label: 'Transaction and Cancellation',
           view: 'cancellations',

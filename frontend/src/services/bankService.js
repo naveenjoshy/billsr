@@ -83,3 +83,80 @@ export const createBankScheme = (payload) => post('/api/bank/schemes', payload)
 export const updateBankScheme = (id, payload) => put(`/api/bank/schemes/${id}`, payload)
 
 export const deleteBankScheme = (id) => del(`/api/bank/schemes/${id}`)
+
+// Bank Customer Operations & Approvals
+export const notifyCustomersChanged = () => {
+  window.dispatchEvent(new CustomEvent('bank:customers-updated'))
+  try {
+    localStorage.setItem('billsr:customers-updated', Date.now().toString())
+  } catch {
+    // ignore storage quota/sandbox issues
+  }
+}
+
+export const getPendingCustomerApprovalsCount = () =>
+  request('/api/bank/customers/pending-approvals-count')
+
+export const getBankCustomers = (query = {}) => {
+  const params = new URLSearchParams()
+  if (query.page) params.set('page', String(query.page))
+  if (query.pageSize) params.set('pageSize', String(query.pageSize))
+  if (query.search) params.set('search', query.search)
+  if (query.status && query.status !== 'all') params.set('status', query.status)
+  if (query.approval && query.approval !== 'all') params.set('approval', query.approval)
+  if (query.agentId && query.agentId !== 'all') params.set('agentId', query.agentId)
+  const qs = params.toString()
+  return request(`/api/bank/customers${qs ? `?${qs}` : ''}`)
+}
+
+export const updateBankCustomer = async (id, payload) => {
+  const res = await put(`/api/bank/customers/${id}`, payload)
+  notifyCustomersChanged()
+  return res
+}
+
+export const setBankCustomerStatus = async (id, { status, reason }) => {
+  const res = await put(`/api/bank/customers/${id}/status`, { status, reason })
+  notifyCustomersChanged()
+  return res
+}
+
+export const approveCustomerEnrollment = async (id) => {
+  const res = await post(`/api/bank/customers/${id}/approve-enrollment`, {})
+  notifyCustomersChanged()
+  return res
+}
+
+export const rejectCustomerEnrollment = async (id, reason) => {
+  const res = await post(`/api/bank/customers/${id}/reject-enrollment`, { reason })
+  notifyCustomersChanged()
+  return res
+}
+
+export const approveCustomerUpdate = async (id) => {
+  const res = await post(`/api/bank/customers/${id}/approve-update`, {})
+  notifyCustomersChanged()
+  return res
+}
+
+export const rejectCustomerUpdate = async (id, reason) => {
+  const res = await post(`/api/bank/customers/${id}/reject-update`, { reason })
+  notifyCustomersChanged()
+  return res
+}
+
+export const reallocateSingleCustomer = async (id, { targetAgentId, reason }) => {
+  const res = await put(`/api/bank/customers/${id}/reallocate`, { targetAgentId, reason })
+  notifyCustomersChanged()
+  return res
+}
+
+export const getBankCustomerTransactionReport = (id, params = {}) => {
+  const query = new URLSearchParams()
+  if (params.range) query.append('range', params.range)
+  if (params.startDate) query.append('startDate', params.startDate)
+  if (params.endDate) query.append('endDate', params.endDate)
+  if (params.schemeId) query.append('schemeId', params.schemeId)
+  const qs = query.toString()
+  return request(`/api/bank/customers/${id}/transactions${qs ? `?${qs}` : ''}`)
+}

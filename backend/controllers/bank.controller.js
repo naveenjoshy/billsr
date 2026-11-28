@@ -1408,3 +1408,921 @@ export async function getAuditEvents(req, res) {
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to load audit events' })
   }
 }
+
+// --------------------------------------------------------------------------
+// Bank Customer Operations, Approvals, & Statement Reports
+// --------------------------------------------------------------------------
+
+export async function getPendingCustomerApprovalsCount(req, res) {
+  try {
+    const bank = await findOwnBank(req, res)
+    if (!bank) return
+
+    const count = await Customer.countDocuments({
+      bank_id: bank._id,
+      $or: [
+        { status: 'P' },
+        { approval_status: { $in: ['PENDING_ENROLLMENT', 'PENDING_UPDATE'] } },
+        { pending_update: { $ne: null } },
+      ],
+    })
+
+    res.json({ count })
+  } catch (error) {
+    console.error('getPendingCustomerApprovalsCount error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to fetch pending customer approvals count' })
+  }
+}
+
+export async function listBankCustomers(req, res) {
+  try {
+    const bank = await findOwnBank(req, res)
+    if (!bank) return
+
+    const {
+      search = '',
+      status = 'all',
+      approval = 'all',
+      agentId = 'all',
+      page = 1,
+      pageSize = 15,
+    } = req.query ?? {}
+
+    // Base query
+    const filter = { bank_id: bank._id }
+
+    // Status filter
+    if (status && status !== 'all') {
+      filter.status = status
+    }
+
+    // Approval status filter
+    if (approval === 'pending') {
+      filter.$or = [
+        { status: 'P' },
+        { approval_status: { $in: ['PENDING_ENROLLMENT', 'PENDING_UPDATE'] } },
+        { pending_update: { $ne: null } },
+      ]
+    } else if (approval === 'pending_enrollment') {
+      filter.$or = [
+        { status: 'P' },
+        { approval_status: 'PENDING_ENROLLMENT' },
+      ]
+    } else if (approval === 'pending_update') {
+      filter.$or = [
+        { approval_status: 'PENDING_UPDATE' },
+        { pending_update: { $ne: null } },
+      ]
+    }
+
+    // Agent filter
+    if (agentId && agentId !== 'all' && mongoose.isValidObjectId(agentId)) {
+      filter.agent_id = agentId
+    }
+
+    // Search filter
+    if (search && search.trim()) {
+      const term = escapeRegex(search.trim())
+      const regex = new RegExp(term, 'i')
+      filter.$or = [
+        { name: regex },
+        { shop_name: regex },
+        { phone: regex },
+        { email: regex },
+      ]
+    }
+
+    const pg = Math.max(Number(page) || 1, 1)
+    const limit = Math.max(Number(pageSize) || 15, 1)
+    const skip = (pg - 1) * limit
+
+    const [customers, totalFiltered, allBankCustomers, bankAgents, bankSchemes] = await Promise.all([
+      Customer.find(filter)
+        .sort({ 'audit_trail.created_at': -1, _id: -1 })
+        .skip(skip)
+        .limit(limit)
+        .populate({
+          path: 'agent_id',
+          populate: { path: 'user_id', select: 'userID name is_active status' },
+        })
+        .lean(),
+      Customer.countDocuments(filter),
+      Customer.find({ bank_id: bank._id }).select('status approval_status pending_update is_approved').lean(),
+      Agent.find({ bank_id: bank._id })
+        .populate('user_id', 'userID name is_active')
+        .lean(),
+      Scheme.find({ bank_id: bank._id, status: 'A' })
+        .select('scheme_name scheme_description permitted_operation')
+        .lean(),
+    ])
+
+    // KPI Counts across entire bank customer base
+    let activeCount = 0
+    let pendingApprovalCount = 0
+    let pendingUpdateCount = 0
+    let inactiveCount = 0
+    let rejectedCount = 0
+
+    allBankCustomers.forEach((c) => {
+      const st = c.status
+      const appSt = c.approval_status
+      const hasPendingUpdate = c.pending_update != null
+
+      if (st === 'I') inactiveCount++
+      else if (st === 'R') rejectedCount++
+      else if (st === 'P' || appSt === 'PENDING_ENROLLMENT') pendingApprovalCount++
+      else if (appSt === 'PENDING_UPDATE' || hasPendingUpdate) pendingUpdateCount++
+      else activeCount++
+    })
+
+    // Fetch schemes and transaction summaries for current page customers
+    const customerIds = customers.map((c) => c._id)
+    const [customerSchemes, recentTxs] = await Promise.all([
+      CustomerScheme.find({ customer_id: { $in: customerIds } }).populate('scheme_id').lean(),
+      Transaction.find({ customer_id: { $in: customerIds }, transaction_status: { $ne: 'C' } })
+        .sort({ collect_date: -1, _id: -1 })
+        .lean(),
+    ])
+
+    const schemeGroup = new Map()
+    customerSchemes.forEach((cs) => {
+      const cid = String(cs.customer_id)
+      if (!schemeGroup.has(cid)) schemeGroup.set(cid, [])
+      schemeGroup.get(cid).push(cs)
+    })
+
+    const schemeBalMap = new Map()
+    const txStatsMap = new Map()
+    recentTxs.forEach((tx) => {
+      const cid = String(tx.customer_id)
+      const sid = String(tx.scheme_id)
+      const key = `${cid}_${sid}`
+      if (!schemeBalMap.has(key) && tx.balance_snapshot?.new_balance != null) {
+        schemeBalMap.set(key, Number(tx.balance_snapshot.new_balance))
+      }
+
+      if (!txStatsMap.has(cid)) {
+        txStatsMap.set(cid, { totalDeposits: 0, totalWithdrawals: 0, txCount: 0, lastTxDate: tx.collect_date })
+      }
+      const st = txStatsMap.get(cid)
+      st.txCount += 1
+      const amt = Number(tx.transact_amt) || 0
+      if (tx.transact_type === 'D') st.totalDeposits += amt
+      else if (tx.transact_type === 'W') st.totalWithdrawals += amt
+    })
+
+    const formattedCustomers = customers.map((c) => {
+      const cid = String(c._id)
+      const csList = schemeGroup.get(cid) || []
+      const enrolledSchemes = csList
+        .filter((cs) => cs.scheme_id)
+        .map((cs) => {
+          const sId = String(cs.scheme_id._id || cs.scheme_id)
+          const bal = schemeBalMap.get(`${cid}_${sId}`) ?? (cs.scheme_opening_amount != null ? Number(cs.scheme_opening_amount) : 0)
+          const mTarget = cs.monthly_target != null ? Number(cs.monthly_target) : 15000
+          return {
+            _id: sId,
+            schemeId: sId,
+            name: cs.scheme_id.scheme_name,
+            permittedOperation: cs.scheme_id.permitted_operation || 'A',
+            balance: bal,
+            monthlyTarget: mTarget,
+          }
+        })
+
+      const totalBalance = enrolledSchemes.reduce((sum, s) => sum + s.balance, 0)
+      const stats = txStatsMap.get(cid) || { totalDeposits: 0, totalWithdrawals: 0, txCount: 0, lastTxDate: null }
+
+      // Formulate effective status and approval status
+      const effStatus = c.status || (c.is_approved !== false ? 'A' : 'P')
+      const effApproval = c.pending_update != null
+        ? 'PENDING_UPDATE'
+        : (c.approval_status || (effStatus === 'P' ? 'PENDING_ENROLLMENT' : 'APPROVED'))
+
+      const agentUser = c.agent_id?.user_id
+      const assignedAgent = c.agent_id ? {
+        _id: String(c.agent_id._id),
+        name: agentUser?.name || 'Unassigned Agent',
+        agentCode: agentUser?.userID || 'AGT',
+        isActive: agentUser?.is_active !== false,
+      } : null
+
+      return {
+        _id: cid,
+        accountNo: `#1042-${cid.slice(-4)}-01`,
+        name: c.name,
+        shopName: c.shop_name || '',
+        phone: c.phone || '',
+        email: c.email || '',
+        address: c.address || '',
+        type: c.type || 'Retail Daily Pigmy (MBS)',
+        status: effStatus,
+        approvalStatus: effApproval,
+        isApproved: c.is_approved !== false && effStatus !== 'P',
+        pendingUpdate: c.pending_update || null,
+        rejectionReason: c.rejection_reason || null,
+        deactivationReason: c.deactivation_reason || null,
+        createdAt: c.audit_trail?.created_at || c._id.getTimestamp(),
+        assignedAgent,
+        enrolledSchemes,
+        enrolledSchemeIds: enrolledSchemes.map((s) => s.schemeId),
+        schemeTargets: Object.fromEntries(enrolledSchemes.map((s) => [s.schemeId, s.monthlyTarget])),
+        totalBalance,
+        stats,
+      }
+    })
+
+    const formattedAgents = bankAgents.map((ag) => ({
+      _id: String(ag._id),
+      name: ag.user_id?.name || 'Field Agent',
+      agentCode: ag.user_id?.userID || 'AGT',
+      isActive: ag.user_id?.is_active !== false,
+    }))
+
+    res.json({
+      customers: formattedCustomers,
+      counts: {
+        total: allBankCustomers.length,
+        active: activeCount,
+        pendingEnrollment: pendingApprovalCount,
+        pendingUpdate: pendingUpdateCount,
+        pendingTotal: pendingApprovalCount + pendingUpdateCount,
+        inactive: inactiveCount,
+        rejected: rejectedCount,
+      },
+      agents: formattedAgents,
+      availableSchemes: bankSchemes.map((s) => ({
+        _id: String(s._id),
+        name: s.scheme_name,
+        description: s.scheme_description,
+        permittedOperation: s.permitted_operation,
+      })),
+      pagination: {
+        page: pg,
+        pageSize: limit,
+        total: totalFiltered,
+        totalPages: Math.ceil(totalFiltered / limit) || 1,
+      },
+    })
+  } catch (error) {
+    console.error('listBankCustomers error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to load bank customer directory' })
+  }
+}
+
+export async function approveCustomerEnrollment(req, res) {
+  try {
+    const bank = await findOwnBank(req, res)
+    if (!bank) return
+
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.BANK.INVALID_ID })
+    }
+
+    const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
+    if (!customer) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
+    }
+
+    customer.status = 'A'
+    customer.is_approved = true
+    customer.approval_status = 'APPROVED'
+    customer.approved_by = req.auth.sub
+    customer.approved_at = new Date()
+    customer.rejection_reason = null
+    customer.audit_trail.modified_at = new Date()
+    customer.audit_trail.modified_by = req.auth.sub
+    await customer.save()
+
+    await AuditLog.create({
+      collection_name: 'customers',
+      document_id: customer._id,
+      description: `Bank authorized and approved onboarding for merchant "${customer.name}" (${customer.shop_name || 'Store'})`,
+      changed_field: 'status',
+      previous_value: 'P',
+      new_value: 'A',
+      updated_by: req.auth.sub,
+    })
+
+    res.json({ message: `Customer "${customer.name}" enrollment has been approved. Account is now active.`, customer })
+  } catch (error) {
+    console.error('approveCustomerEnrollment error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Failed to approve customer enrollment' })
+  }
+}
+
+export async function rejectCustomerEnrollment(req, res) {
+  try {
+    const bank = await findOwnBank(req, res)
+    if (!bank) return
+
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.BANK.INVALID_ID })
+    }
+
+    const reason = typeof req.body?.reason === 'string' && req.body.reason.trim() ? req.body.reason.trim() : 'Compliance requirements not fulfilled'
+
+    const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
+    if (!customer) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
+    }
+
+    customer.status = 'R'
+    customer.is_approved = false
+    customer.approval_status = 'REJECTED'
+    customer.rejection_reason = reason
+    customer.audit_trail.modified_at = new Date()
+    customer.audit_trail.modified_by = req.auth.sub
+    await customer.save()
+
+    await AuditLog.create({
+      collection_name: 'customers',
+      document_id: customer._id,
+      description: `Bank rejected enrollment for merchant "${customer.name}": ${reason}`,
+      changed_field: 'status',
+      previous_value: customer.status,
+      new_value: 'R',
+      updated_by: req.auth.sub,
+    })
+
+    res.json({ message: 'Customer enrollment rejected.', customer })
+  } catch (error) {
+    console.error('rejectCustomerEnrollment error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Failed to reject customer enrollment' })
+  }
+}
+
+export async function approveCustomerUpdate(req, res) {
+  try {
+    const bank = await findOwnBank(req, res)
+    if (!bank) return
+
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.BANK.INVALID_ID })
+    }
+
+    const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
+    if (!customer) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
+    }
+
+    if (!customer.pending_update) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'No pending updates found for this customer.' })
+    }
+
+    const pu = customer.pending_update
+    const oldValues = {
+      name: customer.name,
+      shop_name: customer.shop_name,
+      phone: customer.phone,
+      email: customer.email,
+      address: customer.address,
+    }
+
+    if (pu.name) customer.name = pu.name
+    if (pu.shop_name !== undefined) customer.shop_name = pu.shop_name
+    if (pu.phone) customer.phone = pu.phone
+    if (pu.email !== undefined) customer.email = pu.email
+    if (pu.address !== undefined) customer.address = pu.address
+
+    // Handle enrolled schemes if requested with individual monthly targets
+    if (Array.isArray(pu.enrolledSchemeIds) && pu.enrolledSchemeIds.length > 0) {
+      const currentSchemes = await CustomerScheme.find({ customer_id: customer._id })
+      const currentSchemeMap = new Map(currentSchemes.map((cs) => [String(cs.scheme_id), cs]))
+      const targetSchemeIdSet = new Set(pu.enrolledSchemeIds.map(String))
+      const targetsMap = pu.schemeTargets || {}
+
+      for (const targetId of targetSchemeIdSet) {
+        const indivTarget = targetsMap[targetId] != null && !isNaN(Number(targetsMap[targetId]))
+          ? Number(targetsMap[targetId])
+          : 15000
+
+        if (!currentSchemeMap.has(targetId) && mongoose.isValidObjectId(targetId)) {
+          await CustomerScheme.create({
+            customer_id: customer._id,
+            scheme_id: targetId,
+            scheme_opening_amount: 0,
+            monthly_target: indivTarget,
+            remittance_periodicity: 'D',
+            audit_trail: {
+              created_by: req.auth.sub,
+              modified_by: req.auth.sub,
+            },
+          })
+        } else if (currentSchemeMap.has(targetId)) {
+          const existingCs = currentSchemeMap.get(targetId)
+          if (targetsMap[targetId] != null && !isNaN(Number(targetsMap[targetId]))) {
+            existingCs.monthly_target = indivTarget
+            if (!existingCs.audit_trail) existingCs.audit_trail = {}
+            existingCs.audit_trail.modified_at = new Date()
+            existingCs.audit_trail.modified_by = req.auth.sub
+            await existingCs.save()
+          }
+        }
+      }
+
+      for (const cs of currentSchemes) {
+        const sId = String(cs.scheme_id)
+        if (!targetSchemeIdSet.has(sId)) {
+          const hasTx = await Transaction.exists({ customer_id: customer._id, scheme_id: sId })
+          if (!hasTx) {
+            await CustomerScheme.deleteOne({ _id: cs._id })
+          }
+        }
+      }
+    }
+
+    customer.pending_update = null
+    customer.approval_status = 'APPROVED'
+    customer.audit_trail.modified_at = new Date()
+    customer.audit_trail.modified_by = req.auth.sub
+    await customer.save()
+
+    await AuditLog.create({
+      collection_name: 'customers',
+      document_id: customer._id,
+      description: `Bank authorized and approved profile updates for "${customer.name}"`,
+      changed_field: 'pending_update',
+      previous_value: oldValues,
+      new_value: pu,
+      updated_by: req.auth.sub,
+    })
+
+    res.json({ message: 'Customer profile updates approved and committed.', customer })
+  } catch (error) {
+    console.error('approveCustomerUpdate error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Failed to approve customer updates' })
+  }
+}
+
+export async function rejectCustomerUpdate(req, res) {
+  try {
+    const bank = await findOwnBank(req, res)
+    if (!bank) return
+
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.BANK.INVALID_ID })
+    }
+
+    const reason = typeof req.body?.reason === 'string' && req.body.reason.trim() ? req.body.reason.trim() : 'Requested edits do not match verified KYC records'
+
+    const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
+    if (!customer) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
+    }
+
+    const rejectedUpdate = customer.pending_update
+    customer.pending_update = null
+    customer.approval_status = 'APPROVED'
+    customer.audit_trail.modified_at = new Date()
+    customer.audit_trail.modified_by = req.auth.sub
+    await customer.save()
+
+    await AuditLog.create({
+      collection_name: 'customers',
+      document_id: customer._id,
+      description: `Bank rejected profile changes for "${customer.name}": ${reason}`,
+      changed_field: 'pending_update',
+      previous_value: rejectedUpdate,
+      new_value: null,
+      updated_by: req.auth.sub,
+    })
+
+    res.json({ message: 'Customer changes rejected.', customer })
+  } catch (error) {
+    console.error('rejectCustomerUpdate error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Failed to reject customer updates' })
+  }
+}
+
+export async function updateBankCustomer(req, res) {
+  try {
+    const bank = await findOwnBank(req, res)
+    if (!bank) return
+
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.BANK.INVALID_ID })
+    }
+
+    const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
+    if (!customer) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
+    }
+
+    const { name, shopName, phone, email, address, enrolledSchemeIds, schemeTargets, agentId } = req.body ?? {}
+
+    const oldDetails = {
+      name: customer.name,
+      shop_name: customer.shop_name,
+      phone: customer.phone,
+      email: customer.email,
+      address: customer.address,
+      agent_id: String(customer.agent_id),
+    }
+
+    if (name && name.trim()) customer.name = name.trim()
+    if (shopName !== undefined) customer.shop_name = shopName.trim()
+    if (phone && phone.trim()) customer.phone = phone.trim()
+    if (email !== undefined) customer.email = email.trim()
+    if (address !== undefined) customer.address = address.trim()
+
+    // Agent Reallocation if agentId is passed
+    if (agentId && mongoose.isValidObjectId(agentId) && String(agentId) !== String(customer.agent_id)) {
+      const targetAgent = await Agent.findOne({ _id: agentId, bank_id: bank._id }).lean()
+      if (targetAgent) {
+        customer.agent_id = targetAgent._id
+      }
+    }
+
+    // Sync Customer Schemes with individual monthly targets
+    if (Array.isArray(enrolledSchemeIds) && enrolledSchemeIds.length > 0) {
+      const currentSchemes = await CustomerScheme.find({ customer_id: customer._id })
+      const currentSchemeMap = new Map(currentSchemes.map((cs) => [String(cs.scheme_id), cs]))
+      const targetSchemeIdSet = new Set(enrolledSchemeIds.map(String))
+      const targetsMap = schemeTargets || {}
+
+      for (const targetId of targetSchemeIdSet) {
+        const indivTarget = targetsMap[targetId] != null && !isNaN(Number(targetsMap[targetId]))
+          ? Number(targetsMap[targetId])
+          : 15000
+
+        if (!currentSchemeMap.has(targetId) && mongoose.isValidObjectId(targetId)) {
+          await CustomerScheme.create({
+            customer_id: customer._id,
+            scheme_id: targetId,
+            scheme_opening_amount: 0,
+            monthly_target: indivTarget,
+            remittance_periodicity: 'D',
+            audit_trail: {
+              created_by: req.auth.sub,
+              modified_by: req.auth.sub,
+            },
+          })
+        } else if (currentSchemeMap.has(targetId)) {
+          const existingCs = currentSchemeMap.get(targetId)
+          if (targetsMap[targetId] != null && !isNaN(Number(targetsMap[targetId]))) {
+            existingCs.monthly_target = indivTarget
+            if (!existingCs.audit_trail) existingCs.audit_trail = {}
+            existingCs.audit_trail.modified_at = new Date()
+            existingCs.audit_trail.modified_by = req.auth.sub
+            await existingCs.save()
+          }
+        }
+      }
+
+      for (const cs of currentSchemes) {
+        const sId = String(cs.scheme_id)
+        if (!targetSchemeIdSet.has(sId)) {
+          const hasTx = await Transaction.exists({ customer_id: customer._id, scheme_id: sId })
+          if (!hasTx) {
+            await CustomerScheme.deleteOne({ _id: cs._id })
+          }
+        }
+      }
+    }
+
+    // Direct bank update automatically resolves any pending agent update
+    customer.pending_update = null
+    customer.approval_status = 'APPROVED'
+    customer.audit_trail.modified_at = new Date()
+    customer.audit_trail.modified_by = req.auth.sub
+    await customer.save()
+
+    await AuditLog.create({
+      collection_name: 'customers',
+      document_id: customer._id,
+      description: `Bank administrator updated master profile for "${customer.name}" (${customer.shop_name})`,
+      changed_field: 'master_profile',
+      previous_value: oldDetails,
+      new_value: {
+        name: customer.name,
+        shop_name: customer.shop_name,
+        phone: customer.phone,
+        email: customer.email,
+        address: customer.address,
+        agent_id: String(customer.agent_id),
+        enrolledSchemeIds,
+      },
+      updated_by: req.auth.sub,
+    })
+
+    res.json({ message: 'Customer details updated successfully.', customer })
+  } catch (error) {
+    console.error('updateBankCustomer error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Failed to update customer details' })
+  }
+}
+
+export async function setBankCustomerStatus(req, res) {
+  try {
+    const bank = await findOwnBank(req, res)
+    if (!bank) return
+
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.BANK.INVALID_ID })
+    }
+
+    const { status, reason } = req.body ?? {}
+    if (!['A', 'I'].includes(status)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: "Status must be 'A' (Active) or 'I' (Inactive)" })
+    }
+
+    const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
+    if (!customer) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
+    }
+
+    const prevStatus = customer.status || 'A'
+    customer.status = status
+    if (status === 'I') {
+      customer.deactivation_reason = typeof reason === 'string' && reason.trim() ? reason.trim() : 'Deactivated by bank administrator'
+    } else {
+      customer.deactivation_reason = null
+      customer.is_approved = true
+    }
+    customer.audit_trail.modified_at = new Date()
+    customer.audit_trail.modified_by = req.auth.sub
+    await customer.save()
+
+    const actionText = status === 'I' ? 'deactivated' : 'reactivated'
+    await AuditLog.create({
+      collection_name: 'customers',
+      document_id: customer._id,
+      description: `Bank ${actionText} customer "${customer.name}" (${customer.shop_name}): ${reason || 'Administrative action'}`,
+      changed_field: 'status',
+      previous_value: prevStatus,
+      new_value: status,
+      updated_by: req.auth.sub,
+    })
+
+    res.json({ message: `Customer has been ${actionText}.`, customer })
+  } catch (error) {
+    console.error('setBankCustomerStatus error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Failed to update customer status' })
+  }
+}
+
+export async function reallocateSingleCustomer(req, res) {
+  try {
+    const bank = await findOwnBank(req, res)
+    if (!bank) return
+
+    const { id } = req.params
+    const { targetAgentId, reason } = req.body ?? {}
+
+    if (!mongoose.isValidObjectId(id) || !mongoose.isValidObjectId(targetAgentId)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid customer ID and target agent ID are required' })
+    }
+
+    const [customer, targetAgent] = await Promise.all([
+      Customer.findOne({ _id: id, bank_id: bank._id }).populate({ path: 'agent_id', populate: { path: 'user_id', select: 'name userID' } }),
+      Agent.findOne({ _id: targetAgentId, bank_id: bank._id }).populate('user_id', 'name userID is_active status').lean(),
+    ])
+
+    if (!customer) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found in your bank' })
+    if (!targetAgent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Target agent not found in your bank' })
+
+    const previousAgentName = customer.agent_id?.user_id?.name || 'Previous Agent'
+    const targetAgentName = targetAgent.user_id?.name || 'Target Agent'
+
+    customer.agent_id = targetAgent._id
+    customer.audit_trail.modified_at = new Date()
+    customer.audit_trail.modified_by = req.auth.sub
+    await customer.save()
+
+    await AuditLog.create({
+      collection_name: 'customers',
+      document_id: customer._id,
+      description: `Customer "${customer.name}" reallocated from ${previousAgentName} to ${targetAgentName}. Reason: ${reason || 'Route rebalance'}`,
+      changed_field: 'agent_id',
+      previous_value: String(customer.agent_id?._id || ''),
+      new_value: String(targetAgent._id),
+      updated_by: req.auth.sub,
+    })
+
+    res.json({
+      message: `Customer "${customer.name}" successfully reallocated to ${targetAgentName}.`,
+      customer,
+    })
+  } catch (error) {
+    console.error('reallocateSingleCustomer error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Failed to reallocate customer' })
+  }
+}
+
+export async function getBankCustomerTransactionReport(req, res) {
+  try {
+    const bank = await findOwnBank(req, res)
+    if (!bank) return
+
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.BANK.INVALID_ID })
+    }
+
+    const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
+      .populate({ path: 'agent_id', populate: { path: 'user_id', select: 'name userID' } })
+      .lean()
+
+    if (!customer) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found in your bank' })
+    }
+
+    const { range = 'today', startDate: qStart, endDate: qEnd, schemeId } = req.query ?? {}
+
+    let start = new Date()
+    let end = new Date()
+    let rangeLabel = 'Today'
+
+    const pad = (n) => String(n).padStart(2, '0')
+    const formatD = (d) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`
+
+    if (range === 'today') {
+      start.setHours(0, 0, 0, 0)
+      end.setHours(23, 59, 59, 999)
+      rangeLabel = `Today (${formatD(start)})`
+    } else if (range === 'week') {
+      const day = start.getDay()
+      const diff = start.getDate() - (day === 0 ? 6 : day - 1)
+      start = new Date(start.setDate(diff))
+      start.setHours(0, 0, 0, 0)
+      end = new Date()
+      end.setHours(23, 59, 59, 999)
+      rangeLabel = `This Week (${formatD(start)} - ${formatD(end)})`
+    } else if (range === 'month') {
+      start = new Date(start.getFullYear(), start.getMonth(), 1, 0, 0, 0, 0)
+      end = new Date(start.getFullYear(), start.getMonth() + 1, 0, 23, 59, 59, 999)
+      rangeLabel = `This Month (${start.toLocaleString('en-IN', { month: 'long', year: 'numeric' })})`
+    } else if (range === 'year') {
+      start = new Date(start.getFullYear(), 0, 1, 0, 0, 0, 0)
+      end = new Date(start.getFullYear(), 11, 31, 23, 59, 59, 999)
+      rangeLabel = `This Year (${start.getFullYear()})`
+    } else if (range === 'custom') {
+      if (qStart) start = new Date(qStart)
+      if (qEnd) end = new Date(qEnd)
+      if (isNaN(start.getTime())) start = new Date()
+      if (isNaN(end.getTime())) end = new Date()
+      start.setHours(0, 0, 0, 0)
+      end.setHours(23, 59, 59, 999)
+      rangeLabel = `Custom (${formatD(start)} to ${formatD(end)})`
+    }
+
+    const schemeFilter = schemeId && mongoose.isValidObjectId(schemeId) ? { scheme_id: schemeId } : {}
+
+    // Find opening balance at start of selected date range
+    const priorTx = await Transaction.findOne({
+      customer_id: customer._id,
+      collect_date: { $lt: start },
+      transaction_status: { $ne: 'C' },
+      ...schemeFilter,
+    })
+      .sort({ transact_time: -1, collect_date: -1, _id: -1 })
+      .lean()
+
+    let openingBalance = 0
+    if (priorTx && priorTx.balance_snapshot?.new_balance != null) {
+      openingBalance = Number(priorTx.balance_snapshot.new_balance)
+    } else {
+      const custSchemes = await CustomerScheme.find({ customer_id: customer._id, ...schemeFilter }).lean()
+      openingBalance = custSchemes.reduce((sum, cs) => sum + (Number(cs.scheme_opening_amount) || 0), 0)
+    }
+
+    // Fetch transactions in range
+    const txList = await Transaction.find({
+      customer_id: customer._id,
+      collect_date: { $gte: start, $lte: end },
+      ...schemeFilter,
+    })
+      .sort({ collect_date: 1, transact_time: 1, _id: 1 })
+      .populate('scheme_id', 'scheme_name')
+      .populate({ path: 'agent_id', populate: { path: 'user_id', select: 'name userID' } })
+      .lean()
+
+    let runningBal = openingBalance
+    let cashReceipts = 0
+    let transferReceipts = 0
+    let cashPayments = 0
+    let transferPayments = 0
+    let cashReceiptCount = 0
+    let transferReceiptCount = 0
+    let cashPaymentCount = 0
+    let transferPaymentCount = 0
+    let cancelledCount = 0
+
+    const formattedTransactions = txList.map((t) => {
+      const isCancelled = t.transaction_status === 'C'
+      const isPending = t.transaction_status === 'P'
+      const amt = Number(t.transact_amt) || 0
+      const isDeposit = (t.transact_type || 'D') === 'D'
+      const isCash = (t.transact_mode || 'C') === 'C'
+
+      if (isCancelled) {
+        cancelledCount++
+      } else {
+        if (isDeposit) {
+          runningBal += amt
+          if (isCash) {
+            cashReceipts += amt
+            cashReceiptCount++
+          } else {
+            transferReceipts += amt
+            transferReceiptCount++
+          }
+        } else {
+          runningBal = Math.max(runningBal - amt, 0)
+          if (isCash) {
+            cashPayments += amt
+            cashPaymentCount++
+          } else {
+            transferPayments += amt
+            transferPaymentCount++
+          }
+        }
+      }
+
+      const txDate = t.transact_time || t.collect_date
+      const d = txDate ? new Date(txDate) : new Date()
+
+      return {
+        _id: String(t._id),
+        receiptNo: t.receipt_no,
+        date: formatD(d),
+        time: d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }),
+        rawDate: d.toISOString(),
+        scheme: t.scheme_id?.scheme_name || 'Scheme',
+        type: isDeposit ? 'CR' : 'DR',
+        transactType: t.transact_type,
+        mode: isCash ? 'Cash' : 'Transfer',
+        transactMode: t.transact_mode || 'C',
+        amount: amt,
+        runningBalance: t.balance_snapshot?.new_balance != null ? Number(t.balance_snapshot.new_balance) : runningBal,
+        status: isCancelled ? 'Cancelled' : isPending ? 'Pending Cancellation' : 'Completed',
+        statusCode: t.transaction_status,
+        collectedBy: t.agent_id?.user_id?.name || 'Agent',
+      }
+    })
+
+    const totalReceipts = cashReceipts + transferReceipts
+    const totalPayments = cashPayments + transferPayments
+    const netDifference = totalReceipts - totalPayments
+    const closingBalance = openingBalance + netDifference
+
+    res.json({
+      bank: {
+        name: bank.bank_name || 'Bank of Maharashtra',
+      },
+      customer: {
+        _id: String(customer._id),
+        name: customer.name,
+        shopName: customer.shop_name || '',
+        phone: customer.phone,
+        email: customer.email || '',
+        address: customer.address || '',
+        accountNo: `#1042-${String(customer._id).slice(-4)}-01`,
+        assignedAgent: customer.agent_id ? {
+          name: customer.agent_id.user_id?.name || 'Assigned Agent',
+          userID: customer.agent_id.user_id?.userID || 'AGT',
+        } : null,
+      },
+      period: {
+        range,
+        label: rangeLabel,
+        startDate: start.toISOString(),
+        endDate: end.toISOString(),
+      },
+      openingBalance,
+      summary: {
+        receipts: {
+          cash: cashReceipts,
+          transfer: transferReceipts,
+          total: totalReceipts,
+          count: cashReceiptCount + transferReceiptCount,
+          cashCount: cashReceiptCount,
+          transferCount: transferReceiptCount,
+        },
+        payments: {
+          cash: cashPayments,
+          transfer: transferPayments,
+          total: totalPayments,
+          count: cashPaymentCount + transferPaymentCount,
+          cashCount: cashPaymentCount,
+          transferCount: transferPaymentCount,
+        },
+        netDifference,
+        closingBalance,
+        totalTransactions: txList.length,
+        cancelledCount,
+      },
+      transactions: formattedTransactions,
+    })
+  } catch (error) {
+    console.error('getBankCustomerTransactionReport error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to generate customer statement report.' })
+  }
+}
