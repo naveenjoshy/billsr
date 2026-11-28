@@ -1,0 +1,1038 @@
+/* --------------------------------------------------------------------------
+   Agent Daily Ledger Page Styles (Screen & ESC/POS Thermal 58mm Printing)
+   -------------------------------------------------------------------------- */
+
+:root {
+  --ledger-primary: #ff633b;
+  --ledger-primary-dark: #e04f28;
+  --ledger-bg: #f8fafc;
+  --ledger-card-bg: #ffffff;
+  --ledger-card-border: #e2e8f0;
+  --ledger-text-main: #0f172a;
+  --ledger-text-muted: #64748b;
+  --ledger-text-sub: #94a3b8;
+  --ledger-emerald: #10b981;
+  --ledger-navy: #1e293b;
+  --ledger-red: #ef4444;
+  --ledger-orange: #f59e0b;
+  --ledger-thermal-bg: #fffef8;
+  --ledger-thermal-ink: #111827;
+}
+
+[data-theme='dark'] {
+  --ledger-bg: #0b0f19;
+  --ledger-card-bg: #141c2e;
+  --ledger-card-border: #232f48;
+  --ledger-text-main: #f1f5f9;
+  --ledger-text-muted: #94a3b8;
+  --ledger-text-sub: #64748b;
+  --ledger-thermal-bg: #1e293b;
+  --ledger-thermal-ink: #f8fafc;
+}
+
+.agent-ledger-shell {
+  min-height: 100vh;
+  background-color: #020617;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  padding: 0;
+  margin: 0;
+}
+
+.agent-ledger-container {
+  width: 100%;
+  max-width: 480px;
+  min-height: 100vh;
+  background-color: var(--ledger-bg);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+}
+
+/* --------------------------------------------------------------------------
+   Header
+   -------------------------------------------------------------------------- */
+.agent-ledger-header {
+  padding: 14px 16px;
+  background: var(--ledger-card-bg);
+  border-bottom: 1px solid var(--ledger-card-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+
+.agent-ledger-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.agent-ledger-back-btn {
+  background: transparent;
+  border: 1px solid var(--ledger-card-border);
+  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ledger-text-main);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.agent-ledger-back-btn:hover {
+  background: rgba(0, 0, 0, 0.05);
+  transform: translateX(-1px);
+}
+
+[data-theme='dark'] .agent-ledger-back-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.agent-ledger-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-ledger-brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #ff633b 0%, #ff7a52 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-weight: 900;
+  font-size: 14px;
+}
+
+.agent-ledger-brand-titles {
+  display: flex;
+  flex-direction: column;
+}
+
+.agent-ledger-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.agent-ledger-brand-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ledger-text-main);
+  letter-spacing: -0.3px;
+}
+
+.agent-ledger-role-pill {
+  font-size: 9px;
+  font-weight: 800;
+  background: rgba(255, 99, 59, 0.12);
+  color: #ff633b;
+  padding: 1px 6px;
+  border-radius: 4px;
+  letter-spacing: 0.5px;
+}
+
+.agent-ledger-brand-sub {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ledger-text-muted);
+}
+
+.agent-ledger-agent-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  background: var(--ledger-bg);
+  border: 1px solid var(--ledger-card-border);
+  padding: 4px 10px;
+  border-radius: 10px;
+}
+
+.agent-ledger-agent-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ledger-text-main);
+}
+
+.agent-ledger-agent-id {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--ledger-text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   Scrollable Body
+   -------------------------------------------------------------------------- */
+.agent-ledger-main {
+  flex: 1;
+  padding: 14px 14px 90px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+/* --------------------------------------------------------------------------
+   Top Control Bar: Date Selector & Print Button
+   -------------------------------------------------------------------------- */
+.agent-ledger-topbar-card {
+  background: var(--ledger-card-bg);
+  border: 1px solid var(--ledger-card-border);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.agent-ledger-topbar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.agent-ledger-title-group h1 {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ledger-text-main);
+  margin: 0;
+  line-height: 1.2;
+}
+
+.agent-ledger-title-group p {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ledger-text-muted);
+  margin: 2px 0 0;
+}
+
+.agent-ledger-print-action-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  color: #ffffff;
+  border: none;
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+  flex-shrink: 0;
+}
+
+.agent-ledger-print-action-btn:hover {
+  background: #000000;
+  transform: translateY(-1px);
+}
+
+[data-theme='dark'] .agent-ledger-print-action-btn {
+  background: linear-gradient(135deg, #ff633b 0%, #ff7a52 100%);
+  box-shadow: 0 2px 8px rgba(255, 99, 59, 0.35);
+}
+
+[data-theme='dark'] .agent-ledger-print-action-btn:hover {
+  background: #e04f28;
+}
+
+/* Date Selector Ribbon */
+.agent-ledger-date-picker-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--ledger-bg);
+  border: 1px solid var(--ledger-card-border);
+  border-radius: 12px;
+  padding: 6px 8px;
+  gap: 8px;
+}
+
+.agent-ledger-date-nav-btn {
+  background: var(--ledger-card-bg);
+  border: 1px solid var(--ledger-card-border);
+  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ledger-text-main);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.agent-ledger-date-nav-btn:hover:not(:disabled) {
+  background: rgba(255, 99, 59, 0.08);
+  border-color: #ff633b;
+  color: #ff633b;
+}
+
+.agent-ledger-date-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.agent-ledger-date-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  justify-content: center;
+}
+
+.agent-ledger-date-input {
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ledger-text-main);
+  background: var(--ledger-card-bg);
+  border: 1px solid var(--ledger-card-border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.agent-ledger-date-input:focus {
+  border-color: #ff633b;
+}
+
+.agent-ledger-today-chip {
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 4px 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.agent-ledger-today-chip:hover {
+  background: #10b981;
+  color: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   KPI Summary Bento Cards
+   -------------------------------------------------------------------------- */
+.agent-ledger-kpis-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.agent-ledger-kpi-card {
+  background: var(--ledger-card-bg);
+  border: 1px solid var(--ledger-card-border);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+}
+
+.agent-ledger-kpi-card.is-wide {
+  grid-column: span 2;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(5, 150, 105, 0.04) 100%);
+  border-color: rgba(16, 185, 129, 0.25);
+}
+
+.agent-ledger-kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.agent-ledger-kpi-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--ledger-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.agent-ledger-kpi-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.agent-ledger-kpi-badge.is-green {
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+}
+
+.agent-ledger-kpi-badge.is-navy {
+  background: rgba(30, 41, 59, 0.12);
+  color: #1e293b;
+}
+
+[data-theme='dark'] .agent-ledger-kpi-badge.is-navy {
+  background: rgba(148, 163, 184, 0.2);
+  color: #94a3b8;
+}
+
+.agent-ledger-kpi-val {
+  font-size: 19px;
+  font-weight: 900;
+  color: var(--ledger-text-main);
+  letter-spacing: -0.5px;
+}
+
+.agent-ledger-kpi-val.text-emerald {
+  color: #10b981;
+}
+
+.agent-ledger-kpi-val.text-navy {
+  color: var(--ledger-text-main);
+}
+
+.agent-ledger-kpi-sublines {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ledger-text-muted);
+  border-top: 1px dashed var(--ledger-card-border);
+  padding-top: 6px;
+  margin-top: 2px;
+}
+
+/* --------------------------------------------------------------------------
+   Transactions List Section
+   -------------------------------------------------------------------------- */
+.agent-ledger-section-card {
+  background: var(--ledger-card-bg);
+  border: 1px solid var(--ledger-card-border);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.agent-ledger-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.agent-ledger-section-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ledger-text-main);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.agent-ledger-section-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ff633b;
+  background: rgba(255, 99, 59, 0.1);
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.agent-ledger-tx-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.agent-ledger-tx-item {
+  background: var(--ledger-card-bg);
+  border: 1px solid var(--ledger-card-border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.agent-ledger-tx-item:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.06);
+}
+
+/* Row Status Coloring */
+.agent-ledger-tx-item.is-cancelled {
+  background: #fef2f2 !important;
+  border-color: #fecaca !important;
+}
+
+[data-theme='dark'] .agent-ledger-tx-item.is-cancelled {
+  background: rgba(239, 68, 68, 0.12) !important;
+  border-color: rgba(239, 68, 68, 0.3) !important;
+}
+
+.agent-ledger-tx-item.is-pending-cancel {
+  background: #fffbeb !important;
+  border-color: #fde68a !important;
+}
+
+[data-theme='dark'] .agent-ledger-tx-item.is-pending-cancel {
+  background: rgba(245, 158, 11, 0.12) !important;
+  border-color: rgba(245, 158, 11, 0.3) !important;
+}
+
+.agent-ledger-tx-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.agent-ledger-tx-time-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ledger-text-muted);
+}
+
+.agent-ledger-tx-ref {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: var(--ledger-text-sub);
+}
+
+.agent-ledger-tx-cust-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ledger-text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-ledger-tx-item.is-cancelled .agent-ledger-tx-cust-name {
+  text-decoration: line-through;
+  opacity: 0.8;
+}
+
+.agent-ledger-tx-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ledger-text-muted);
+}
+
+.agent-ledger-badge {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  letter-spacing: 0.3px;
+}
+
+.agent-ledger-badge.type-deposit {
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+}
+
+.agent-ledger-badge.type-payout {
+  background: rgba(30, 41, 59, 0.12);
+  color: #1e293b;
+}
+
+[data-theme='dark'] .agent-ledger-badge.type-payout {
+  background: rgba(148, 163, 184, 0.2);
+  color: #cbd5e1;
+}
+
+.agent-ledger-badge.mode-cash {
+  background: rgba(255, 99, 59, 0.1);
+  color: #ff633b;
+}
+
+.agent-ledger-badge.mode-transfer {
+  background: rgba(59, 130, 246, 0.1);
+  color: #2563eb;
+}
+
+.agent-ledger-badge.status-cancelled {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.agent-ledger-badge.status-pending {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.agent-ledger-tx-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.agent-ledger-tx-amount {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: -0.3px;
+}
+
+.agent-ledger-tx-amount.is-deposit {
+  color: #10b981;
+}
+
+.agent-ledger-tx-amount.is-payout {
+  color: var(--ledger-text-main);
+}
+
+.agent-ledger-tx-item.is-cancelled .agent-ledger-tx-amount {
+  color: #ef4444 !important;
+  text-decoration: line-through;
+}
+
+.agent-ledger-tx-scheme-tag {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--ledger-text-muted);
+}
+
+/* Empty State */
+.agent-ledger-empty-state {
+  padding: 30px 16px;
+  text-align: center;
+  color: var(--ledger-text-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-ledger-empty-icon {
+  font-size: 32px;
+}
+
+.agent-ledger-empty-state p {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.agent-ledger-empty-sub {
+  font-size: 11px;
+  color: var(--ledger-text-sub);
+}
+
+/* --------------------------------------------------------------------------
+   Report End Summary Breakdown
+   -------------------------------------------------------------------------- */
+.agent-ledger-summary-report-card {
+  background: var(--ledger-card-bg);
+  border: 1px solid var(--ledger-card-border);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+.agent-ledger-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--ledger-card-border);
+  padding-bottom: 10px;
+}
+
+.agent-ledger-summary-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: var(--ledger-text-main);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.agent-ledger-summary-date-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ledger-text-muted);
+}
+
+.agent-ledger-summary-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-ledger-group-heading {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ledger-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.agent-ledger-summary-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.agent-ledger-summary-table tr {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+
+.agent-ledger-summary-table td {
+  color: var(--ledger-text-muted);
+}
+
+.agent-ledger-summary-table td.val {
+  font-weight: 700;
+  color: var(--ledger-text-main);
+}
+
+.agent-ledger-summary-table tr.total-row {
+  border-top: 1px dashed var(--ledger-card-border);
+  padding-top: 6px;
+  margin-top: 2px;
+  font-weight: 800;
+}
+
+.agent-ledger-summary-table tr.total-row td {
+  color: var(--ledger-text-main);
+}
+
+.agent-ledger-summary-divider {
+  height: 1px;
+  background: var(--ledger-card-border);
+  margin: 4px 0;
+}
+
+.agent-ledger-final-balance-box {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.06) 100%);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.agent-ledger-final-balance-label {
+  display: flex;
+  flex-direction: column;
+}
+
+.agent-ledger-final-balance-label strong {
+  font-size: 13px;
+  font-weight: 900;
+  color: #059669;
+  letter-spacing: 0.3px;
+}
+
+.agent-ledger-final-balance-label small {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ledger-text-muted);
+}
+
+.agent-ledger-final-balance-val {
+  font-size: 18px;
+  font-weight: 900;
+  color: #059669;
+  letter-spacing: -0.5px;
+}
+
+/* --------------------------------------------------------------------------
+   ESC/POS Thermal Paper Slip Preview (On-screen & Printable)
+   -------------------------------------------------------------------------- */
+.thermal-ledger-wrapper {
+  margin-top: 6px;
+}
+
+.thermal-ledger-slip {
+  background-color: var(--ledger-thermal-bg);
+  color: var(--ledger-thermal-ink);
+  border-left: 1px dashed var(--ledger-card-border);
+  border-right: 1px dashed var(--ledger-card-border);
+  border-radius: 4px;
+  padding: 16px 14px;
+  font-family: 'Courier New', Courier, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+  line-height: 1.35;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  position: relative;
+}
+
+.thermal-tear-edge {
+  height: 6px;
+  background-image: radial-gradient(circle, transparent, transparent 50%, var(--ledger-card-bg) 50%, var(--ledger-card-bg) 100%);
+  background-size: 10px 10px;
+  background-position: bottom;
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+.thermal-tear-edge.top-tear {
+  top: -6px;
+  transform: rotate(180deg);
+}
+
+.thermal-tear-edge.bottom-tear {
+  bottom: -6px;
+}
+
+.thermal-ledger-header {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 6px;
+}
+
+.thermal-ledger-bank-name {
+  font-weight: 900;
+  font-size: 12px;
+  letter-spacing: 0.3px;
+}
+
+.thermal-ledger-system-tag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.thermal-ledger-report-title {
+  font-size: 11px;
+  font-weight: 800;
+  margin: 4px 0 2px;
+  letter-spacing: 0.5px;
+}
+
+.thermal-ledger-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10px;
+  padding: 4px 0;
+}
+
+.thermal-ledger-meta-row {
+  display: flex;
+  justify-content: space-between;
+}
+
+.thermal-divider-dashed {
+  border-top: 1px dashed var(--ledger-thermal-ink);
+  margin: 6px 0;
+  opacity: 0.4;
+}
+
+.thermal-divider-double {
+  border-top: 2px solid var(--ledger-thermal-ink);
+  margin: 6px 0;
+  opacity: 0.6;
+}
+
+/* Thermal Table Rows */
+.thermal-tx-table-header {
+  display: grid;
+  grid-template-columns: 55px 1fr 45px 35px 55px;
+  font-weight: 800;
+  font-size: 9.5px;
+  letter-spacing: 0.3px;
+  padding-bottom: 3px;
+}
+
+.thermal-tx-item-block {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  border-bottom: 1px dotted rgba(0, 0, 0, 0.15);
+}
+
+[data-theme='dark'] .thermal-tx-item-block {
+  border-bottom: 1px dotted rgba(255, 255, 255, 0.15);
+}
+
+.thermal-tx-row-primary {
+  display: grid;
+  grid-template-columns: 55px 1fr 45px 35px 55px;
+  font-weight: 700;
+  align-items: center;
+}
+
+.thermal-tx-row-sub {
+  font-size: 9px;
+  color: inherit;
+  opacity: 0.85;
+  padding-left: 2px;
+}
+
+.thermal-tx-cancelled-tag {
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #b91c1c;
+  letter-spacing: 0.5px;
+}
+
+/* Thermal Summary Table */
+.thermal-summary-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 0;
+}
+
+.thermal-summary-title {
+  font-weight: 800;
+  font-size: 10.5px;
+  text-align: center;
+  letter-spacing: 0.5px;
+  margin-bottom: 3px;
+}
+
+.thermal-sum-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+}
+
+.thermal-sum-row.bold {
+  font-weight: 800;
+}
+
+.thermal-sum-row.hero {
+  font-weight: 900;
+  font-size: 11.5px;
+  padding: 2px 0;
+}
+
+.thermal-ledger-footer {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 8.5px;
+  opacity: 0.75;
+  padding-top: 6px;
+}
+
+/* --------------------------------------------------------------------------
+   Bottom Navigation
+   -------------------------------------------------------------------------- */
+.agent-ledger-nav {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 480px;
+  height: 68px;
+  background: var(--ledger-card-bg);
+  border-top: 1px solid var(--ledger-card-border);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  align-items: center;
+  z-index: 40;
+  padding: 0 6px;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.05);
+}
+
+.agent-ledger-nav-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  color: var(--ledger-text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 8px 4px;
+  transition: all 0.15s ease;
+}
+
+.agent-ledger-nav-btn:hover {
+  color: var(--ledger-text-main);
+}
+
+.agent-ledger-nav-btn.is-active {
+  color: var(--ledger-primary);
+}
+
+.agent-ledger-nav-btn.is-active img {
+  filter: drop-shadow(0 2px 4px rgba(255, 99, 59, 0.4));
+}
+
+/* --------------------------------------------------------------------------
+   ESC/POS Thermal Printing Media Queries (58mm continuous roll)
+   -------------------------------------------------------------------------- */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+
+  .print-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 58mm !important;
+    max-width: 58mm !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .thermal-tear-edge {
+    display: none !important;
+  }
+
+  .agent-ledger-nav,
+  .agent-ledger-header,
+  .agent-ledger-topbar-card,
+  .agent-ledger-kpis-grid,
+  .agent-ledger-section-card,
+  .agent-ledger-summary-report-card {
+    display: none !important;
+  }
+}

@@ -11,6 +11,7 @@ import { useToast } from '../context/ToastContext'
 import CustomerOnboardingPage from './CustomerOnboardingPage'
 import AgentTransactionpage from './AgentTransactionpage'
 import AgentTransactionConfirmationPage from './AgentTransactionConfirmationPage'
+import AgentLedgerPage from './AgentLedgerPage'
 import './AgentHome.css'
 
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
@@ -355,7 +356,7 @@ export default function AgentHome({ user, onLoggedOut }) {
       setActiveTab('transact')
       toast.info('QR Code terminal active: select customer to complete collection', 'Scanner Ready', 2200)
     } else if (actionKey === 'print') {
-      const latestTx = todayTransactions[0]
+      const latestTx = todayTransactions[0] || homeData?.lastTransaction
       if (latestTx) {
         setDuplicateReceiptTx(latestTx)
         toast.info(
@@ -449,6 +450,370 @@ export default function AgentHome({ user, onLoggedOut }) {
     setDuplicateReceiptTx(selectedTx)
   }
 
+  const renderTransactionModal = () => {
+    if (!selectedTx) return null
+    return (
+      <div
+        className="agent-modal-backdrop"
+        onClick={(e) => {
+          if (e.target === e.currentTarget && !isSubmittingCancel && !isWithdrawingCancel) {
+            setSelectedTx(null)
+          }
+        }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tx-popup-title"
+      >
+        <div className="agent-modal-card agent-tx-popup-menu">
+          {/* Header */}
+          <div className="agent-modal-head">
+            <div>
+              <h3 id="tx-popup-title">Transaction Details</h3>
+              <span className="agent-tx-popup-ref">Receipt #{selectedTx.receiptNo}</span>
+            </div>
+            <button
+              type="button"
+              className="agent-modal-close"
+              onClick={() => setSelectedTx(null)}
+              disabled={isSubmittingCancel || isWithdrawingCancel}
+              aria-label="Close menu"
+            >
+              ×
+            </button>
+          </div>
+
+          {/* Hero Amount Banner - Color-coded by state */}
+          <div
+            className={`agent-tx-hero-banner ${
+              selectedTx.statusCode === 'P' || selectedTx.status === 'Pending Cancellation'
+                ? 'is-pending-cancel'
+                : selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled'
+                  ? 'is-cancelled'
+                  : selectedTx.type === 'W'
+                    ? 'is-payout'
+                    : 'is-deposit'
+            }`}
+          >
+            <div className="agent-tx-hero-amount">
+              <span className="agent-tx-hero-sign">{selectedTx.type === 'W' ? '-' : '+'}</span>
+              <span className="agent-tx-hero-val">{money(selectedTx.amount)}</span>
+            </div>
+            <div className="agent-tx-hero-badges">
+              <span className="agent-tx-pill-type">
+                {selectedTx.type === 'W' ? 'Payout Voucher' : 'Deposit Collection'}
+              </span>
+              <span className={`agent-mode-badge ${selectedTx.mode === 'T' ? 'mode-transfer' : 'mode-cash'}`}>
+                {selectedTx.mode === 'T' ? 'Bank Transfer' : 'Cash in Hand'}
+              </span>
+              <span
+                className={`agent-status-tag ${
+                  selectedTx.statusCode === 'P' || selectedTx.status === 'Pending Cancellation'
+                    ? 'tag-pending-cancel'
+                    : selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled'
+                      ? 'tag-cancelled'
+                      : 'tag-completed'
+                }`}
+              >
+                {selectedTx.statusCode === 'P' || selectedTx.status === 'Pending Cancellation'
+                  ? 'Pending Cancellation'
+                  : selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled'
+                    ? 'Cancelled'
+                    : 'Completed'}
+              </span>
+            </div>
+          </div>
+
+          {/* Details Breakdown */}
+          <div className="agent-tx-details-grid">
+            <div className="agent-tx-detail-row">
+              <span className="agent-tx-label">Customer / Trade</span>
+              <span className="agent-tx-value">
+                <strong>{selectedTx.customer}</strong>
+                {selectedTx.shopName && <small>{selectedTx.shopName}</small>}
+              </span>
+            </div>
+
+            {(selectedTx.phone || selectedTx.address) && (
+              <div className="agent-tx-detail-row">
+                <span className="agent-tx-label">Contact / Location</span>
+                <span className="agent-tx-value">
+                  {selectedTx.phone && <span>{selectedTx.phone}</span>}
+                  {selectedTx.address && <small>{selectedTx.address}</small>}
+                </span>
+              </div>
+            )}
+
+            <div className="agent-tx-detail-row">
+              <span className="agent-tx-label">Deposit Scheme</span>
+              <span className="agent-tx-value font-medium">{selectedTx.scheme}</span>
+            </div>
+
+            <div className="agent-tx-detail-row">
+              <span className="agent-tx-label">Date &amp; Time</span>
+              <span className="agent-tx-value">
+                {selectedTx.at
+                  ? new Date(selectedTx.at).toLocaleString('en-IN', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      hour12: true,
+                    })
+                  : '—'}
+              </span>
+            </div>
+
+            <div className="agent-tx-detail-row">
+              <span className="agent-tx-label">Receipt Slip</span>
+              <span className="agent-tx-value mono-val">#{selectedTx.receiptNo}</span>
+            </div>
+          </div>
+
+          {/* Receipt & E-Receipt Options */}
+          {selectedTx.statusCode !== 'C' && selectedTx.status !== 'Cancelled' && (
+            <div className="agent-tx-receipt-tools">
+              <div className="agent-tx-receipt-tools-head">
+                <span className="agent-tx-receipt-tools-title">Receipt &amp; Dispatch Options</span>
+                <span className="agent-tx-receipt-tools-sub">Re-issue duplicate slip or send instant digital receipt</span>
+              </div>
+
+              <div className="agent-tx-receipt-btn-group">
+                <button
+                  type="button"
+                  className="agent-btn-duplicate-receipt"
+                  onClick={handleModalPrintDuplicate}
+                  title="Generate and view official duplicate thermal slip"
+                >
+                  <img src={succPrinterIcon} alt="" width="15" height="15" />
+                  <span>Generate Duplicate Receipt</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={`agent-btn-toggle-ereceipt ${showEreceiptSection ? 'is-active' : ''}`}
+                  onClick={() => setShowEreceiptSection((prev) => !prev)}
+                  title="Send digital receipt via WhatsApp or SMS"
+                >
+                  <img src={succDigitalReceiptIcon} alt="" width="15" height="15" />
+                  <span>{showEreceiptSection ? 'Hide E-Receipt' : 'Send E-Receipt'}</span>
+                </button>
+              </div>
+
+              {/* E-Receipt Inline Dispatch Panel */}
+              {showEreceiptSection && (
+                <div className="agent-ereceipt-panel">
+                  <div className="agent-ereceipt-phone-box">
+                    <label className="agent-ereceipt-label" htmlFor="ereceipt-phone-input">
+                      Recipient Mobile Number:
+                    </label>
+                    <div className="agent-ereceipt-input-row">
+                      <input
+                        id="ereceipt-phone-input"
+                        type="tel"
+                        className="agent-ereceipt-input"
+                        value={ereceiptPhone}
+                        onChange={(e) => setEreceiptPhone(e.target.value)}
+                        placeholder="+91 98765-43210"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="agent-ereceipt-actions">
+                    <button
+                      type="button"
+                      className="agent-btn-share-whatsapp"
+                      onClick={handleModalShareWhatsapp}
+                      title="Dispatch digital receipt to customer on WhatsApp"
+                    >
+                      <img src={txShareWhatsappIcon} alt="" width="15" height="15" />
+                      <span>Send WhatsApp</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="agent-btn-share-sms"
+                      onClick={handleModalSendSms}
+                      title="Send SMS text e-Slip to recipient"
+                    >
+                      <img src={txShareSmsIcon} alt="" width="15" height="15" />
+                      <span>Send SMS</span>
+                    </button>
+                  </div>
+
+                  {/* Live E-Receipt Message Preview */}
+                  <div className="agent-ereceipt-preview">
+                    <div className="agent-ereceipt-preview-header">
+                      <span>DIGITAL E-RECEIPT PREVIEW</span>
+                      <button
+                        type="button"
+                        className="agent-btn-copy-preview"
+                        onClick={() => {
+                          if (navigator.clipboard) {
+                            navigator.clipboard.writeText(selectedTxMessagePreview)
+                            toast.success('E-Receipt message copied to clipboard.', 'Copied', 1800)
+                          }
+                        }}
+                      >
+                        Copy Text
+                      </button>
+                    </div>
+                    <pre className="agent-ereceipt-preview-text">{selectedTxMessagePreview}</pre>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* If Cancellation Notice applies */}
+          {(selectedTx.statusCode === 'P' || selectedTx.status === 'Pending Cancellation') && (
+            <div className="agent-cancellation-notice is-pending">
+              <div className="agent-cancellation-notice-head">
+                <span className="agent-notice-icon">⚠️</span>
+                <strong>Cancellation Request Pending</strong>
+              </div>
+              {selectedTx.cancellationReason && (
+                <p className="agent-cancellation-reason-text">
+                  &ldquo;{selectedTx.cancellationReason}&rdquo;
+                </p>
+              )}
+              <small className="agent-cancellation-notice-sub">
+                Awaiting review and approval by branch bank admin. You can withdraw this request below to keep the transaction active.
+              </small>
+            </div>
+          )}
+
+          {(selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled') && (
+            <div className="agent-cancellation-notice is-voided">
+              <div className="agent-cancellation-notice-head">
+                <span className="agent-notice-icon">🛑</span>
+                <strong>Transaction Cancelled / Voided</strong>
+              </div>
+              {selectedTx.cancellationReason && (
+                <p className="agent-cancellation-reason-text">
+                  Reason: &ldquo;{selectedTx.cancellationReason}&rdquo;
+                </p>
+              )}
+              <small className="agent-cancellation-notice-sub">
+                This transaction has been voided and funds have been reversed.
+              </small>
+            </div>
+          )}
+
+          {/* Action Buttons based on status */}
+          {/* 1. If Active / Completed: Option to Request Cancellation */}
+          {(selectedTx.statusCode === 'A' || selectedTx.status === 'Completed') && (
+            <>
+              {!showCancelForm ? (
+                <div className="agent-popup-actions">
+                  <button
+                    type="button"
+                    className="agent-btn-request-cancel"
+                    onClick={() => setShowCancelForm(true)}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="15" y1="9" x2="9" y2="15" />
+                      <line x1="9" y1="9" x2="15" y2="15" />
+                    </svg>
+                    <span>Request Cancellation</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="agent-btn-close-popup"
+                    onClick={() => setSelectedTx(null)}
+                  >
+                    Close
+                  </button>
+                </div>
+              ) : (
+                <form
+                  className="agent-cancel-form"
+                  onSubmit={handleCancelRequestSubmit}
+                >
+                  <div className="agent-cancel-form-head">
+                    <strong>Reason for Cancellation</strong>
+                    <p>State why this collection must be voided for branch manager review.</p>
+                  </div>
+
+                  <div className="agent-modal-field">
+                    <textarea
+                      rows="3"
+                      className="agent-textarea"
+                      placeholder="e.g., Wrong amount collected, duplicate entry, vendor cancelled deposit..."
+                      value={cancelReason}
+                      onChange={(e) => setCancelReason(e.target.value)}
+                      disabled={isSubmittingCancel}
+                      autoFocus
+                      required
+                    />
+                  </div>
+
+                  <div className="agent-popup-actions">
+                    <button
+                      type="button"
+                      className="agent-btn-cancel"
+                      onClick={() => setShowCancelForm(false)}
+                      disabled={isSubmittingCancel}
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="submit"
+                      className="agent-btn-submit is-payout"
+                      disabled={isSubmittingCancel || !cancelReason.trim()}
+                    >
+                      {isSubmittingCancel ? 'Submitting…' : 'Submit Cancellation'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </>
+          )}
+
+          {/* 2. If Pending Cancellation: Option to Cancel/Withdraw the Cancellation Request */}
+          {(selectedTx.statusCode === 'P' || selectedTx.status === 'Pending Cancellation') && (
+            <div className="agent-popup-actions">
+              <button
+                type="button"
+                className="agent-btn-withdraw-cancel"
+                onClick={handleWithdrawCancellation}
+                disabled={isWithdrawingCancel}
+                title="Withdraw this cancellation request and keep the transaction active"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="1 4 1 10 7 10" />
+                  <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                </svg>
+                <span>{isWithdrawingCancel ? 'Withdrawing…' : 'Cancel Cancellation Request'}</span>
+              </button>
+              <button
+                type="button"
+                className="agent-btn-close-popup"
+                onClick={() => setSelectedTx(null)}
+                disabled={isWithdrawingCancel}
+              >
+                Close
+              </button>
+            </div>
+          )}
+
+          {/* 3. If Cancelled: Only Close */}
+          {(selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled') && (
+            <div className="agent-popup-actions">
+              <button
+                type="button"
+                className="agent-btn-close-popup w-full"
+                onClick={() => setSelectedTx(null)}
+              >
+                Close
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
   if (duplicateReceiptTx) {
     const cust = homeData?.customers?.find((c) => c._id === duplicateReceiptTx.customerId)
     return (
@@ -484,7 +849,7 @@ export default function AgentHome({ user, onLoggedOut }) {
         onNavigateLedger={() => {
           setDuplicateReceiptTx(null)
           setSelectedTx(null)
-          reloadHomeData()
+          setActiveTab('ledger')
         }}
       />
     )
@@ -497,6 +862,13 @@ export default function AgentHome({ user, onLoggedOut }) {
         onNavigateHome={() => {
           setActiveTab('home')
           reloadHomeData()
+        }}
+        onNavigateTransact={() => {
+          setTransactType('D')
+          setActiveTab('transact')
+        }}
+        onNavigateLedger={() => {
+          setActiveTab('ledger')
         }}
       />
     )
@@ -516,10 +888,37 @@ export default function AgentHome({ user, onLoggedOut }) {
         onNavigateOnboard={() => {
           setActiveTab('onboard')
         }}
+        onNavigateLedger={() => {
+          setActiveTab('ledger')
+        }}
         onTransactionSuccess={() => {
           reloadHomeData()
         }}
       />
+    )
+  }
+
+  if (activeTab === 'ledger') {
+    return (
+      <>
+        <AgentLedgerPage
+          user={user}
+          agent={homeData?.agent}
+          onNavigateHome={() => {
+            setActiveTab('home')
+            reloadHomeData()
+          }}
+          onNavigateTransact={() => {
+            setTransactType('D')
+            setActiveTab('transact')
+          }}
+          onNavigateOnboard={() => {
+            setActiveTab('onboard')
+          }}
+          onSelectTransaction={(tx) => setSelectedTx(tx)}
+        />
+        {renderTransactionModal()}
+      </>
     )
   }
 
@@ -1054,7 +1453,6 @@ export default function AgentHome({ user, onLoggedOut }) {
             className={`agent-nav-link ${activeTab === 'onboard' ? 'is-active' : ''}`}
             onClick={() => {
               setActiveTab('onboard')
-              toast.info('Vendor KYC onboarding module active.', 'Field Onboard')
             }}
             data-node-id="4:1933"
           >
@@ -1068,9 +1466,7 @@ export default function AgentHome({ user, onLoggedOut }) {
             type="button"
             className={`agent-nav-link ${activeTab === 'ledger' ? 'is-active' : ''}`}
             onClick={() => {
-              setActiveTab('home')
-              setSectionView('transactions')
-              toast.info("Viewing today's transactions ledger (last entry first).", "Today's Transactions", 2000)
+              setActiveTab('ledger')
             }}
             data-node-id="4:1938"
           >
@@ -1083,366 +1479,7 @@ export default function AgentHome({ user, onLoggedOut }) {
       </div>
 
       {/* Transaction Details & Cancellation Action Popup Menu */}
-      {selectedTx && (
-        <div
-          className="agent-modal-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !isSubmittingCancel && !isWithdrawingCancel) {
-              setSelectedTx(null)
-            }
-          }}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="tx-popup-title"
-        >
-          <div className="agent-modal-card agent-tx-popup-menu">
-            {/* Header */}
-            <div className="agent-modal-head">
-              <div>
-                <h3 id="tx-popup-title">Transaction Details</h3>
-                <span className="agent-tx-popup-ref">Receipt #{selectedTx.receiptNo}</span>
-              </div>
-              <button
-                type="button"
-                className="agent-modal-close"
-                onClick={() => setSelectedTx(null)}
-                disabled={isSubmittingCancel || isWithdrawingCancel}
-                aria-label="Close menu"
-              >
-                ×
-              </button>
-            </div>
-
-            {/* Hero Amount Banner - Color-coded by state */}
-            <div
-              className={`agent-tx-hero-banner ${
-                selectedTx.statusCode === 'P' || selectedTx.status === 'Pending Cancellation'
-                  ? 'is-pending-cancel'
-                  : selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled'
-                    ? 'is-cancelled'
-                    : selectedTx.type === 'W'
-                      ? 'is-payout'
-                      : 'is-deposit'
-              }`}
-            >
-              <div className="agent-tx-hero-amount">
-                <span className="agent-tx-hero-sign">{selectedTx.type === 'W' ? '-' : '+'}</span>
-                <span className="agent-tx-hero-val">{money(selectedTx.amount)}</span>
-              </div>
-              <div className="agent-tx-hero-badges">
-                <span className="agent-tx-pill-type">
-                  {selectedTx.type === 'W' ? 'Payout Voucher' : 'Deposit Collection'}
-                </span>
-                <span className={`agent-mode-badge ${selectedTx.mode === 'T' ? 'mode-transfer' : 'mode-cash'}`}>
-                  {selectedTx.mode === 'T' ? 'Bank Transfer' : 'Cash in Hand'}
-                </span>
-                <span
-                  className={`agent-status-tag ${
-                    selectedTx.statusCode === 'P' || selectedTx.status === 'Pending Cancellation'
-                      ? 'tag-pending-cancel'
-                      : selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled'
-                        ? 'tag-cancelled'
-                        : 'tag-completed'
-                  }`}
-                >
-                  {selectedTx.statusCode === 'P' || selectedTx.status === 'Pending Cancellation'
-                    ? 'Pending Cancellation'
-                    : selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled'
-                      ? 'Cancelled'
-                      : 'Completed'}
-                </span>
-              </div>
-            </div>
-
-            {/* Details Breakdown */}
-            <div className="agent-tx-details-grid">
-              <div className="agent-tx-detail-row">
-                <span className="agent-tx-label">Customer / Trade</span>
-                <span className="agent-tx-value">
-                  <strong>{selectedTx.customer}</strong>
-                  {selectedTx.shopName && <small>{selectedTx.shopName}</small>}
-                </span>
-              </div>
-
-              {(selectedTx.phone || selectedTx.address) && (
-                <div className="agent-tx-detail-row">
-                  <span className="agent-tx-label">Contact / Location</span>
-                  <span className="agent-tx-value">
-                    {selectedTx.phone && <span>{selectedTx.phone}</span>}
-                    {selectedTx.address && <small>{selectedTx.address}</small>}
-                  </span>
-                </div>
-              )}
-
-              <div className="agent-tx-detail-row">
-                <span className="agent-tx-label">Deposit Scheme</span>
-                <span className="agent-tx-value font-medium">{selectedTx.scheme}</span>
-              </div>
-
-              <div className="agent-tx-detail-row">
-                <span className="agent-tx-label">Date &amp; Time</span>
-                <span className="agent-tx-value">
-                  {selectedTx.at
-                    ? new Date(selectedTx.at).toLocaleString('en-IN', {
-                        day: '2-digit',
-                        month: 'short',
-                        year: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        hour12: true,
-                      })
-                    : '—'}
-                </span>
-              </div>
-
-              <div className="agent-tx-detail-row">
-                <span className="agent-tx-label">Receipt Slip</span>
-                <span className="agent-tx-value mono-val">#{selectedTx.receiptNo}</span>
-              </div>
-            </div>
-
-            {/* Receipt & E-Receipt Options */}
-            {selectedTx.statusCode !== 'C' && selectedTx.status !== 'Cancelled' && (
-              <div className="agent-tx-receipt-tools">
-                <div className="agent-tx-receipt-tools-head">
-                  <span className="agent-tx-receipt-tools-title">Receipt &amp; Dispatch Options</span>
-                  <span className="agent-tx-receipt-tools-sub">Re-issue duplicate slip or send instant digital receipt</span>
-                </div>
-
-                <div className="agent-tx-receipt-btn-group">
-                  <button
-                    type="button"
-                    className="agent-btn-duplicate-receipt"
-                    onClick={handleModalPrintDuplicate}
-                    title="Generate and view official duplicate thermal slip"
-                  >
-                    <img src={succPrinterIcon} alt="" width="15" height="15" />
-                    <span>Generate Duplicate Receipt</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`agent-btn-toggle-ereceipt ${showEreceiptSection ? 'is-active' : ''}`}
-                    onClick={() => setShowEreceiptSection((prev) => !prev)}
-                    title="Send digital receipt via WhatsApp or SMS"
-                  >
-                    <img src={succDigitalReceiptIcon} alt="" width="15" height="15" />
-                    <span>{showEreceiptSection ? 'Hide E-Receipt' : 'Send E-Receipt'}</span>
-                  </button>
-                </div>
-
-                {/* E-Receipt Inline Dispatch Panel */}
-                {showEreceiptSection && (
-                  <div className="agent-ereceipt-panel">
-                    <div className="agent-ereceipt-phone-box">
-                      <label className="agent-ereceipt-label" htmlFor="ereceipt-phone-input">
-                        Recipient Mobile Number:
-                      </label>
-                      <div className="agent-ereceipt-input-row">
-                        <input
-                          id="ereceipt-phone-input"
-                          type="tel"
-                          className="agent-ereceipt-input"
-                          value={ereceiptPhone}
-                          onChange={(e) => setEreceiptPhone(e.target.value)}
-                          placeholder="+91 98765-43210"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="agent-ereceipt-actions">
-                      <button
-                        type="button"
-                        className="agent-btn-share-whatsapp"
-                        onClick={handleModalShareWhatsapp}
-                        title="Dispatch digital receipt to customer on WhatsApp"
-                      >
-                        <img src={txShareWhatsappIcon} alt="" width="15" height="15" />
-                        <span>Send WhatsApp</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="agent-btn-share-sms"
-                        onClick={handleModalSendSms}
-                        title="Send SMS text e-Slip to recipient"
-                      >
-                        <img src={txShareSmsIcon} alt="" width="15" height="15" />
-                        <span>Send SMS</span>
-                      </button>
-                    </div>
-
-                    {/* Live E-Receipt Message Preview */}
-                    <div className="agent-ereceipt-preview">
-                      <div className="agent-ereceipt-preview-header">
-                        <span>DIGITAL E-RECEIPT PREVIEW</span>
-                        <button
-                          type="button"
-                          className="agent-btn-copy-preview"
-                          onClick={() => {
-                            if (navigator.clipboard) {
-                              navigator.clipboard.writeText(selectedTxMessagePreview)
-                              toast.success('E-Receipt message copied to clipboard.', 'Copied', 1800)
-                            }
-                          }}
-                        >
-                          Copy Text
-                        </button>
-                      </div>
-                      <pre className="agent-ereceipt-preview-text">{selectedTxMessagePreview}</pre>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* If Cancellation Notice applies */}
-            {(selectedTx.statusCode === 'P' || selectedTx.status === 'Pending Cancellation') && (
-              <div className="agent-cancellation-notice is-pending">
-                <div className="agent-cancellation-notice-head">
-                  <span className="agent-notice-icon">⚠️</span>
-                  <strong>Cancellation Request Pending</strong>
-                </div>
-                {selectedTx.cancellationReason && (
-                  <p className="agent-cancellation-reason-text">
-                    &ldquo;{selectedTx.cancellationReason}&rdquo;
-                  </p>
-                )}
-                <small className="agent-cancellation-notice-sub">
-                  Awaiting review and approval by branch bank admin. You can withdraw this request below to keep the transaction active.
-                </small>
-              </div>
-            )}
-
-            {(selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled') && (
-              <div className="agent-cancellation-notice is-voided">
-                <div className="agent-cancellation-notice-head">
-                  <span className="agent-notice-icon">🛑</span>
-                  <strong>Transaction Cancelled / Voided</strong>
-                </div>
-                {selectedTx.cancellationReason && (
-                  <p className="agent-cancellation-reason-text">
-                    Reason: &ldquo;{selectedTx.cancellationReason}&rdquo;
-                  </p>
-                )}
-                <small className="agent-cancellation-notice-sub">
-                  This transaction has been voided and funds have been reversed.
-                </small>
-              </div>
-            )}
-
-            {/* Action Buttons based on status */}
-            {/* 1. If Active / Completed: Option to Request Cancellation */}
-            {(selectedTx.statusCode === 'A' || selectedTx.status === 'Completed') && (
-              <>
-                {!showCancelForm ? (
-                  <div className="agent-popup-actions">
-                    <button
-                      type="button"
-                      className="agent-btn-request-cancel"
-                      onClick={() => setShowCancelForm(true)}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <circle cx="12" cy="12" r="10" />
-                        <line x1="15" y1="9" x2="9" y2="15" />
-                        <line x1="9" y1="9" x2="15" y2="15" />
-                      </svg>
-                      <span>Request Cancellation</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="agent-btn-close-popup"
-                      onClick={() => setSelectedTx(null)}
-                    >
-                      Close
-                    </button>
-                  </div>
-                ) : (
-                  <form
-                    className="agent-cancel-form"
-                    onSubmit={handleCancelRequestSubmit}
-                  >
-                    <div className="agent-cancel-form-head">
-                      <strong>Reason for Cancellation</strong>
-                      <p>State why this collection must be voided for branch manager review.</p>
-                    </div>
-
-                    <div className="agent-modal-field">
-                      <textarea
-                        rows="3"
-                        className="agent-textarea"
-                        placeholder="e.g., Wrong amount collected, duplicate entry, vendor cancelled deposit..."
-                        value={cancelReason}
-                        onChange={(e) => setCancelReason(e.target.value)}
-                        disabled={isSubmittingCancel}
-                        autoFocus
-                        required
-                      />
-                    </div>
-
-                    <div className="agent-popup-actions">
-                      <button
-                        type="button"
-                        className="agent-btn-cancel"
-                        onClick={() => setShowCancelForm(false)}
-                        disabled={isSubmittingCancel}
-                      >
-                        Back
-                      </button>
-                      <button
-                        type="submit"
-                        className="agent-btn-submit is-payout"
-                        disabled={isSubmittingCancel || !cancelReason.trim()}
-                      >
-                        {isSubmittingCancel ? 'Submitting…' : 'Submit Cancellation'}
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </>
-            )}
-
-            {/* 2. If Pending Cancellation: Option to Cancel/Withdraw the Cancellation Request */}
-            {(selectedTx.statusCode === 'P' || selectedTx.status === 'Pending Cancellation') && (
-              <div className="agent-popup-actions">
-                <button
-                  type="button"
-                  className="agent-btn-withdraw-cancel"
-                  onClick={handleWithdrawCancellation}
-                  disabled={isWithdrawingCancel}
-                  title="Withdraw this cancellation request and keep the transaction active"
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="1 4 1 10 7 10" />
-                    <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
-                  </svg>
-                  <span>{isWithdrawingCancel ? 'Withdrawing…' : 'Cancel Cancellation Request'}</span>
-                </button>
-                <button
-                  type="button"
-                  className="agent-btn-close-popup"
-                  onClick={() => setSelectedTx(null)}
-                  disabled={isWithdrawingCancel}
-                >
-                  Close
-                </button>
-              </div>
-            )}
-
-            {/* 3. If Cancelled: Only Close */}
-            {(selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled') && (
-              <div className="agent-popup-actions">
-                <button
-                  type="button"
-                  className="agent-btn-close-popup w-full"
-                  onClick={() => setSelectedTx(null)}
-                >
-                  Close
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {renderTransactionModal()}
     </div>
   )
 }

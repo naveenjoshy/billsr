@@ -10,7 +10,6 @@ import txDepositArrowIcon from '../assets/agent/tx-deposit-arrow.svg'
 import txWithdrawArrowIcon from '../assets/agent/tx-withdraw-arrow.svg'
 import txCashIcon from '../assets/agent/tx-cash-icon.svg'
 import txTransferIcon from '../assets/agent/tx-transfer-icon.svg'
-import txStreakIcon from '../assets/agent/tx-streak-icon.svg'
 import txAmountIcon from '../assets/agent/tx-amount-icon.svg'
 import txProjectedIcon from '../assets/agent/tx-projected-icon.svg'
 import txCollectPrintIcon from '../assets/agent/tx-collect-print.svg'
@@ -39,6 +38,7 @@ export default function AgentTransactionpage({
   initialMode = 'C',
   onNavigateHome,
   onNavigateOnboard,
+  onNavigateLedger,
   onTransactionSuccess,
 }) {
   const { toast } = useToast()
@@ -519,10 +519,6 @@ export default function AgentTransactionpage({
                       Collected: <strong>{moneyShort(collectedMonth)} ({targetPct}%)</strong>
                     </span>
                   </div>
-                  <div className="momentum-streak-badge" data-node-id="4:4941">
-                    <img src={txStreakIcon} alt="" width="12" height="12" />
-                    <span>Daily streak: 18 days</span>
-                  </div>
                 </div>
 
                 <div className="momentum-progress-track" data-node-id="4:4948">
@@ -541,9 +537,6 @@ export default function AgentTransactionpage({
                     <img src={txAmountIcon} alt="" width="16" height="16" />
                     <h2>{isDeposit ? 'ENTER COLLECTION AMOUNT' : 'ENTER PAYOUT AMOUNT'}</h2>
                   </div>
-                  <span className={`amount-mode-tag ${isDeposit ? 'tag-deposit' : 'tag-withdraw'}`}>
-                    {isDeposit ? 'Deposit Mode' : 'Withdrawal Mode'}
-                  </span>
                 </div>
 
                 <div className="amount-input-box" data-node-id="4:4970">
@@ -565,7 +558,7 @@ export default function AgentTransactionpage({
                 <div className="projected-bal-row" data-node-id="4:4977">
                   <div className="projected-bal-left">
                     <img src={txProjectedIcon} alt="" width="14" height="14" />
-                    <span>Projected Bal:</span>
+                    <span>Balance After:</span>
                     <strong className={isDeposit ? 'text-emerald' : 'text-rust'}>
                       {money(projectedBalance)}
                     </strong>
@@ -637,7 +630,7 @@ export default function AgentTransactionpage({
           <button
             type="button"
             className="agent-tx-nav-btn"
-            onClick={onNavigateHome}
+            onClick={onNavigateLedger || onNavigateHome}
           >
             <img src={navLedgerIcon} alt="" width="16.5" height="18.5" />
             <span>Ledger</span>

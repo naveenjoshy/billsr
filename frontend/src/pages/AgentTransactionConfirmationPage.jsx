@@ -84,14 +84,30 @@ export default function AgentTransactionConfirmationPage({
   const isDeposit = (transaction?.type || 'D') === 'D'
   const isCash = (transaction?.mode || 'C') === 'C'
   const amountVal = Number(transaction?.amount || 1500)
-  const openingBal = Number(transaction?.openingBalance ?? customer?.balance ?? 3210)
+  const openingBal = Number(
+    transaction?.openingBalance ??
+      transaction?.balance_snapshot?.old_balance ??
+      transaction?.balance_snapshot?.opening_bal ??
+      transaction?.balanceSnapshot?.old_balance ??
+      transaction?.balanceSnapshot?.opening_bal ??
+      customer?.balance ??
+      3210,
+  )
   const newBal = Number(
     transaction?.newBalance ??
+      transaction?.balance_snapshot?.new_balance ??
+      transaction?.balanceSnapshot?.new_balance ??
       (isDeposit ? openingBal + amountVal : Math.max(openingBal - amountVal, 0)),
   )
 
   const receiptNo = transaction?.receiptNo || 'WD-2026-98412'
-  const txDate = transaction?.at ? formatFullDate(transaction.at) : formatFullDate(new Date())
+  const txTimestamp =
+    transaction?.transact_time ||
+    transaction?.transactTime ||
+    transaction?.transaction_time ||
+    transaction?.transactionTime ||
+    transaction?.at
+  const txDate = txTimestamp ? formatFullDate(txTimestamp) : formatFullDate(new Date())
   const customerName = transaction?.customer || customer?.name || 'Sharma General Store'
   const customerShop = transaction?.shopName || customer?.shopName || 'Shop #12'
   const customerAcct = customer?.accountNo || `#1042-${String(customer?._id || '9981').slice(-4)}-01`

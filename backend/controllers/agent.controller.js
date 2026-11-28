@@ -48,7 +48,7 @@ export async function getAgentHome(req, res) {
   const startOfDay = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate(), 0, 0, 0, 0)
   const endOfDay = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate(), 23, 59, 59, 999)
 
-  const [windowRows, todayRows, todayDocs] = await Promise.all([
+  const [windowRows, todayRows, todayDocs, latestOverallTxDoc] = await Promise.all([
     Transaction.find({
       agent_id: agent._id,
       transact_mode: 'C',
@@ -67,6 +67,11 @@ export async function getAgentHome(req, res) {
     Transaction.find({ agent_id: agent._id, collect_date: { $gte: startOfDay, $lte: endOfDay } })
       .sort({ transact_time: -1, collect_date: -1, _id: -1 })
       .limit(100)
+      .populate('customer_id', 'name shop_name address phone')
+      .populate('scheme_id', 'scheme_name')
+      .lean(),
+    Transaction.findOne({ agent_id: agent._id })
+      .sort({ transact_time: -1, collect_date: -1, _id: -1 })
       .populate('customer_id', 'name shop_name address phone')
       .populate('scheme_id', 'scheme_name')
       .lean(),
@@ -109,34 +114,50 @@ export async function getAgentHome(req, res) {
     }
   })
 
+  // Format transaction helper
+  const formatTxItem = (t) => {
+    if (!t) return null
+    return {
+      _id: String(t._id),
+      customerId: t.customer_id?._id ? String(t.customer_id._id) : (t.customer_id ? String(t.customer_id) : null),
+      customer: t.customer_id?.name || t.customer_id?.shop_name || 'Customer',
+      shopName: t.customer_id?.shop_name || '',
+      phone: t.customer_id?.phone || '',
+      address: t.customer_id?.address || '',
+      scheme: t.scheme_id?.scheme_name ?? 'MBS Daily',
+      type: t.transact_type,
+      mode: t.transact_mode || 'C',
+      amount: num(t.transact_amt),
+      receiptNo: t.receipt_no,
+      statusCode: t.transaction_status,
+      status:
+        t.transaction_status === 'A'
+          ? 'Completed'
+          : t.transaction_status === 'P'
+            ? 'Pending Cancellation'
+            : t.transaction_status === 'C'
+              ? 'Cancelled'
+              : 'Pending',
+      cancellationReason: t.cancellation_info?.cancellation_reason || null,
+      openingBalance:
+        t.balance_snapshot?.old_balance != null
+          ? Number(t.balance_snapshot.old_balance)
+          : (t.balance_snapshot?.opening_bal != null ? Number(t.balance_snapshot.opening_bal) : undefined),
+      newBalance:
+        t.balance_snapshot?.new_balance != null
+          ? Number(t.balance_snapshot.new_balance)
+          : undefined,
+      balance_snapshot: t.balance_snapshot || null,
+      at: t.transact_time || t.collect_date,
+      transactTime: t.transact_time || t.collect_date,
+      transactionTime: t.transaction_time || t.transact_time || t.collect_date,
+      isCompleted: t.transaction_status === 'A',
+    }
+  }
+
   // Build combined route queue: transactions already made + unvisited stops
-  const completedTxItems = todayDocs.map((t) => ({
-    _id: String(t._id),
-    customerId: t.customer_id?._id ? String(t.customer_id._id) : null,
-    customer: t.customer_id?.name || t.customer_id?.shop_name || 'Customer',
-    shopName: t.customer_id?.shop_name || '',
-    phone: t.customer_id?.phone || '',
-    address: t.customer_id?.address || '',
-    scheme: t.scheme_id?.scheme_name ?? 'MBS Daily',
-    type: t.transact_type,
-    mode: t.transact_mode || 'C',
-    amount: num(t.transact_amt),
-    receiptNo: t.receipt_no,
-    statusCode: t.transaction_status,
-    status:
-      t.transaction_status === 'A'
-        ? 'Completed'
-        : t.transaction_status === 'P'
-          ? 'Pending Cancellation'
-          : t.transaction_status === 'C'
-            ? 'Cancelled'
-            : 'Pending',
-    cancellationReason: t.cancellation_info?.cancellation_reason || null,
-    at: t.transact_time || t.collect_date,
-    transactTime: t.transact_time || t.collect_date,
-    transactionTime: t.transaction_time || t.transact_time || t.collect_date,
-    isCompleted: t.transaction_status === 'A',
-  }))
+  const completedTxItems = todayDocs.map(formatTxItem)
+  const lastTransaction = todayDocs.length > 0 ? completedTxItems[0] : formatTxItem(latestOverallTxDoc)
 
   const unvisitedStops = assignedCustomers
     .filter((c) => !visited.has(String(c._id)))
@@ -176,6 +197,7 @@ export async function getAgentHome(req, res) {
       items: completedTxItems,
       allStops: [...completedTxItems, ...unvisitedStops],
     },
+    lastTransaction,
     todayTransactions: completedTxItems,
     customers: assignedCustomers.map((c) => {
       const cs = custSchemeMap.get(String(c._id))
@@ -589,7 +611,18 @@ export async function getAgentTransactionDetail(req, res) {
         status,
         cancellationReason: t.cancellation_info?.cancellation_reason || null,
         reviewedBy: t.cancellation_info?.reviewed_by?.name || null,
-        at: t.collect_date,
+        openingBalance:
+          t.balance_snapshot?.old_balance != null
+            ? Number(t.balance_snapshot.old_balance)
+            : (t.balance_snapshot?.opening_bal != null ? Number(t.balance_snapshot.opening_bal) : undefined),
+        newBalance:
+          t.balance_snapshot?.new_balance != null
+            ? Number(t.balance_snapshot.new_balance)
+            : undefined,
+        balance_snapshot: t.balance_snapshot || null,
+        at: t.transact_time || t.collect_date,
+        transactTime: t.transact_time || t.collect_date,
+        transactionTime: t.transaction_time || t.transact_time || t.collect_date,
         isCompleted: statusCode === 'A',
         isCancelled: statusCode === 'C',
         isPendingCancel: statusCode === 'P',
@@ -598,5 +631,192 @@ export async function getAgentTransactionDetail(req, res) {
   } catch (error) {
     console.error('Get agent transaction detail error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to fetch transaction details.' })
+  }
+}
+
+export async function getAgentLedger(req, res) {
+  try {
+    const agent = await Agent.findOne({ user_id: req.auth.sub }).lean()
+    if (!agent) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
+    }
+
+    const [user, bank] = await Promise.all([
+      User.findById(req.auth.sub).select('userID name').lean(),
+      Bank.findById(agent.bank_id).select('bank_name').lean(),
+    ])
+
+    // Parse date query parameter (e.g. YYYY-MM-DD or default to today)
+    let targetDate
+    const dateQuery = typeof req.query.date === 'string' ? req.query.date.trim() : ''
+    if (dateQuery && /^\d{4}-\d{2}-\d{2}$/.test(dateQuery)) {
+      const [y, m, d] = dateQuery.split('-').map(Number)
+      targetDate = new Date(y, m - 1, d)
+    } else if (dateQuery && dateQuery !== 'today') {
+      targetDate = new Date(dateQuery)
+    } else {
+      targetDate = new Date()
+    }
+    if (Number.isNaN(targetDate.getTime())) {
+      targetDate = new Date()
+    }
+
+    const startOfDay = new Date(targetDate)
+    startOfDay.setHours(0, 0, 0, 0)
+    const endOfDay = new Date(targetDate)
+    endOfDay.setHours(23, 59, 59, 999)
+
+    const pad = (n) => String(n).padStart(2, '0')
+    const dateFormatted = `${targetDate.getFullYear()}-${pad(targetDate.getMonth() + 1)}-${pad(targetDate.getDate())}`
+
+    const transactions = await Transaction.find({
+      agent_id: agent._id,
+      collect_date: { $gte: startOfDay, $lte: endOfDay },
+    })
+      .sort({ transact_time: -1, collect_date: -1, _id: -1 })
+      .populate('customer_id', 'name shop_name address phone')
+      .populate('scheme_id', 'scheme_name')
+      .lean()
+
+    let cashReceipts = 0
+    let transferReceipts = 0
+    let cashPayments = 0
+    let transferPayments = 0
+    let cashReceiptCount = 0
+    let transferReceiptCount = 0
+    let cashPaymentCount = 0
+    let transferPaymentCount = 0
+    let cancelledCount = 0
+    let pendingCancelCount = 0
+
+    const formattedTxList = transactions.map((t) => {
+      const isCancelled = t.transaction_status === 'C'
+      const isPendingCancel = t.transaction_status === 'P'
+      const amt = Number(t.transact_amt) || 0
+      const isDeposit = (t.transact_type || 'D') === 'D'
+      const isCash = (t.transact_mode || 'C') === 'C'
+
+      if (isCancelled) {
+        cancelledCount++
+      } else {
+        if (isPendingCancel) {
+          pendingCancelCount++
+        }
+        if (isDeposit) {
+          if (isCash) {
+            cashReceipts += amt
+            cashReceiptCount++
+          } else {
+            transferReceipts += amt
+            transferReceiptCount++
+          }
+        } else {
+          if (isCash) {
+            cashPayments += amt
+            cashPaymentCount++
+          } else {
+            transferPayments += amt
+            transferPaymentCount++
+          }
+        }
+      }
+
+      return {
+        _id: String(t._id),
+        receiptNo: t.receipt_no,
+        customerId: t.customer_id?._id ? String(t.customer_id._id) : null,
+        customer: t.customer_id?.name || t.customer_id?.shop_name || 'Customer',
+        shopName: t.customer_id?.shop_name || '',
+        phone: t.customer_id?.phone || '',
+        address: t.customer_id?.address || '',
+        scheme: t.scheme_id?.scheme_name ?? 'MBS Daily',
+        type: t.transact_type,
+        mode: t.transact_mode || 'C',
+        amount: amt,
+        statusCode: t.transaction_status,
+        status:
+          t.transaction_status === 'A'
+            ? 'Completed'
+            : t.transaction_status === 'P'
+              ? 'Pending Cancellation'
+              : t.transaction_status === 'C'
+                ? 'Cancelled'
+                : 'Pending',
+        cancellationReason: t.cancellation_info?.cancellation_reason || null,
+        openingBalance:
+          t.balance_snapshot?.old_balance != null
+            ? Number(t.balance_snapshot.old_balance)
+            : (t.balance_snapshot?.opening_bal != null ? Number(t.balance_snapshot.opening_bal) : undefined),
+        newBalance:
+          t.balance_snapshot?.new_balance != null
+            ? Number(t.balance_snapshot.new_balance)
+            : undefined,
+        balance_snapshot: t.balance_snapshot || null,
+        at: t.transact_time || t.collect_date,
+        transactTime: t.transact_time || t.collect_date,
+        transactionTime: t.transaction_time || t.transact_time || t.collect_date,
+        isCompleted: t.transaction_status === 'A',
+      }
+    })
+
+    const totalReceipts = cashReceipts + transferReceipts
+    const totalPayments = cashPayments + transferPayments
+    const cashBalanceAtHand = cashReceipts - cashPayments
+
+    // Also get current cash holding status
+    const now = Date.now()
+    const holdingDays = Math.max(agent.cash_holding_days ?? 1, 1)
+    const since = new Date(now - holdingDays * DAY_MS)
+    const windowRows = await Transaction.find({
+      agent_id: agent._id,
+      transact_mode: 'C',
+      transaction_status: { $ne: 'C' },
+      collect_date: { $gte: since },
+    })
+      .select('transact_type transact_amt')
+      .lean()
+    const currentHeldCash = Math.max(
+      sumBy(windowRows, 'D') - sumBy(windowRows, 'W'),
+      0,
+    )
+
+    res.json({
+      date: dateFormatted,
+      bank: {
+        name: bank?.bank_name || 'Devicolam Taluk Agrl & Rural Development Bank',
+      },
+      agent: {
+        name: user?.name || 'Collection Agent',
+        userID: user?.userID || 'AGT-1021',
+      },
+      summary: {
+        receipts: {
+          cash: cashReceipts,
+          transfer: transferReceipts,
+          total: totalReceipts,
+          count: cashReceiptCount + transferReceiptCount,
+          cashCount: cashReceiptCount,
+          transferCount: transferReceiptCount,
+        },
+        payments: {
+          cash: cashPayments,
+          transfer: transferPayments,
+          total: totalPayments,
+          count: cashPaymentCount + transferPaymentCount,
+          cashCount: cashPaymentCount,
+          transferCount: transferPaymentCount,
+        },
+        cashBalanceAtHand,
+        currentHeldCash,
+        totalTransactions: transactions.length,
+        activeCount: cashReceiptCount + transferReceiptCount + cashPaymentCount + transferPaymentCount,
+        cancelledCount,
+        pendingCancelCount,
+      },
+      transactions: formattedTxList,
+    })
+  } catch (error) {
+    console.error('getAgentLedger error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to fetch agent ledger records.' })
   }
 }

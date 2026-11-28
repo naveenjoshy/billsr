@@ -23,7 +23,12 @@ const CATEGORIES = [
   'Service Provider',
 ]
 
-export default function CustomerOnboardingPage({ user, onNavigateHome }) {
+export default function CustomerOnboardingPage({
+  user,
+  onNavigateHome,
+  onNavigateTransact,
+  onNavigateLedger,
+}) {
   const { toast } = useToast()
 
   // Form Fields State
@@ -503,9 +508,7 @@ export default function CustomerOnboardingPage({ user, onNavigateHome }) {
           <button
             type="button"
             className="onboard-nav-link"
-            onClick={() => {
-              if (onNavigateHome) onNavigateHome()
-            }}
+            onClick={onNavigateTransact || onNavigateHome}
             data-node-id="4:2837"
           >
             <img src={iconNavTransact} alt="" width="20" height="15" />
@@ -524,9 +527,7 @@ export default function CustomerOnboardingPage({ user, onNavigateHome }) {
           <button
             type="button"
             className="onboard-nav-link"
-            onClick={() => {
-              toast.info('Passbook Ledger opened', 'Ledger')
-            }}
+            onClick={onNavigateLedger || onNavigateHome}
             data-node-id="4:2847"
           >
             <img src={iconNavLedger} alt="" width="16.5" height="18" />

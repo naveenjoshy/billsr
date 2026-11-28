@@ -407,8 +407,8 @@
 
 /* 2. Dual Mode Switchers (4:4903) */
 .agent-tx-switchers-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-direction: column;
   gap: 10px;
 }
 
