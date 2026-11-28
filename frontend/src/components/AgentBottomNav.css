@@ -37,6 +37,7 @@
   cursor: pointer;
   transition: all 0.15s ease;
   text-decoration: none;
+  -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }

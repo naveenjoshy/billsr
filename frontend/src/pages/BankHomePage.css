@@ -279,6 +279,7 @@
   font-weight: 600;
   gap: 6px;
   cursor: pointer;
+  -webkit-user-select: none;
   user-select: none;
 }
 

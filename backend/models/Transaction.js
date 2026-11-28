@@ -8,7 +8,7 @@ const TransactionSchema = new mongoose.Schema({
   scheme_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Scheme', required: true },
   transact_amt: { type: mongoose.Schema.Types.Decimal128, required: true },
   transact_type: { type: String, required: true, enum: ['D', 'W'] }, // [D]eposit, [W]ithdrawal
-  transaction_status: { type: String, required: true, enum: ['A', 'C', 'P'], default: 'P' }, // [A]pproved, [C]ancelled...
+  transaction_status: { type: String, required: true, enum: ['A', 'C', 'P'], default: 'P' }, // [A]pproved, [C]ancelled, [P]ending
   transact_mode: { type: String, required: true, enum: ['C', 'T'], default: 'C' }, // [C]ash, [T]ransfer
   balance_snapshot: {
     opening_bal: { type: mongoose.Schema.Types.Decimal128, required: true },
@@ -16,7 +16,9 @@ const TransactionSchema = new mongoose.Schema({
   },
   cancellation_info: {
     cancellation_reason: { type: String },
-    reviewed_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
+    requested_at: { type: Date },
+    reviewed_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    reviewed_at: { type: Date }
   },
   collect_date: { type: Date, required: true, default: Date.now },
   transact_time: { type: Date, required: true, default: Date.now },
@@ -24,5 +26,13 @@ const TransactionSchema = new mongoose.Schema({
 }, {
   timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' }
 });
+
+// Compound indexes for rapid high-volume ledger queries and reports
+TransactionSchema.index({ agent_id: 1, collect_date: -1 });
+TransactionSchema.index({ customer_id: 1, collect_date: -1 });
+TransactionSchema.index({ bank_id: 1, collect_date: -1 });
+TransactionSchema.index({ agent_id: 1, transaction_status: 1 });
+TransactionSchema.index({ scheme_id: 1 });
+TransactionSchema.index({ transact_mode: 1 });
 
 export const Transaction = mongoose.model('Transaction', TransactionSchema);

@@ -22,136 +22,6 @@
   box-shadow: 0 0 25px rgba(0, 0, 0, 0.05);
 }
 
-/* Header */
-.onboard-header {
-  position: sticky;
-  top: 0;
-  z-index: 50;
-  width: 100%;
-  background: rgba(248, 249, 255, 0.92);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(15, 23, 42, 0.05);
-}
-
-.onboard-header-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 64px;
-  padding: 0 12px;
-}
-
-.onboard-header-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.onboard-back-btn {
-  background: #f1f5f9;
-  border: 0;
-  border-radius: 6px;
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  color: #0f172a;
-  font-size: 16px;
-  font-weight: 700;
-  transition: background-color 0.15s ease;
-}
-
-.onboard-back-btn:hover {
-  background: #e2e8f0;
-}
-
-.onboard-brand-mark {
-  width: 32px;
-  height: 32px;
-  background-color: #182232;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.onboard-brand-letter {
-  font-family: 'Plus Jakarta Sans', sans-serif;
-  font-size: 16px;
-  font-weight: 800;
-  color: #ff633b;
-  line-height: 1;
-}
-
-.onboard-brand-info {
-  display: flex;
-  flex-direction: column;
-}
-
-.onboard-brand-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.onboard-brand-name {
-  font-size: 16px;
-  font-weight: 700;
-  color: #182232;
-  line-height: 20px;
-  letter-spacing: -0.4px;
-}
-
-.onboard-role-pill {
-  background-color: rgba(255, 218, 210, 0.5);
-  color: #b22c06;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.44px;
-  padding: 1px 4px;
-  border-radius: 2px;
-  line-height: 14px;
-}
-
-.onboard-brand-sub {
-  font-size: 11px;
-  font-weight: 600;
-  color: #94a3b8;
-  letter-spacing: 0.44px;
-}
-
-.onboard-header-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.onboard-status-badge {
-  background: #f1f5f9;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  box-shadow: 0 1px 1.5px rgba(15, 23, 42, 0.04);
-}
-
-.onboard-avatar-circle {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: #cbd5e1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  font-weight: 700;
-  color: #1e293b;
-}
-
 /* Main Content Area */
 .onboard-main {
   flex: 1;
@@ -764,49 +634,6 @@
   cursor: not-allowed;
 }
 
-/* Bottom Navigation */
-.onboard-bottom-nav {
-  position: fixed;
-  bottom: 0;
-  width: min(430px, 100%);
-  background: rgba(248, 249, 255, 0.95);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  border-top: 1px solid rgba(15, 23, 42, 0.08);
-  display: flex;
-  align-items: center;
-  height: 64px;
-  padding: 0 4px;
-  z-index: 50;
-  box-shadow: 0 -2px 12px rgba(15, 23, 42, 0.06);
-}
-
-.onboard-nav-link {
-  flex: 1;
-  height: 48px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-  padding: 0;
-  color: #45474c;
-}
-
-.onboard-nav-text {
-  font-size: 11px;
-  font-weight: 600;
-  color: #45474c;
-  margin-top: 2px;
-  line-height: 14px;
-}
-
-.onboard-nav-link.is-active .onboard-nav-text {
-  color: #ff633b;
-}
-
 /* Dark Theme Overrides */
 [data-theme='dark'] .onboard-shell,
 .dark .onboard-shell {
@@ -912,22 +739,6 @@
   color: #f8fafc;
 }
 
-[data-theme='dark'] .onboard-bottom-nav,
-.dark .onboard-bottom-nav {
-  background: rgba(11, 17, 32, 0.95);
-  border-top-color: #1e293b;
-}
-
-[data-theme='dark'] .onboard-nav-text,
-.dark .onboard-nav-text {
-  color: #94a3b8;
-}
-
-[data-theme='dark'] .onboard-nav-link.is-active .onboard-nav-text,
-.dark .onboard-nav-link.is-active .onboard-nav-text {
-  color: #ff633b;
-}
-
 /* Enrolled Schemes Multi-Select Group */
 .onboard-schemes-group {
   display: flex;
@@ -972,6 +783,7 @@
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.15s ease;
+  -webkit-user-select: none;
   user-select: none;
 }
 

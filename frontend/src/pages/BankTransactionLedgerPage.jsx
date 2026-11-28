@@ -10,7 +10,7 @@ import {
   notifyCancellationsChanged,
   rejectBankCancellation,
 } from '../services/bankService'
-import './TransactionLedgerPage.css'
+import './BankTransactionLedgerPage.css'
 
 const formatDate = (isoString) => {
   if (!isoString) return '—'
@@ -25,7 +25,7 @@ const formatDate = (isoString) => {
   return `${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time}`
 }
 
-export default function TransactionLedgerPage({
+export default function BankTransactionLedgerPage({
   user,
   onUserUpdated,
   onLoggedOut,

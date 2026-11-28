@@ -21,6 +21,7 @@ import txShareWhatsappIcon from '../assets/agent/tx-share-whatsapp.svg'
 import txShareSmsIcon from '../assets/agent/tx-share-sms.svg'
 import navHomeIcon from '../assets/Agents/Images/nav-home.svg'
 import AgentBottomNav from '../components/AgentBottomNav'
+import AgentHeader from '../components/AgentHeader'
 
 const money = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {
@@ -189,40 +190,13 @@ export default function AgentTransactionConfirmationPage({
   return (
     <div className="succ-page-shell" data-node-id="4:4389">
       <div className="succ-container">
-        {/* Top Header (Figma Node 4:4565) */}
-        <header className="succ-header" data-node-id="4:4565">
-          <div className="succ-header-left">
-            <button
-              type="button"
-              className="succ-back-btn"
-              onClick={onNavigateHome}
-              aria-label="Back to Home Dashboard"
-              title="Return to Home Dashboard"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="15 18 9 12 15 6" />
-              </svg>
-            </button>
-
-            <div className="succ-brand" data-node-id="4:4567">
-              <div className="succ-brand-mark" data-node-id="4:4568">
-                <span>B</span>
-              </div>
-              <div className="succ-brand-titles">
-                <div className="succ-brand-row">
-                  <span className="succ-brand-name">Billsr</span>
-                  <span className="succ-role-pill">AGENT</span>
-                </div>
-                <span className="succ-brand-sub">Collect Transact</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="succ-agent-pill">
-            <span className="succ-agent-name">{agentName}</span>
-            <span className="succ-agent-id">ID: {agentId}</span>
-          </div>
-        </header>
+        {/* Top Header */}
+        <AgentHeader
+          subtitle={isDuplicate ? 'Duplicate Receipt' : 'Receipt Voucher'}
+          user={user}
+          agent={agent}
+          onNavigateHome={onNavigateHome}
+        />
 
         {/* Scrollable Content Body */}
         <main className="succ-main" data-node-id="4:4390">

@@ -1,18 +1,16 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
-import { logoutUser } from '../services/authService'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import {
   getAgentHome,
   getAgentTransaction,
   requestTransactionCancellation,
   withdrawCancellationRequest,
 } from '../services/agentService'
-import { useTheme } from '../context/ThemeContext'
 import { useToast } from '../context/ToastContext'
-import CustomerOnboardingPage from './CustomerOnboardingPage'
-import AgentTransactionpage from './AgentTransactionpage'
+import AgentCustomerOnboardingPage from './AgentCustomerOnboardingPage'
+import AgentTransactionPage from './AgentTransactionPage'
 import AgentTransactionConfirmationPage from './AgentTransactionConfirmationPage'
 import AgentLedgerPage from './AgentLedgerPage'
-import './AgentHome.css'
+import './AgentHomePage.css'
 
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
 import succDigitalReceiptIcon from '../assets/agent/succ-digital-receipt.svg'
@@ -34,6 +32,7 @@ import storeNextIcon from '../assets/agent/store-next.svg'
 import storePendingIcon from '../assets/agent/store-pending.svg'
 import AgentCustomersPage from './AgentCustomersPage'
 import AgentBottomNav from '../components/AgentBottomNav'
+import AgentHeader from '../components/AgentHeader'
 
 const money = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {
@@ -52,12 +51,11 @@ const formatTime = (dateStr) => {
   return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })
 }
 
-export default function AgentHome({ user, onLoggedOut }) {
+export default function AgentHomePage({ user, onLoggedOut }) {
   const [homeData, setHomeData] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
   const [activeTab, setActiveTab] = useState('home')
-  const [menuOpen, setMenuOpen] = useState(false)
 
   // Transact Screen Pre-selection State
   const [transactType, setTransactType] = useState('D')
@@ -77,8 +75,6 @@ export default function AgentHome({ user, onLoggedOut }) {
   const [isSubmittingCancel, setIsSubmittingCancel] = useState(false)
   const [isWithdrawingCancel, setIsWithdrawingCancel] = useState(false)
 
-  const menuRef = useRef(null)
-  const { theme, toggleTheme } = useTheme()
   const { toast } = useToast()
 
   const reloadHomeData = useCallback(async () => {
@@ -275,43 +271,6 @@ export default function AgentHome({ user, onLoggedOut }) {
       isMounted = false
     }
   }, [])
-
-  useEffect(() => {
-    if (!menuOpen) return undefined
-    const handleClose = (e) => {
-      if (e.type === 'keydown' ? e.key === 'Escape' : !menuRef.current?.contains(e.target)) {
-        setMenuOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClose)
-    document.addEventListener('keydown', handleClose)
-    return () => {
-      document.removeEventListener('mousedown', handleClose)
-      document.removeEventListener('keydown', handleClose)
-    }
-  }, [menuOpen])
-
-  const agentName = homeData?.agent?.name || user?.name || 'Collection Agent'
-  const bankName = homeData?.agent?.bankName || 'Devicolam Taluk Agrl & Rural Development Bank'
-  const agentId = homeData?.agent?.userID || user?.userID || 'agent'
-  const userEmail = user?.email || 'agent@dvlmbank.com'
-
-  const initials = agentName
-    .split(' ')
-    .filter(Boolean)
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase() || 'CA'
-
-  const handleLogout = async () => {
-    try {
-      await logoutUser()
-      if (onLoggedOut) onLoggedOut()
-    } catch {
-      if (onLoggedOut) onLoggedOut()
-    }
-  }
 
   const hold = homeData?.cashHold
   const today = homeData?.today
@@ -884,7 +843,7 @@ export default function AgentHome({ user, onLoggedOut }) {
 
   if (activeTab === 'onboard') {
     return (
-      <CustomerOnboardingPage
+      <AgentCustomerOnboardingPage
         user={user}
         onNavigateHome={() => {
           setActiveTab('home')
@@ -906,7 +865,7 @@ export default function AgentHome({ user, onLoggedOut }) {
 
   if (activeTab === 'transact') {
     return (
-      <AgentTransactionpage
+      <AgentTransactionPage
         user={user}
         initialCustomerId={selectedCustomerId}
         initialType={transactType}
@@ -963,70 +922,12 @@ export default function AgentHome({ user, onLoggedOut }) {
       {/* Mobile-constrained Application Container */}
       <div className="agent-container" data-node-id="4:1674">
         {/* Top Header */}
-        <header className="agent-header" data-node-id="4:1897">
-          <div className="agent-header-row" data-node-id="4:1898">
-            <div className="agent-brand" data-node-id="4:1899">
-              <div className="agent-brand-mark" data-node-id="4:1900">
-                <span className="agent-brand-letter" data-node-id="4:1902">B</span>
-              </div>
-              <div className="agent-brand-text" data-node-id="4:1903">
-                <div className="agent-brand-title-wrap" data-node-id="4:1904">
-                  <span className="agent-brand-name" data-node-id="4:1906">Billsr</span>
-                  <span className="agent-role-pill" data-node-id="4:1908">AGENT</span>
-                </div>
-                <span className="agent-brand-sub" data-node-id="4:1910">Dashboard</span>
-              </div>
-            </div>
-
-            <div className="agent-profile-section" data-node-id="4:1677" ref={menuRef}>
-              <button
-                type="button"
-                className="agent-profile-btn"
-                onClick={() => setMenuOpen((prev) => !prev)}
-                aria-expanded={menuOpen}
-                aria-label="Agent options menu"
-              >
-                <span className="agent-profile-name" data-node-id="4:1687">{agentName}</span>
-                <div className="agent-avatar-wrap" data-node-id="4:1679">
-                  <div className="agent-avatar" data-node-id="4:1680">
-                    <span data-node-id="4:1681">{initials}</span>
-                  </div>
-                  <span className="agent-online-dot" data-node-id="4:1682" />
-                </div>
-              </button>
-
-              {menuOpen && (
-                <div className="agent-dropdown-menu" role="menu">
-                  <div className="agent-dropdown-head">
-                    <strong>{agentName}</strong>
-                    <span>{userEmail}</span>
-                    <small>Agent ID: {agentId} • {bankName}</small>
-                  </div>
-                  <button
-                    type="button"
-                    className="agent-dropdown-item agent-theme-btn"
-                    onClick={() => {
-                      toggleTheme()
-                      toast.info(`Theme set to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`, 'Theme Updated', 2000)
-                    }}
-                    role="menuitem"
-                  >
-                    <span>{theme === 'dark' ? '☀️ Light Mode' : '🌙 Dark Mode'}</span>
-                    <span className="agent-theme-state">{theme === 'dark' ? 'Dark' : 'Light'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="agent-dropdown-item agent-logout-btn"
-                    onClick={handleLogout}
-                    role="menuitem"
-                  >
-                    Log out
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </header>
+        <AgentHeader
+          subtitle="Dashboard"
+          user={user}
+          agent={homeData?.agent}
+          onLoggedOut={onLoggedOut}
+        />
 
         {/* Scrollable Content Body */}
         <main className="agent-main" data-node-id="4:1675">

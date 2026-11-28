@@ -3,11 +3,11 @@ import { getCurrentUser } from './services/authService'
 import LoginPage from './pages/LoginPage'
 import SuperAdminHomePage from './pages/SuperAdminHomePage'
 import BankHomePage from './pages/BankHomePage'
-import AgentManagementPage from './pages/AgentManagementPage'
-import TransactionLedgerPage from './pages/TransactionLedgerPage'
-import SchemesReceiptsPage from './pages/SchemesReceiptsPage'
+import BankAgentManagementPage from './pages/BankAgentManagementPage'
+import BankTransactionLedgerPage from './pages/BankTransactionLedgerPage'
+import BankSchemesReceiptsPage from './pages/BankSchemesReceiptsPage'
 import BankCustomersPage from './pages/BankCustomersPage'
-import AgentHome from './pages/AgentHome'
+import AgentHomePage from './pages/AgentHomePage'
 import './App.css'
 
 const HOME_ROLES = ['Superadmin', 'Bank', 'Agent']
@@ -83,7 +83,7 @@ function App() {
   if (session?.role === 'Bank') {
     if (bankView === 'agents') {
       return (
-        <AgentManagementPage
+        <BankAgentManagementPage
           onNavigate={handleBankNavigate}
           onLoggedOut={handleLoggedOut}
           onUserUpdated={setCurrentUser}
@@ -94,7 +94,7 @@ function App() {
 
     if (bankView === 'ledger' || bankView === 'cancellations') {
       return (
-        <TransactionLedgerPage
+        <BankTransactionLedgerPage
           key={`${bankView}-${ledgerFilters?.agent || 'all'}`}
           activeView={bankView}
           initialFilters={ledgerFilters}
@@ -119,7 +119,7 @@ function App() {
 
     if (bankView === 'schemes') {
       return (
-        <SchemesReceiptsPage
+        <BankSchemesReceiptsPage
           onNavigate={handleBankNavigate}
           onLoggedOut={handleLoggedOut}
           onUserUpdated={setCurrentUser}
@@ -140,7 +140,7 @@ function App() {
 
   if (session?.role === 'Agent') {
     return (
-      <AgentHome
+      <AgentHomePage
         onLoggedOut={handleLoggedOut}
         user={currentUser}
       />

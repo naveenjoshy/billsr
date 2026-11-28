@@ -6,6 +6,7 @@ import './AgentLedgerPage.css'
 // Icons
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
 import AgentBottomNav from '../components/AgentBottomNav'
+import AgentHeader from '../components/AgentHeader'
 
 const money = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {
@@ -223,39 +224,12 @@ export default function AgentLedgerPage({
     <div className="agent-ledger-shell">
       <div className="agent-ledger-container">
         {/* Top Header */}
-        <header className="agent-ledger-header">
-          <div className="agent-ledger-header-left">
-            <button
-              type="button"
-              className="agent-ledger-back-btn"
-              onClick={onNavigateHome}
-              aria-label="Back to Agent Home"
-              title="Return to Home Dashboard"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="15 18 9 12 15 6" />
-              </svg>
-            </button>
-
-            <div className="agent-ledger-brand">
-              <div className="agent-ledger-brand-mark">
-                <span>B</span>
-              </div>
-              <div className="agent-ledger-brand-titles">
-                <div className="agent-ledger-brand-row">
-                  <span className="agent-ledger-brand-name">Billsr</span>
-                  <span className="agent-ledger-role-pill">AGENT</span>
-                </div>
-                <span className="agent-ledger-brand-sub">Daily Ledger</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="agent-ledger-agent-pill">
-            <span className="agent-ledger-agent-name">{agentName}</span>
-            <span className="agent-ledger-agent-id">ID: {agentId}</span>
-          </div>
-        </header>
+        <AgentHeader
+          subtitle="Daily Ledger"
+          user={user}
+          agent={ledgerData?.agent || agent}
+          onNavigateHome={onNavigateHome}
+        />
 
         {/* Scrollable Main Content */}
         <main className="agent-ledger-main">

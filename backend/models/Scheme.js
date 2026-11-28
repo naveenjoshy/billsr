@@ -4,6 +4,7 @@ const SchemeSchema = new mongoose.Schema({
   bank_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Bank', required: true },
   scheme_name: { type: String, required: true, trim: true },
   scheme_description: { type: String },
+  default_monthly_target: { type: mongoose.Schema.Types.Decimal128, default: 15000 },
   status: { type: String, required: true, enum: ['A', 'S'], default: 'A' }, // 'A'ctive, 'S'uspended
   permitted_operation: { type: String, required: true, enum: ['A', 'S'], default: 'A' },
   receipt_config: {
@@ -14,6 +15,10 @@ const SchemeSchema = new mongoose.Schema({
       print_order: { type: Number }
     }]
   }
+}, {
+  timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' }
 });
+
+SchemeSchema.index({ bank_id: 1, status: 1 });
 
 export const Scheme = mongoose.model('Scheme', SchemeSchema);

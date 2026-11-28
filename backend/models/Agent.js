@@ -22,4 +22,6 @@ const AgentSchema = new mongoose.Schema({
   }
 });
 
+AgentSchema.index({ bank_id: 1, status: 1 });
+
 export const Agent = mongoose.model('Agent', AgentSchema);

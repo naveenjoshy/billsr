@@ -7,7 +7,7 @@ import {
   getBankSchemes,
   updateBankScheme,
 } from '../services/bankService'
-import './SchemesReceiptsPage.css'
+import './BankSchemesReceiptsPage.css'
 
 const DEFAULT_THERMAL_FIELDS = [
   { field_name: 'Bank Header & Branch', data_type: 'string', is_mandatory: true, print_order: 1 },
@@ -187,7 +187,7 @@ function ThermalPaperSlip({
   )
 }
 
-export default function SchemesReceiptsPage({ user, onUserUpdated, onLoggedOut, onNavigate }) {
+export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedOut, onNavigate }) {
   const [dashboard, setDashboard] = useState(null)
   const [schemes, setSchemes] = useState([])
   const [loading, setLoading] = useState(true)

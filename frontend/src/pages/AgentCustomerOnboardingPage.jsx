@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { getAgentHome, onboardCustomer } from '../services/agentService'
 import { useToast } from '../context/ToastContext'
-import './CustomerOnboardingPage.css'
+import './AgentCustomerOnboardingPage.css'
 
 import imgMap from '../assets/onboard/2e994.png'
 import imgPortraitPlaceholder from '../assets/onboard/3e2e9.png'
@@ -13,6 +13,7 @@ import iconPrintPass from '../assets/onboard/9c3d3.svg'
 import iconLocationPin from '../assets/onboard/26833.svg'
 import iconPrinterGreen from '../assets/onboard/9a2c4.svg'
 import AgentBottomNav from '../components/AgentBottomNav'
+import AgentHeader from '../components/AgentHeader'
 
 const CATEGORIES = [
   'Retail Daily Pigmy (MBS)',
@@ -20,7 +21,7 @@ const CATEGORIES = [
   'Service Provider',
 ]
 
-export default function CustomerOnboardingPage({
+export default function AgentCustomerOnboardingPage({
   user,
   onNavigateHome,
   onNavigateTransact,
@@ -213,40 +214,11 @@ export default function CustomerOnboardingPage({
     <div className="onboard-shell" data-node-id="4:2542">
       <div className="onboard-container" data-node-id="4:2543">
         {/* Top Header */}
-        <header className="onboard-header" data-node-id="4:2806">
-          <div className="onboard-header-row">
-            <div className="onboard-header-left">
-              <button
-                type="button"
-                className="onboard-back-btn"
-                onClick={onNavigateHome}
-                title="Return to Agent Home"
-                aria-label="Back to Agent Dashboard"
-              >
-                ←
-              </button>
-              <div className="onboard-brand-mark">
-                <span className="onboard-brand-letter">B</span>
-              </div>
-              <div className="onboard-brand-info">
-                <div className="onboard-brand-title-wrap">
-                  <span className="onboard-brand-name">Billsr</span>
-                  <span className="onboard-role-pill">AGENT</span>
-                </div>
-                <span className="onboard-brand-sub">Onboard Customer</span>
-              </div>
-            </div>
-
-            <div className="onboard-header-right">
-              <div className="onboard-status-badge">
-                <span style={{ fontSize: '11px', fontWeight: 600, color: '#059669' }}>● Online</span>
-              </div>
-              <div className="onboard-avatar-circle">
-                {user?.name ? user.name.slice(0, 2).toUpperCase() : 'CA'}
-              </div>
-            </div>
-          </div>
-        </header>
+        <AgentHeader
+          subtitle="Onboard Customer"
+          user={user}
+          onNavigateHome={onNavigateHome}
+        />
 
         {/* Scrollable Form Body */}
         <main className="onboard-main">

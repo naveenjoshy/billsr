@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 const CustomerSchema = new mongoose.Schema({
   agent_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Agent', required: true },
   bank_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Bank', required: true },
+  account_no: { type: String, trim: true },
   type: { type: String },
   name: { type: String, required: true, trim: true },
   address: { type: String },
@@ -33,9 +34,18 @@ const CustomerSchema = new mongoose.Schema({
     modified_at: { type: Date, default: Date.now },
     modified_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
   }
+}, {
+  timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' }
 });
 
 // Spatial index initialization for handling neighborhood map boundaries
 CustomerSchema.index({ location: '2dsphere' });
+
+// Query optimization indexes for frequent agent, bank, and approval queries
+CustomerSchema.index({ agent_id: 1, status: 1 });
+CustomerSchema.index({ bank_id: 1, status: 1 });
+CustomerSchema.index({ approval_status: 1 });
+CustomerSchema.index({ phone: 1 });
+CustomerSchema.index({ name: 'text', shop_name: 'text' });
 
 export const Customer = mongoose.model('Customer', CustomerSchema);

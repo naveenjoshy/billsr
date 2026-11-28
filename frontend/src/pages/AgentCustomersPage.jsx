@@ -7,8 +7,9 @@ import {
 import { useToast } from '../context/ToastContext'
 import './AgentCustomersPage.css'
 
-// Icons
+// Navigation & Header Components
 import AgentBottomNav from '../components/AgentBottomNav'
+import AgentHeader from '../components/AgentHeader'
 import txMerchantStoreIcon from '../assets/agent/tx-merchant-store.svg'
 import txShareWhatsappIcon from '../assets/agent/tx-share-whatsapp.svg'
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
@@ -20,6 +21,7 @@ const money = (val) =>
   })}`
 
 export default function AgentCustomersPage({
+  user,
   agent,
   onNavigateHome,
   onNavigateTransact,
@@ -315,24 +317,39 @@ export default function AgentCustomersPage({
     <div className="agent-customers-shell">
       <div className="agent-customers-container">
         {/* Top Header */}
-        <header className="agent-customers-header">
-          <div className="agent-customers-header-row">
-            <div className="agent-customers-title-wrap">
-              <button
-                type="button"
-                className="agent-customers-back-btn"
-                onClick={onNavigateHome}
-                title="Return to Home"
-                aria-label="Back to Home"
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="15 18 9 12 15 6" />
-                </svg>
-              </button>
-              <div>
-                <h1 className="agent-customers-header-title">Customer Directory</h1>
-                <p className="agent-customers-header-sub">Manage merchant profiles &amp; passbook statements</p>
-              </div>
+        <AgentHeader
+          subtitle="Customer Directory"
+          user={user}
+          agent={agent}
+          onNavigateHome={onNavigateHome}
+        />
+
+        {/* Directory Content */}
+        <main className="agent-customers-main">
+          {/* Top Search & Action Toolbar */}
+          <div className="agent-customers-toolbar">
+            <div className="agent-customers-search-bar">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                type="text"
+                placeholder="Search by customer name, shop, or phone..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search Customers"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="search-clear-btn"
+                  onClick={() => setSearchQuery('')}
+                  title="Clear search"
+                >
+                  ✕
+                </button>
+              )}
             </div>
 
             <button
@@ -341,38 +358,9 @@ export default function AgentCustomersPage({
               onClick={onNavigateOnboard}
               title="Onboard New Customer"
             >
-              <span>Onboard</span>
+              <span>+ Onboard</span>
             </button>
           </div>
-
-          {/* Search Box */}
-          <div className="agent-customers-search-bar">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-            <input
-              type="text"
-              placeholder="Search by customer name, shop, or phone..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Search Customers"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="search-clear-btn"
-                onClick={() => setSearchQuery('')}
-                title="Clear search"
-              >
-                ✕
-              </button>
-            )}
-          </div>
-        </header>
-
-        {/* Directory Content */}
-        <main className="agent-customers-main">
           <div className="agent-customers-summary-bar">
             <span className="summary-count">
               Showing <strong>{filteredCustomers.length}</strong> of {customers.length} merchants

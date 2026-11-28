@@ -84,14 +84,14 @@ export default function BankShell({
       group: 'DAILY OPERATIONS',
       items: [
         { label: 'Dashboard', view: 'dashboard' },
-        { label: 'Agent Management & Risk', view: 'agents' },
+        { label: 'Agent Management', view: 'agents' },
         {
-          label: 'Customer Operations',
+          label: 'Customer Management',
           view: 'customers',
           badge: displayCustCount > 0 ? displayCustCount : undefined,
         },
         {
-          label: 'Transaction and Cancellation',
+          label: 'Transactions',
           view: 'cancellations',
           badge: displayCount > 0 ? displayCount : undefined,
         },

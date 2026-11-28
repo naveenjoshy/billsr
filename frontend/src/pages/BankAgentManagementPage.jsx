@@ -7,7 +7,7 @@ import BankShell from '../components/BankShell'
 import { dateText, initials, money } from '../components/bankShellUtils'
 import { getBankAgents, updateAgentLimit } from '../services/bankService'
 import { useToast } from '../context/ToastContext'
-import './AgentManagementPage.css'
+import './BankAgentManagementPage.css'
 
 const PAGE_SIZE = 5
 
@@ -43,7 +43,7 @@ function limitBarTone(agent) {
   return 'safe'
 }
 
-export default function AgentManagementPage({ user, onUserUpdated, onLoggedOut, onNavigate }) {
+export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedOut, onNavigate }) {
   const { toast } = useToast()
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
