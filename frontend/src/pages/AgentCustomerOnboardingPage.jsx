@@ -11,15 +11,8 @@ import iconRefreshGps from '../assets/onboard/35ac1.svg'
 import iconQrPreview from '../assets/onboard/5f05e.svg'
 import iconPrintPass from '../assets/onboard/9c3d3.svg'
 import iconLocationPin from '../assets/onboard/26833.svg'
-import iconPrinterGreen from '../assets/onboard/9a2c4.svg'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
-
-const CATEGORIES = [
-  'Retail Daily Pigmy (MBS)',
-  'Micro-Vendor',
-  'Service Provider',
-]
 
 export default function AgentCustomerOnboardingPage({
   user,
@@ -31,11 +24,11 @@ export default function AgentCustomerOnboardingPage({
   const { toast } = useToast()
 
   // Form Fields State
-  const [fullName, setFullName] = useState('Rajesh K. Gupta')
-  const [phone, setPhone] = useState('+91 98200 44122')
-  const [email, setEmail] = useState('rajesh.gupta.store@gmail.com')
-  const [shopName, setShopName] = useState('Gupta Provisions & Daily Mart')
-  const [category, setCategory] = useState('Retail Daily Pigmy (MBS)')
+  const [fullName, setFullName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [email, setEmail] = useState('')
+  const [shopName, setShopName] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
   const [selectedSchemeIds, setSelectedSchemeIds] = useState([])
   const [schemeTargets, setSchemeTargets] = useState({})
 
@@ -69,7 +62,7 @@ export default function AgentCustomerOnboardingPage({
           setSchemeTargets(initialTargets)
         }
       })
-      .catch(() => {})
+      .catch(() => { })
 
     return () => {
       isMounted = false
@@ -147,10 +140,17 @@ export default function AgentCustomerOnboardingPage({
   // Submit and save to MongoDB
   const handleSubmit = async (e) => {
     if (e) e.preventDefault()
-    if (!fullName.trim() || !phone.trim() || !shopName.trim()) {
-      toast.error('Please complete all required merchant details.', 'Validation Error')
+    const nextErrors = {}
+    if (!fullName.trim()) nextErrors.fullName = 'Customer Name is required.'
+    if (!phone.trim()) nextErrors.phone = 'Contact Phone is required.'
+    if (!shopName.trim()) nextErrors.shopName = 'Business / Shop Name is required.'
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors)
+      toast.error('Please fill in all mandatory fields (Name, Phone, Shop Name).', 'Validation Error')
       return
     }
+    setFieldErrors({})
 
     if (selectedSchemeIds.length === 0) {
       toast.error('Please select at least one scheme for the customer.', 'Validation Error')
@@ -169,7 +169,6 @@ export default function AgentCustomerOnboardingPage({
         phone,
         email,
         shopName,
-        category,
         schemeIds: selectedSchemeIds,
         schemeId: selectedSchemeIds[0],
         schemeTargets,
@@ -204,11 +203,11 @@ export default function AgentCustomerOnboardingPage({
     (sum, id) => sum + (Number(schemeTargets[id]) || 15000),
     0,
   )
-  const dailyEquivalent = (totalMonthlyTarget / 30).toFixed(2)
+  const dailyEquivalent = (totalMonthlyTarget / 24).toFixed(0)
   const selectedSchemesObjs = schemes.filter((s) => selectedSchemeIds.includes(s._id))
   const schemeNameDisplay = selectedSchemesObjs.length > 0
     ? selectedSchemesObjs.map((s) => s.name).join(', ')
-    : category
+    : 'No scheme selected'
 
   return (
     <div className="onboard-shell" data-node-id="4:2542">
@@ -222,85 +221,71 @@ export default function AgentCustomerOnboardingPage({
 
         {/* Scrollable Form Body */}
         <main className="onboard-main">
-          {/* 1. Top Progress Step Indicator */}
-          <section className="onboard-card onboard-progress-card" data-node-id="4:2545">
-            <div className="onboard-step-head">
-              <div className="onboard-step-badge-wrap">
-                <div className="onboard-step-num">2</div>
-                <h2 className="onboard-step-title">Business & Geo-Location</h2>
-              </div>
-              <span className="onboard-step-caption">Step 2 of 3</span>
-            </div>
-
-            <div className="onboard-step-track">
-              <div className="onboard-step-fill" style={{ width: '66.6%' }} />
-            </div>
-
-            <div className="onboard-step-labels">
-              <span>1. Identity & PAN</span>
-              <span className="active">2. Shop & Geo-Tag</span>
-              <span>3. Mandate Setup</span>
-            </div>
-          </section>
-
-          {/* 2. Unique Customer Identifier Live Banner */}
+          {/* 1. Unique Customer Identifier Live Banner */}
           <section className="onboard-id-banner" data-node-id="4:2567">
             <div className="onboard-id-left">
-              <span className="onboard-id-label">SYSTEM CUST ID (PRD: TBL_MT_CUSTOMER)</span>
-              <div className="onboard-id-val-row">
-                <span className="onboard-id-code">{systemCustId}</span>
-                <span className="onboard-auto-badge">Auto-Gen</span>
-              </div>
+              <span className="onboard-id-label">SYSTEM CUST ID</span>
+              <span className="onboard-id-code">{systemCustId}</span>
             </div>
-            <div style={{ fontSize: '11px', color: '#94a3b8' }}>Core Ledger</div>
           </section>
 
           {/* 3. Form Section: Personal & Business Info */}
           <section className="onboard-card" data-node-id="4:2579">
             <div className="onboard-section-head">
-              <h2 className="onboard-section-title">Merchant Profile Data</h2>
-              <span className="onboard-section-pill">Core Ledger</span>
+              <h2 className="onboard-section-title">Customer Details</h2>
             </div>
 
             <div className="onboard-field-group">
               {/* Full Name */}
               <div className="onboard-input-wrap">
                 <label className="onboard-label" htmlFor="onboard-name">
-                  Customer Full Name (as per Aadhaar)
+                  Customer Name <span className="onboard-required-star" aria-hidden="true">*</span>
                 </label>
-                <div className="onboard-input-box">
+                <div className={`onboard-input-box ${fieldErrors.fullName ? 'has-error' : ''}`}>
                   <input
                     id="onboard-name"
                     type="text"
                     value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. Rajesh K. Gupta"
+                    onChange={(e) => {
+                      setFullName(e.target.value)
+                      if (fieldErrors.fullName) setFieldErrors((prev) => ({ ...prev, fullName: '' }))
+                    }}
+                    placeholder="Enter customer full name"
                     required
+                    aria-required="true"
+                    aria-invalid={Boolean(fieldErrors.fullName)}
                   />
                 </div>
+                {fieldErrors.fullName && <span className="onboard-field-error">{fieldErrors.fullName}</span>}
               </div>
 
               {/* Mobile Phone */}
               <div className="onboard-input-wrap">
                 <label className="onboard-label" htmlFor="onboard-phone">
-                  Contact Phone (WhatsApp Alerts)
+                  Contact Phone <span className="onboard-required-star" aria-hidden="true">*</span>
                 </label>
-                <div className="onboard-input-box">
+                <div className={`onboard-input-box ${fieldErrors.phone ? 'has-error' : ''}`}>
                   <input
                     id="onboard-phone"
                     type="tel"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+91 98200 44122"
+                    onChange={(e) => {
+                      setPhone(e.target.value)
+                      if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: '' }))
+                    }}
+                    placeholder="+91 XXXXX XXXXX"
                     required
+                    aria-required="true"
+                    aria-invalid={Boolean(fieldErrors.phone)}
                   />
                 </div>
+                {fieldErrors.phone && <span className="onboard-field-error">{fieldErrors.phone}</span>}
               </div>
 
               {/* Email Address */}
               <div className="onboard-input-wrap">
                 <label className="onboard-label" htmlFor="onboard-email">
-                  Email Address (E-Receipts)
+                  Email Address
                 </label>
                 <div className="onboard-input-box">
                   <input
@@ -308,7 +293,7 @@ export default function AgentCustomerOnboardingPage({
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="rajesh.gupta.store@gmail.com"
+                    placeholder="customer@example.com"
                   />
                 </div>
               </div>
@@ -316,35 +301,24 @@ export default function AgentCustomerOnboardingPage({
               {/* Shop / Trade Name */}
               <div className="onboard-input-wrap">
                 <label className="onboard-label" htmlFor="onboard-shop">
-                  Business / Shop Outlet Trade Name
+                  Business / Shop Name <span className="onboard-required-star" aria-hidden="true">*</span>
                 </label>
-                <div className="onboard-input-box">
+                <div className={`onboard-input-box ${fieldErrors.shopName ? 'has-error' : ''}`}>
                   <input
                     id="onboard-shop"
                     type="text"
                     value={shopName}
-                    onChange={(e) => setShopName(e.target.value)}
-                    placeholder="Gupta Provisions & Daily Mart"
+                    onChange={(e) => {
+                      setShopName(e.target.value)
+                      if (fieldErrors.shopName) setFieldErrors((prev) => ({ ...prev, shopName: '' }))
+                    }}
+                    placeholder="Enter business or shop name"
                     required
+                    aria-required="true"
+                    aria-invalid={Boolean(fieldErrors.shopName)}
                   />
                 </div>
-              </div>
-
-              {/* Merchant Category Selection Chips */}
-              <div className="onboard-input-wrap">
-                <label className="onboard-label">Merchant Category & Scheme Enrollment</label>
-                <div className="onboard-chips-row">
-                  {CATEGORIES.map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      className={`onboard-chip-btn ${category === cat ? 'is-active' : ''}`}
-                      onClick={() => setCategory(cat)}
-                    >
-                      {cat}
-                    </button>
-                  ))}
-                </div>
+                {fieldErrors.shopName && <span className="onboard-field-error">{fieldErrors.shopName}</span>}
               </div>
 
               {/* Scheme Profile Multi-Selector */}
@@ -352,7 +326,7 @@ export default function AgentCustomerOnboardingPage({
                 <div className="onboard-schemes-group">
                   <div className="onboard-schemes-header">
                     <label className="onboard-label">
-                      Enrolled Scheme(s) <span className="onboard-required-hint">*Select applicable</span>
+                      Enrolled Scheme(s)
                     </label>
                     <span className="onboard-schemes-count">
                       {selectedSchemeIds.length} selected
@@ -383,14 +357,10 @@ export default function AgentCustomerOnboardingPage({
                             </div>
                             <div className="onboard-scheme-details">
                               <span className="onboard-scheme-title">{s.name}</span>
-                              {s.description && (
-                                <span className="onboard-scheme-subtitle">{s.description}</span>
-                              )}
                             </div>
                             <span
-                              className={`onboard-scheme-badge ${
-                                s.permittedOperation === 'S' ? 'is-dep-only' : 'is-all-ops'
-                              }`}
+                              className={`onboard-scheme-badge ${s.permittedOperation === 'S' ? 'is-dep-only' : 'is-all-ops'
+                                }`}
                             >
                               {s.permittedOperation === 'S' ? 'Deposit Only' : 'Deposit & Withdraw'}
                             </span>
@@ -436,8 +406,8 @@ export default function AgentCustomerOnboardingPage({
                 </div>
 
                 <p className="onboard-daily-calc">
-                  Combined daily MBS deposit equivalent across {selectedSchemeIds.length} enrolled scheme(s):{' '}
-                  <strong>₹{dailyEquivalent} / day</strong> across 30 active cycles.
+                  Daily deposit across {selectedSchemeIds.length} enrolled scheme(s):{' '}
+                  <strong>₹{dailyEquivalent} /-</strong> day across 24 Days.
                 </p>
               </div>
             </div>
@@ -451,8 +421,7 @@ export default function AgentCustomerOnboardingPage({
                   <img src={iconGpsPin} alt="" width="14" height="16" />
                 </div>
                 <div className="onboard-gps-text">
-                  <h3>Shop Geo-Location Tagging</h3>
-                  <p>Field Audit Verification (PRD: shop_lat, shop_long)</p>
+                  <h3>Shop Location</h3>
                 </div>
               </div>
               <div className="onboard-locked-pill">
@@ -479,15 +448,14 @@ export default function AgentCustomerOnboardingPage({
               onClick={handleRefreshGps}
             >
               <img src={iconRefreshGps} alt="" width="16" height="16" />
-              <span>Refresh GPS Coordinates (Sector 4 Market)</span>
+              <span>Refresh GPS Coordinates</span>
             </button>
           </section>
 
           {/* 5. Verification Media Capture Module */}
           <section className="onboard-card" data-node-id="4:2743">
             <div className="onboard-section-head">
-              <h2 className="onboard-section-title">Verification Media Capture</h2>
-              <span className="onboard-section-pill">Geo-Stamped</span>
+              <h2 className="onboard-section-title">Customer & Business Photos</h2>
             </div>
 
             <div className="onboard-media-grid">
@@ -501,8 +469,7 @@ export default function AgentCustomerOnboardingPage({
                   onChange={(e) => handlePhotoUpload('owner', e)}
                 />
                 <img src={ownerPhoto} alt="Owner Portrait" className="onboard-media-img" />
-                <span className="onboard-media-caption">Owner Portrait Capture</span>
-                <span className="onboard-media-badge">✓ Aadhaar Matched</span>
+                <span className="onboard-media-caption">Shop Owner</span>
               </label>
 
               {/* Shop Frontage Capture */}
@@ -515,8 +482,7 @@ export default function AgentCustomerOnboardingPage({
                   onChange={(e) => handlePhotoUpload('shop', e)}
                 />
                 <img src={shopPhoto} alt="Shop Frontage" className="onboard-media-img" />
-                <span className="onboard-media-caption">Shop Frontage Capture</span>
-                <span className="onboard-media-badge">✓ Geotag Stamped</span>
+                <span className="onboard-media-caption">Shop Photo</span>
               </label>
             </div>
           </section>
@@ -533,10 +499,6 @@ export default function AgentCustomerOnboardingPage({
                 <img src={iconLocationPin} alt="" width="10" height="12" />
                 <span className="onboard-ticket-meta">Sector 4 Market • {schemeNameDisplay}</span>
               </div>
-              <div className="onboard-ticket-ready">
-                <img src={iconPrinterGreen} alt="" width="12" height="11" />
-                <span>Ready to print via ESC/POS</span>
-              </div>
             </div>
           </section>
 
@@ -549,7 +511,7 @@ export default function AgentCustomerOnboardingPage({
             data-node-id="4:2799"
           >
             <img src={iconPrintPass} alt="" width="18" height="18" />
-            <span>{isSubmitting ? 'Onboarding & Geo-Tagging...' : 'Save & Print Customer Thermal Pass'}</span>
+            <span>{isSubmitting ? 'Onboarding & Geo-Tagging...' : 'Add & Print Customer ID'}</span>
           </button>
         </main>
 
@@ -559,7 +521,7 @@ export default function AgentCustomerOnboardingPage({
           onNavigateHome={onNavigateHome}
           onNavigateTransact={onNavigateTransact || onNavigateHome}
           onNavigateCustomers={onNavigateCustomers || onNavigateHome}
-          onNavigateOnboard={() => {}}
+          onNavigateOnboard={() => { }}
           onNavigateLedger={onNavigateLedger || onNavigateHome}
         />
       </div>
