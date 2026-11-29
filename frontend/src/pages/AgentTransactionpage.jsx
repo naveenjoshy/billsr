@@ -55,7 +55,7 @@ export default function AgentTransactionPage({
   const [selectedSchemeId, setSelectedSchemeId] = useState('')
   const [transactType, setTransactType] = useState(initialType || 'D') // 'D' = Deposit, 'W' = Withdraw
   const [transactMode, setTransactMode] = useState(initialMode || 'C') // 'C' = Cash, 'T' = Transfer
-  const [amount, setAmount] = useState('1000')
+  const [amount, setAmount] = useState('')
 
   // Submission & Confirmation State
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -173,11 +173,6 @@ export default function AgentTransactionPage({
     } else if (agentData?.schemes?.length > 0) {
       setSelectedSchemeId(agentData.schemes[0]._id)
     }
-    toast.info(
-      `Selected ${cust.name}${cust.shopName ? ` (${cust.shopName})` : ''}`,
-      'Customer Selected',
-      1800,
-    )
   }
 
   // Handle Amount Input Change
@@ -243,10 +238,13 @@ export default function AgentTransactionPage({
     ? currentLedgerBalance + parsedAmount
     : Math.max(currentLedgerBalance - parsedAmount, 0)
 
-  // Target metrics - Individual per active Scheme for this customer
-  const monthlyTarget = currentScheme?.monthlyTarget ?? currentCustomer?.monthlyTarget ?? 0
-  const collectedMonth = currentScheme?.collectedMonth ?? currentCustomer?.collectedMonth ?? 0
-  const targetPct = monthlyTarget > 0 ? Math.min(Math.round((collectedMonth / monthlyTarget) * 100), 100) : 0
+  // Target metrics - Recalculates whenever active customer or scheme changes
+  const { monthlyTarget, collectedMonth, targetPct } = useMemo(() => {
+    const target = Number(currentScheme ? (currentScheme.monthlyTarget ?? 0) : (currentCustomer?.monthlyTarget ?? 0)) || 0
+    const collected = Number(currentScheme ? (currentScheme.collectedMonth ?? 0) : (currentCustomer?.collectedMonth ?? 0)) || 0
+    const pct = target > 0 ? Math.min(Math.round((collected / target) * 100), 100) : 0
+    return { monthlyTarget: target, collectedMonth: collected, targetPct: pct }
+  }, [currentCustomer, currentScheme])
 
   // Submit Transaction
   const handleCollectAndPrint = async (e) => {
@@ -297,9 +295,23 @@ export default function AgentTransactionPage({
           if (!prev?.customers) return prev
           return {
             ...prev,
-            customers: prev.customers.map((c) =>
-              c._id === selectedCustomerId ? { ...c, balance: tx.newBalance } : c,
-            ),
+            customers: prev.customers.map((c) => {
+              if (c._id !== selectedCustomerId) return c
+              const activeSchemeId = currentScheme?.schemeId || currentScheme?._id
+              return {
+                ...c,
+                balance: tx.newBalance,
+                enrolledSchemes: c.enrolledSchemes?.map((s) =>
+                  (s.schemeId || s._id) === activeSchemeId
+                    ? {
+                        ...s,
+                        balance: tx.newBalance,
+                        collectedMonth: isDeposit ? (s.collectedMonth ?? 0) + parsedAmount : (s.collectedMonth ?? 0),
+                      }
+                    : s,
+                ),
+              }
+            }),
           }
         })
       }

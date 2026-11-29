@@ -90,7 +90,7 @@ export async function getAgentHome(req, res) {
   const [assignedCustomers, bankSchemes] = await Promise.all([
     Customer.find({ agent_id: agent._id }).select('name shop_name address phone location').lean(),
     Scheme.find({ bank_id: agent.bank_id, status: 'A' })
-      .select('scheme_name scheme_description receipt_config permitted_operation')
+      .select('scheme_name scheme_description receipt_config permitted_operation default_monthly_target')
       .lean(),
   ])
 
@@ -246,9 +246,10 @@ export async function getAgentHome(req, res) {
         .filter((cs) => cs.scheme_id)
         .map((cs) => {
           const sId = String(cs.scheme_id._id || cs.scheme_id)
-          const sBal = custSchemeBalanceMap.get(`${cid}_${sId}`) ?? (cs.scheme_opening_amount != null ? Number(cs.scheme_opening_amount) : 0)
-          const mTarget = cs.monthly_target != null ? Number(cs.monthly_target) : 15000
-          const mCollected = custSchemeMonthMap.get(`${cid}_${sId}`) ?? Math.round(mTarget * 0.653)
+          const sBal = custSchemeBalanceMap.get(`${cid}_${sId}`) ?? (cs.scheme_opening_amount != null ? num(cs.scheme_opening_amount) : 0)
+          const defaultTarget = cs.scheme_id?.default_monthly_target != null ? num(cs.scheme_id.default_monthly_target) : 15000
+          const mTarget = cs.monthly_target != null ? num(cs.monthly_target) : defaultTarget
+          const mCollected = custSchemeMonthMap.get(`${cid}_${sId}`) ?? 0
           const mPct = mTarget > 0 ? Math.min(Math.round((mCollected / mTarget) * 100), 100) : 0
           return {
             _id: sId,
@@ -266,6 +267,9 @@ export async function getAgentHome(req, res) {
         })
 
       // Primary scheme fallback
+      const fallbackTarget = bankSchemes[0]?.default_monthly_target != null ? num(bankSchemes[0].default_monthly_target) : 15000
+      const fallbackCollected = bankSchemes[0] ? (custSchemeMonthMap.get(`${cid}_${String(bankSchemes[0]._id)}`) ?? 0) : 0
+      const fallbackPct = fallbackTarget > 0 ? Math.min(Math.round((fallbackCollected / fallbackTarget) * 100), 100) : 0
       const primaryScheme = enrolledSchemes[0] || (bankSchemes[0] ? {
         _id: String(bankSchemes[0]._id),
         schemeId: String(bankSchemes[0]._id),
@@ -274,15 +278,15 @@ export async function getAgentHome(req, res) {
         description: bankSchemes[0].scheme_description,
         permittedOperation: bankSchemes[0].permitted_operation || 'A',
         receiptConfig: bankSchemes[0].receipt_config || null,
-        balance: custBalanceMap.get(cid) ?? 3210.0,
-        monthlyTarget: 15000,
-        collectedMonth: Math.round(15000 * 0.653),
-        targetPct: 65,
+        balance: custBalanceMap.get(cid) ?? 0,
+        monthlyTarget: fallbackTarget,
+        collectedMonth: fallbackCollected,
+        targetPct: fallbackPct,
       } : null)
 
-      const bal = primaryScheme?.balance ?? (custBalanceMap.get(cid) ?? 3210.0)
-      const target = primaryScheme?.monthlyTarget ?? 15000
-      const collectedMo = primaryScheme?.collectedMonth ?? Math.round(target * 0.653)
+      const bal = primaryScheme?.balance ?? (custBalanceMap.get(cid) ?? 0)
+      const target = primaryScheme?.monthlyTarget ?? 0
+      const collectedMo = primaryScheme?.collectedMonth ?? 0
       const targetPct = primaryScheme?.targetPct ?? (target > 0 ? Math.min(Math.round((collectedMo / target) * 100), 100) : 0)
 
       return {
@@ -309,6 +313,7 @@ export async function getAgentHome(req, res) {
       description: s.scheme_description,
       permittedOperation: s.permitted_operation,
       receiptConfig: s.receipt_config,
+      monthlyTarget: s.default_monthly_target != null ? num(s.default_monthly_target) : 15000,
     })),
   })
 }
