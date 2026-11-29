@@ -12,7 +12,6 @@ import txWithdrawArrowIcon from '../assets/agent/tx-withdraw-arrow.svg'
 import txCashIcon from '../assets/agent/tx-cash-icon.svg'
 import txTransferIcon from '../assets/agent/tx-transfer-icon.svg'
 import txAmountIcon from '../assets/agent/tx-amount-icon.svg'
-import txProjectedIcon from '../assets/agent/tx-projected-icon.svg'
 import txCollectPrintIcon from '../assets/agent/tx-collect-print.svg'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
@@ -638,7 +637,7 @@ export default function AgentTransactionPage({
                     data-node-id="4:4904"
                   >
                     <img src={txDepositArrowIcon} alt="" width="14" height="14" />
-                    <span>Deposit [D]</span>
+                    <span>Deposit</span>
                   </button>
                   <button
                     type="button"
@@ -669,10 +668,10 @@ export default function AgentTransactionPage({
                     data-node-id="4:4910"
                   >
                     <img src={txWithdrawArrowIcon} alt="" width="14" height="14" />
-                    <span>Withdraw [W]</span>
+                    <span>Withdraw</span>
                     {!isWithdrawalEnabled && (
                       <span className="tx-lock-pill" title="Withdrawals Disabled">
-                        Locked
+                        Disabled
                       </span>
                     )}
                   </button>
@@ -691,7 +690,7 @@ export default function AgentTransactionPage({
                     data-node-id="4:4916"
                   >
                     <img src={txCashIcon} alt="" width="15" height="15" />
-                    <span>Cash [C]</span>
+                    <span>Cash</span>
                   </button>
                   <button
                     type="button"
@@ -704,7 +703,7 @@ export default function AgentTransactionPage({
                     data-node-id="4:4921"
                   >
                     <img src={txTransferIcon} alt="" width="15" height="15" />
-                    <span>Transfer [T]</span>
+                    <span>Transfer</span>
                   </button>
                 </div>
               </section>
@@ -760,21 +759,11 @@ export default function AgentTransactionPage({
 
                 <div className="projected-bal-row" data-node-id="4:4977">
                   <div className="projected-bal-left">
-                    <img src={txProjectedIcon} alt="" width="14" height="14" />
                     <span>Balance After:</span>
                     <strong className={isDeposit ? 'text-emerald' : 'text-rust'}>
                       {currentCustomer ? money(projectedBalance) : '—'}
                     </strong>
                   </div>
-                  <button
-                    type="button"
-                    className="amount-reset-btn"
-                    onClick={() => handleAmountChange('0')}
-                    disabled={isSubmitting}
-                    title="Clear entered amount"
-                  >
-                    Clear
-                  </button>
                 </div>
               </section>
 
@@ -782,7 +771,7 @@ export default function AgentTransactionPage({
               <section className="agent-tx-actions-section" data-node-id="4:5137">
                 {isInsufficientBalance && (
                   <div className="agent-tx-balance-warning">
-                    <span>⚠️ Amount ({money(parsedAmount)}) exceeds available ledger balance ({money(currentLedgerBalance)})</span>
+                    <span>⚠️ Amount ({money(parsedAmount)}) exceeds available balance ({money(currentLedgerBalance)})</span>
                   </div>
                 )}
                 <button
@@ -807,7 +796,7 @@ export default function AgentTransactionPage({
                           ? 'Insufficient Balance for Withdrawal'
                           : isDeposit
                             ? 'Collect & Generate Slip'
-                            : 'Disburse & Generate Voucher'}
+                            : 'Disburse & Generate Slip'}
                   </span>
                 </button>
               </section>

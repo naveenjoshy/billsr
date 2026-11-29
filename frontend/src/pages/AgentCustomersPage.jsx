@@ -365,7 +365,6 @@ export default function AgentCustomersPage({
             <span className="summary-count">
               Showing <strong>{filteredCustomers.length}</strong> of {customers.length} merchants
             </span>
-            <span className="summary-badge">Route Managed</span>
           </div>
 
           {isLoading ? (
@@ -432,7 +431,7 @@ export default function AgentCustomersPage({
                               <span className="scheme-tag-bal">{money(s.balance)}</span>
                               {s.monthlyTarget != null && (
                                 <span className="scheme-tag-target" title="Individual Monthly Target">
-                                  🎯 {money(s.monthlyTarget)}/mo
+                                  {money(s.monthlyTarget)}/Month
                                 </span>
                               )}
                             </div>
@@ -463,7 +462,7 @@ export default function AgentCustomersPage({
                       <div className="stats-col">
                         <span className="stats-label">Collections</span>
                         <span className="stats-value text-slate">
-                          {cust.stats?.txCount || 0} visits
+                          {cust.stats?.txCount || 0} Days/Txns
                         </span>
                       </div>
                     </div>
@@ -482,7 +481,7 @@ export default function AgentCustomersPage({
                           <line x1="16" y1="17" x2="8" y2="17" />
                           <polyline points="10 9 9 9 8 9" />
                         </svg>
-                        <span>Statement / Report</span>
+                        <span>Statements</span>
                       </button>
 
                       <button
@@ -494,7 +493,7 @@ export default function AgentCustomersPage({
                           <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                           <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                         </svg>
-                        <span>Edit Details</span>
+                        <span>Edit</span>
                       </button>
 
                       <button
@@ -504,7 +503,7 @@ export default function AgentCustomersPage({
                           if (onNavigateTransact) onNavigateTransact(cust._id)
                         }}
                       >
-                        <span>Transact →</span>
+                        <span>Transact</span>
                       </button>
                     </div>
                   </article>
@@ -529,7 +528,7 @@ export default function AgentCustomersPage({
               <div className="modal-header">
                 <div>
                   <h3 className="modal-title">Edit Customer Profile</h3>
-                  <span className="modal-subtitle">ID: {editingCustomer.accountNo} • Changes are audited</span>
+                  <span className="modal-subtitle">ID: {editingCustomer.accountNo}</span>
                 </div>
                 <button
                   type="button"
@@ -542,7 +541,7 @@ export default function AgentCustomersPage({
 
               <form onSubmit={handleSaveEdit} className="modal-form">
                 <div className="form-group">
-                  <label htmlFor="edit-name">Full Customer / Contact Name *</label>
+                  <label htmlFor="edit-name">Full Name *</label>
                   <input
                     id="edit-name"
                     type="text"
@@ -553,7 +552,7 @@ export default function AgentCustomersPage({
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="edit-shop">Shop / Enterprise Name *</label>
+                  <label htmlFor="edit-shop">Business / Shop Name *</label>
                   <input
                     id="edit-shop"
                     type="text"
@@ -563,26 +562,25 @@ export default function AgentCustomersPage({
                   />
                 </div>
 
-                <div className="form-row">
-                  <div className="form-group">
-                    <label htmlFor="edit-phone">Contact Phone *</label>
-                    <input
-                      id="edit-phone"
-                      type="text"
-                      value={editPhone}
-                      onChange={(e) => setEditPhone(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="edit-email">Email Address</label>
-                    <input
-                      id="edit-email"
-                      type="email"
-                      value={editEmail}
-                      onChange={(e) => setEditEmail(e.target.value)}
-                    />
-                  </div>
+                <div className="form-group">
+                  <label htmlFor="edit-phone">Contact Phone *</label>
+                  <input
+                    id="edit-phone"
+                    type="text"
+                    value={editPhone}
+                    onChange={(e) => setEditPhone(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="edit-email">Email Address</label>
+                  <input
+                    id="edit-email"
+                    type="email"
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                  />
                 </div>
 
                 <div className="form-group">
@@ -598,7 +596,7 @@ export default function AgentCustomersPage({
                 {/* Scheme Enrollment Selection */}
                 <div className="form-group">
                   <label>
-                    Enrolled Schemes * <span className="text-orange">(Only enrolled schemes can be transacted)</span>
+                    Enrolled Schemes *
                   </label>
                   <div className="modal-schemes-picker">
                     {availableSchemes.map((s) => {
@@ -704,10 +702,10 @@ export default function AgentCustomersPage({
               <div className="report-filter-tabs">
                 {[
                   { id: 'today', label: 'Today' },
-                  { id: 'week', label: 'This Week' },
-                  { id: 'month', label: 'This Month' },
-                  { id: 'year', label: 'This Year' },
-                  { id: 'custom', label: 'Custom Date' },
+                  { id: 'week', label: 'Week' },
+                  { id: 'month', label: 'Month' },
+                  { id: 'year', label: 'Year' },
+                  { id: 'custom', label: 'Custom' },
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -978,7 +976,7 @@ export default function AgentCustomersPage({
           activeTab="customers"
           onNavigateHome={onNavigateHome}
           onNavigateTransact={onNavigateTransact}
-          onNavigateCustomers={() => {}}
+          onNavigateCustomers={() => { }}
           onNavigateOnboard={onNavigateOnboard}
           onNavigateLedger={onNavigateLedger}
         />
