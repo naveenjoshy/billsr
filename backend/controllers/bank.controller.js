@@ -447,11 +447,13 @@ export async function listTransactions(req, res) {
 
     const filterOptions = {
       schemes: schemes.map((s) => ({ _id: String(s._id), name: s.scheme_name })),
-      agents: bankAgents.map((a) => ({
-        _id: String(a._id),
-        name: a.user_id?.name ?? 'Unknown',
-        code: a.user_id?.userID ?? '',
-      })),
+      agents: bankAgents
+        .map((a) => ({
+          _id: String(a._id),
+          name: a.user_id?.name ?? 'Unknown',
+          code: a.user_id?.userID ?? '',
+        }))
+        .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })),
     }
 
     const { daysLeft, status } = licenseState(bank)
@@ -758,6 +760,7 @@ export async function listAgents(req, res) {
         }
       }),
     )
+    rows.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
 
     const [recentAuditLogs, recentSettlements] = await Promise.all([
       AuditLog.find({
@@ -1571,7 +1574,8 @@ export async function listBankCustomers(req, res) {
       else if (tx.transact_type === 'W') st.totalWithdrawals += amt
     })
 
-    const formattedCustomers = customers.map((c) => {
+    const formattedCustomers = customers
+      .map((c) => {
       const cid = String(c._id)
       const csList = schemeGroup.get(cid) || []
       const enrolledSchemes = csList
@@ -1630,14 +1634,16 @@ export async function listBankCustomers(req, res) {
         totalBalance,
         stats,
       }
-    })
+    }).sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
 
-    const formattedAgents = bankAgents.map((ag) => ({
-      _id: String(ag._id),
-      name: ag.user_id?.name || 'Field Agent',
-      agentCode: ag.user_id?.userID || 'AGT',
-      isActive: ag.user_id?.is_active !== false,
-    }))
+    const formattedAgents = bankAgents
+      .map((ag) => ({
+        _id: String(ag._id),
+        name: ag.user_id?.name || 'Field Agent',
+        agentCode: ag.user_id?.userID || 'AGT',
+        isActive: ag.user_id?.is_active !== false,
+      }))
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
 
     res.json({
       customers: formattedCustomers,

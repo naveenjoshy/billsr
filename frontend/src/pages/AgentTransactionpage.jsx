@@ -113,18 +113,20 @@ export default function AgentTransactionPage({
     }
   }, [])
 
-  // Filtered customers for search query (by name or shopName or account/phone)
+  // Filtered customers for search query (by name or shopName or account/phone), sorted alphabetically
   const searchResults = useMemo(() => {
     if (!agentData?.customers) return []
     const q = customerSearchQuery.trim().toLowerCase()
-    if (!q) return agentData.customers
-    return agentData.customers.filter((c) => {
-      const name = (c.name || '').toLowerCase()
-      const shop = (c.shopName || '').toLowerCase()
-      const phone = (c.phone || '').toLowerCase()
-      const acct = (c.accountNo || '').toLowerCase()
-      return name.includes(q) || shop.includes(q) || phone.includes(q) || acct.includes(q)
-    })
+    const list = !q
+      ? agentData.customers
+      : agentData.customers.filter((c) => {
+          const name = (c.name || '').toLowerCase()
+          const shop = (c.shopName || '').toLowerCase()
+          const phone = (c.phone || '').toLowerCase()
+          const acct = (c.accountNo || '').toLowerCase()
+          return name.includes(q) || shop.includes(q) || phone.includes(q) || acct.includes(q)
+        })
+    return [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
   }, [agentData, customerSearchQuery])
 
   // Active Customer Object

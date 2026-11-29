@@ -86,17 +86,19 @@ export default function AgentCustomersPage({
     }
   }, [fetchCustomers])
 
-  // Filtered customer list
+  // Filtered customer list, sorted alphabetically
   const filteredCustomers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    if (!q) return customers
-    return customers.filter((c) => {
-      const name = (c.name || '').toLowerCase()
-      const shop = (c.shopName || '').toLowerCase()
-      const phone = (c.phone || '').toLowerCase()
-      const acct = (c.accountNo || '').toLowerCase()
-      return name.includes(q) || shop.includes(q) || phone.includes(q) || acct.includes(q)
-    })
+    const list = !q
+      ? customers
+      : customers.filter((c) => {
+          const name = (c.name || '').toLowerCase()
+          const shop = (c.shopName || '').toLowerCase()
+          const phone = (c.phone || '').toLowerCase()
+          const acct = (c.accountNo || '').toLowerCase()
+          return name.includes(q) || shop.includes(q) || phone.includes(q) || acct.includes(q)
+        })
+    return [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
   }, [customers, searchQuery])
 
   // Open Edit Modal

@@ -64,7 +64,9 @@ export async function listBanks(req, res) {
       Bank.find().populate('user_id', 'userID').sort({ bank_name: 1 }).lean(),
       loadAgentCounts(),
     ])
-    const items = banks.map((bank) => serializeBank(bank, agentCounts))
+    const items = banks
+      .map((bank) => serializeBank(bank, agentCounts))
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
     res.json({ banks: items, summary: buildSummary(items) })
   } catch (error) {
     console.error('List banks error:', error)
@@ -262,16 +264,18 @@ export async function listAdminAgents(req, res) {
       .sort({ 'user_id.name': 1 })
       .lean()
 
-    const list = agents.map((a) => ({
-      _id: String(a._id),
-      userID: a.user_id?.userID || 'AGENT',
-      name: a.user_id?.name || 'Agent',
-      email: a.user_id?.email || '',
-      bankId: String(a.bank_id?._id || a.bank_id || ''),
-      bankName: a.bank_id?.bank_name || 'Bank',
-      phone: a.phone_no,
-      status: a.status,
-    }))
+    const list = agents
+      .map((a) => ({
+        _id: String(a._id),
+        userID: a.user_id?.userID || 'AGENT',
+        name: a.user_id?.name || 'Agent',
+        email: a.user_id?.email || '',
+        bankId: String(a.bank_id?._id || a.bank_id || ''),
+        bankName: a.bank_id?.bank_name || 'Bank',
+        phone: a.phone_no,
+        status: a.status,
+      }))
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
 
     res.json({ agents: list })
   } catch (error) {
@@ -298,17 +302,19 @@ export async function listAdminCustomers(req, res) {
       .limit(300)
       .lean()
 
-    const list = customers.map((c) => ({
-      _id: String(c._id),
-      name: c.name,
-      shopName: c.shop_name || '',
-      phone: c.phone,
-      bankId: String(c.bank_id?._id || c.bank_id || ''),
-      bankName: c.bank_id?.bank_name || 'Bank',
-      agentId: String(c.agent_id?._id || c.agent_id || ''),
-      agentName: c.agent_id?.user_id?.name || '',
-      agentUserID: c.agent_id?.user_id?.userID || '',
-    }))
+    const list = customers
+      .map((c) => ({
+        _id: String(c._id),
+        name: c.name,
+        shopName: c.shop_name || '',
+        phone: c.phone,
+        bankId: String(c.bank_id?._id || c.bank_id || ''),
+        bankName: c.bank_id?.bank_name || 'Bank',
+        agentId: String(c.agent_id?._id || c.agent_id || ''),
+        agentName: c.agent_id?.user_id?.name || '',
+        agentUserID: c.agent_id?.user_id?.userID || '',
+      }))
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
 
     res.json({ customers: list })
   } catch (error) {

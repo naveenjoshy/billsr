@@ -88,7 +88,7 @@ export async function getAgentHome(req, res) {
 
   // Also fetch assigned route customers and available schemes
   const [assignedCustomers, bankSchemes] = await Promise.all([
-    Customer.find({ agent_id: agent._id }).select('name shop_name address phone location').lean(),
+    Customer.find({ agent_id: agent._id }).select('name shop_name address phone location').sort({ name: 1 }).lean(),
     Scheme.find({ bank_id: agent.bank_id, status: 'A' })
       .select('scheme_name scheme_description receipt_config permitted_operation default_monthly_target')
       .lean(),
@@ -306,7 +306,7 @@ export async function getAgentHome(req, res) {
         permittedOperation: primaryScheme?.permittedOperation || 'A',
         enrolledSchemes: enrolledSchemes.length > 0 ? enrolledSchemes : (primaryScheme ? [primaryScheme] : []),
       }
-    }),
+    }).sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })),
     schemes: bankSchemes.map((s) => ({
       _id: String(s._id),
       name: s.scheme_name,

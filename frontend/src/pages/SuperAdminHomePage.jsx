@@ -186,16 +186,18 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
 
   const filteredBanks = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase()
-    return banks.filter((bank) => {
-      const matchesFilter =
-        activeFilter === 'all' || bank.status === activeFilter
-      const matchesSearch =
-        !normalizedSearch ||
-        `${bank.name} ${bank.code} ${contactLine(bank)}`
-          .toLowerCase()
-          .includes(normalizedSearch)
-      return matchesFilter && matchesSearch
-    })
+    return banks
+      .filter((bank) => {
+        const matchesFilter =
+          activeFilter === 'all' || bank.status === activeFilter
+        const matchesSearch =
+          !normalizedSearch ||
+          `${bank.name} ${bank.code} ${contactLine(bank)}`
+            .toLowerCase()
+            .includes(normalizedSearch)
+        return matchesFilter && matchesSearch
+      })
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
   }, [activeFilter, banks, search])
 
   const pageCount = Math.max(1, Math.ceil(filteredBanks.length / PAGE_SIZE))

@@ -547,15 +547,6 @@
   white-space: nowrap;
   overflow: hidden;
 }
-  overflow: hidden;
-  transition: border-color 0.15s ease;
-}
-
-.merchant-select:hover,
-.merchant-select:focus {
-  border-color: var(--tx-card-border);
-  background: var(--tx-bg-canvas);
-}
 
 .merchant-acct-row {
   display: flex;
