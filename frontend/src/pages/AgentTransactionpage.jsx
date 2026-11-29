@@ -546,7 +546,7 @@ export default function AgentTransactionPage({
                         >
                           {availableCustomerSchemes.map((s) => (
                             <option key={s._id || s.schemeId} value={s.schemeId || s._id}>
-                              {s.name || s.schemeName} {s.monthlyTarget ? `(Target: ₹${Number(s.monthlyTarget).toLocaleString('en-IN')})` : ''}
+                              {s.name || s.schemeName}
                             </option>
                           ))}
                         </select>
