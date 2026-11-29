@@ -14,6 +14,7 @@ const AgentSchema = new mongoose.Schema({
   status: { type: String, enum: ['Active', 'Suspended'], default: 'Active' },
   cash_holding_limit: { type: mongoose.Schema.Types.Decimal128, required: true },
   cash_holding_days: { type: Number, required: true }, // Representing integer parameters
+  last_handover_date: { type: Date, default: null }, // Date of last completed cash handover
   audit_trail: {
     created_at: { type: Date, default: Date.now },
     created_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

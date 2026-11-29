@@ -1,0 +1,523 @@
+/* ============================================================
+   AgentHandoverPage.css
+   Thermal-print-ready Cash Handover Report — 58 mm ESC/POS
+   ============================================================ */
+
+/* ── Custom properties ─────────────────────────────────────── */
+.ahp-root {
+  --ahp-bg: #f4f6fa;
+  --ahp-card-bg: #ffffff;
+  --ahp-border: #e2e8f0;
+  --ahp-text: #1a202c;
+  --ahp-muted: #718096;
+  --ahp-label: #4a5568;
+  --ahp-green: #22863a;
+  --ahp-red: #c0392b;
+  --ahp-accent: #2563eb;
+  --ahp-cih-bg: #ebf4ff;
+  --ahp-cih-border: #93c5fd;
+  --ahp-cih-text: #1d4ed8;
+  --ahp-radius: 12px;
+  --ahp-radius-sm: 8px;
+  --ahp-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+
+  min-height: 100dvh;
+  background: var(--ahp-bg);
+  display: flex;
+  flex-direction: column;
+  font-family: inherit;
+}
+
+/* Dark theme overrides */
+[data-theme='dark'] .ahp-root,
+.dark .ahp-root {
+  --ahp-bg: #0f172a;
+  --ahp-card-bg: #1e293b;
+  --ahp-border: #334155;
+  --ahp-text: #f1f5f9;
+  --ahp-muted: #94a3b8;
+  --ahp-label: #cbd5e1;
+  --ahp-green: #4ade80;
+  --ahp-red: #f87171;
+  --ahp-accent: #60a5fa;
+  --ahp-cih-bg: #1e3a5f;
+  --ahp-cih-border: #3b82f6;
+  --ahp-cih-text: #93c5fd;
+  --ahp-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}
+
+/* ── Screen layout ─────────────────────────────────────────── */
+.ahp-screen-content {
+  flex: 1;
+  padding: 16px 16px 100px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ── Date card ─────────────────────────────────────────────── */
+.ahp-date-card {
+  background: var(--ahp-card-bg);
+  border: 1px solid var(--ahp-border);
+  border-radius: var(--ahp-radius);
+  padding: 16px;
+  display: flex;
+  gap: 12px;
+  box-shadow: var(--ahp-shadow);
+}
+
+.ahp-date-field {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ahp-date-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ahp-muted);
+}
+
+.ahp-date-input {
+  border: 1.5px solid var(--ahp-border);
+  border-radius: var(--ahp-radius-sm);
+  padding: 8px 10px;
+  font-size: 14px;
+  color: var(--ahp-text);
+  background: var(--ahp-bg);
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.ahp-date-input:focus {
+  border-color: var(--ahp-accent);
+}
+
+.ahp-date-hint {
+  font-size: 10px;
+  color: var(--ahp-muted);
+}
+
+/* ── Buttons ───────────────────────────────────────────────── */
+.ahp-btn {
+  border: none;
+  border-radius: var(--ahp-radius-sm);
+  padding: 12px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: opacity 0.15s, transform 0.1s;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ahp-btn:active {
+  transform: scale(0.97);
+}
+
+.ahp-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.ahp-btn-generate {
+  background: var(--ahp-accent);
+  color: #fff;
+  width: 100%;
+}
+
+.ahp-action-row {
+  display: flex;
+  gap: 10px;
+}
+
+.ahp-btn-print {
+  flex: 1;
+  background: #374151;
+  color: #f9fafb;
+}
+
+.ahp-btn-confirm {
+  flex: 1;
+  background: #16a34a;
+  color: #fff;
+}
+
+.ahp-confirmed-badge {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #dcfce7;
+  color: #15803d;
+  font-weight: 700;
+  font-size: 14px;
+  border-radius: var(--ahp-radius-sm);
+  padding: 12px;
+}
+
+[data-theme='dark'] .ahp-confirmed-badge,
+.dark .ahp-confirmed-badge {
+  background: #14532d;
+  color: #86efac;
+}
+
+/* ── Spinner ───────────────────────────────────────────────── */
+.ahp-spinner {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: ahp-spin 0.75s linear infinite;
+}
+
+@keyframes ahp-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Empty state ───────────────────────────────────────────── */
+.ahp-empty {
+  text-align: center;
+  color: var(--ahp-muted);
+  font-size: 14px;
+  margin: 32px 0;
+}
+
+/* ── Print area (screen mode: rendered as card) ────────────── */
+.ahp-print-area {
+  margin: 16px 16px 0;
+  background: var(--ahp-card-bg);
+  border: 1px solid var(--ahp-border);
+  border-radius: var(--ahp-radius);
+  overflow: hidden;
+  box-shadow: var(--ahp-shadow);
+}
+
+/* Thermal header — hidden on screen */
+.ahp-thermal-header,
+.ahp-thermal-footer {
+  display: none;
+}
+
+/* ── Summary table ─────────────────────────────────────────── */
+.ahp-summary {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ahp-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ahp-muted);
+  margin-top: 8px;
+  margin-bottom: 4px;
+}
+
+.ahp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 0;
+}
+
+.ahp-row-label {
+  font-size: 14px;
+  color: var(--ahp-label);
+}
+
+.ahp-row-value {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ahp-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ahp-row-total .ahp-row-label,
+.ahp-row-total .ahp-row-value {
+  font-weight: 700;
+  color: var(--ahp-text);
+}
+
+.ahp-row-meta .ahp-row-label,
+.ahp-row-meta .ahp-row-value {
+  font-size: 12px;
+  color: var(--ahp-muted);
+}
+
+.ahp-green { color: var(--ahp-green) !important; }
+.ahp-red   { color: var(--ahp-red)   !important; }
+
+.ahp-divider {
+  height: 1px;
+  background: var(--ahp-border);
+  margin: 8px 0;
+}
+
+/* ── Cash in Hand highlight ────────────────────────────────── */
+.ahp-cash-in-hand {
+  background: var(--ahp-cih-bg);
+  border: 1.5px solid var(--ahp-cih-border);
+  border-radius: var(--ahp-radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 4px 0;
+}
+
+.ahp-cih-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ahp-cih-text);
+}
+
+.ahp-cih-value {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--ahp-cih-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Signature block ───────────────────────────────────────── */
+.ahp-signature-block {
+  padding: 16px;
+  border-top: 1px solid var(--ahp-border);
+}
+
+.ahp-sig-row {
+  display: flex;
+  gap: 24px;
+}
+
+.ahp-sig-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.ahp-sig-line {
+  width: 100%;
+  height: 1px;
+  background: var(--ahp-text);
+  margin-top: 32px;
+}
+
+.ahp-sig-label {
+  font-size: 11px;
+  color: var(--ahp-muted);
+  text-align: center;
+}
+
+.ahp-sig-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ahp-label);
+  text-align: center;
+}
+
+.ahp-sig-date {
+  font-size: 12px;
+  color: var(--ahp-muted);
+  text-align: right;
+  margin-top: 10px;
+}
+
+/* ============================================================
+   PRINT STYLES — 58 mm thermal
+   ============================================================ */
+@media print {
+  /* Hide everything except the print area */
+  body > *:not(.ahp-root),
+  .ahp-root > *:not(.ahp-print-area) {
+    display: none !important;
+  }
+
+  /* Hide screen-only parts of the root */
+  .ahp-screen-content {
+    display: none !important;
+  }
+
+  /* Strip root to plain white */
+  .ahp-root {
+    background: #fff;
+    min-height: unset;
+  }
+
+  /* Strip card styles — make it plain thermal paper */
+  .ahp-print-area {
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    width: 58mm;
+    max-width: 58mm;
+    font-size: 10pt;
+    color: #000;
+    background: #fff;
+  }
+
+  /* Show thermal header & footer */
+  .ahp-thermal-header,
+  .ahp-thermal-footer {
+    display: block;
+    text-align: center;
+    padding: 4pt 0;
+    font-family: 'Courier New', Courier, monospace;
+  }
+
+  .ahp-thermal-bank {
+    font-size: 11pt;
+    font-weight: bold;
+    text-transform: uppercase;
+  }
+
+  .ahp-thermal-title {
+    font-size: 10pt;
+    font-weight: bold;
+    margin: 2pt 0;
+  }
+
+  .ahp-thermal-meta {
+    font-size: 8pt;
+    display: flex;
+    flex-direction: column;
+    gap: 1pt;
+  }
+
+  .ahp-thermal-period {
+    font-size: 8pt;
+    margin-top: 2pt;
+  }
+
+  .ahp-thermal-divider {
+    font-size: 8pt;
+    letter-spacing: 0;
+    margin: 3pt 0;
+  }
+
+  .ahp-thermal-ts {
+    font-size: 7pt;
+    color: #333;
+  }
+
+  /* Summary rows */
+  .ahp-summary {
+    padding: 2pt 4pt;
+    gap: 1pt;
+    font-family: 'Courier New', Courier, monospace;
+  }
+
+  .ahp-section-label {
+    font-size: 8pt;
+    font-weight: bold;
+    margin-top: 4pt;
+    margin-bottom: 2pt;
+    text-transform: uppercase;
+  }
+
+  .ahp-row {
+    padding: 2pt 0;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .ahp-row-label,
+  .ahp-row-value {
+    font-size: 9pt;
+    color: #000;
+  }
+
+  .ahp-row-total .ahp-row-label,
+  .ahp-row-total .ahp-row-value {
+    font-weight: bold;
+  }
+
+  .ahp-divider {
+    border-top: 1px dashed #000;
+    margin: 3pt 0;
+    height: 0;
+    background: none;
+  }
+
+  .ahp-cash-in-hand {
+    border: 1.5pt solid #000;
+    border-radius: 0;
+    background: #f0f0f0;
+    padding: 4pt;
+    margin: 3pt 0;
+  }
+
+  .ahp-cih-label {
+    font-size: 9pt;
+    font-weight: bold;
+    color: #000;
+  }
+
+  .ahp-cih-value {
+    font-size: 11pt;
+    font-weight: bold;
+    color: #000;
+  }
+
+  .ahp-green, .ahp-red {
+    color: #000 !important;
+  }
+
+  /* Signature block */
+  .ahp-signature-block {
+    padding: 4pt;
+    border-top: 1px dashed #000;
+    font-family: 'Courier New', Courier, monospace;
+  }
+
+  .ahp-sig-row {
+    display: flex;
+    gap: 8pt;
+  }
+
+  .ahp-sig-line {
+    margin-top: 20pt;
+    background: #000;
+    height: 0.5pt;
+  }
+
+  .ahp-sig-label {
+    font-size: 7pt;
+    color: #333;
+  }
+
+  .ahp-sig-name {
+    font-size: 8pt;
+    color: #000;
+  }
+
+  .ahp-sig-date {
+    font-size: 7pt;
+    color: #333;
+    margin-top: 4pt;
+  }
+
+  /* Page settings */
+  @page {
+    margin: 4mm 2mm;
+    size: 58mm auto;
+  }
+}

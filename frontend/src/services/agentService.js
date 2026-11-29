@@ -44,3 +44,12 @@ export const withdrawCancellationRequest = (id) =>
   request(`/api/agent/transactions/${id}/withdraw-cancel`, {
     method: 'POST',
   })
+
+export const getHandoverSummary = (fromDate, toDate) =>
+  request(`/api/agent/handover/summary?fromDate=${encodeURIComponent(fromDate)}&toDate=${encodeURIComponent(toDate)}`)
+
+export const confirmHandover = (toDate) =>
+  request('/api/agent/handover/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ toDate }),
+  })

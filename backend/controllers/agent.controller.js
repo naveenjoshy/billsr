@@ -220,6 +220,7 @@ export async function getAgentHome(req, res) {
       userID: user?.userID ?? '',
       photoUrl: agent.agent_photo_url ?? null,
       bankName: bank?.bank_name ?? '',
+      last_handover_date: agent.last_handover_date ?? null,
     },
     cashHold: {
       held,
@@ -1417,5 +1418,113 @@ export async function getCustomerTransactionReport(req, res) {
   } catch (error) {
     console.error('getCustomerTransactionReport error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to generate customer statement report.' })
+  }
+}
+
+// ─── Handover Summary ───────────────────────────────────────────────────────
+
+/**
+ * GET /api/agent/handover/summary?fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD
+ * Returns aggregated transaction totals for the requested date window plus
+ * the agent's last handover date (for default date population on the client).
+ */
+export async function getHandoverSummary(req, res) {
+  try {
+    const agent = await Agent.findOne({ user_id: req.auth.sub }).lean()
+    if (!agent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
+
+    const { fromDate, toDate } = req.query
+    if (!fromDate || !toDate) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'fromDate and toDate are required (YYYY-MM-DD).' })
+    }
+
+    // Parse inclusive date range (UTC day boundaries)
+    const from = new Date(`${fromDate}T00:00:00.000Z`)
+    const to = new Date(`${toDate}T23:59:59.999Z`)
+    if (isNaN(from.getTime()) || isNaN(to.getTime()) || from > to) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid date range.' })
+    }
+
+    const [user, bank, txRows] = await Promise.all([
+      User.findById(req.auth.sub).select('name userID').lean(),
+      Bank.findById(agent.bank_id).select('bank_name').lean(),
+      Transaction.find({
+        agent_id: agent._id,
+        transaction_status: { $ne: 'C' },
+        collect_date: { $gte: from, $lte: to },
+      })
+        .select('transact_type transact_mode transact_amt')
+        .lean(),
+    ])
+
+    // Aggregate totals
+    let collectedCash = 0, collectedTransfer = 0
+    let payoutCash = 0, payoutTransfer = 0
+
+    for (const tx of txRows) {
+      const amt = Number(tx.transact_amt)
+      if (tx.transact_type === 'D') {
+        if (tx.transact_mode === 'C') collectedCash += amt
+        else collectedTransfer += amt
+      } else if (tx.transact_type === 'W') {
+        if (tx.transact_mode === 'C') payoutCash += amt
+        else payoutTransfer += amt
+      }
+    }
+
+    const cashInHand = Math.max(collectedCash - payoutCash, 0)
+
+    return res.status(HTTP_STATUS.OK).json({
+      fromDate,
+      toDate,
+      lastHandoverDate: agent.last_handover_date ?? null,
+      agentName: user?.name ?? 'Agent',
+      agentCode: user?.userID ?? '',
+      bankName: bank?.bank_name ?? '',
+      collected: {
+        cash: collectedCash,
+        transfer: collectedTransfer,
+        total: collectedCash + collectedTransfer,
+      },
+      payouts: {
+        cash: payoutCash,
+        transfer: payoutTransfer,
+        total: payoutCash + payoutTransfer,
+      },
+      cashInHand,
+      transactionCount: txRows.length,
+    })
+  } catch (error) {
+    console.error('getHandoverSummary error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to generate handover summary.' })
+  }
+}
+
+/**
+ * POST /api/agent/handover/confirm
+ * Marks the handover as complete — sets agent.last_handover_date to toDate.
+ */
+export async function confirmHandover(req, res) {
+  try {
+    const agent = await Agent.findOne({ user_id: req.auth.sub })
+    if (!agent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
+
+    const { toDate } = req.body
+    if (!toDate) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'toDate is required.' })
+
+    const handoverDate = new Date(`${toDate}T23:59:59.999Z`)
+    if (isNaN(handoverDate.getTime())) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid toDate.' })
+    }
+
+    agent.last_handover_date = handoverDate
+    agent.audit_trail.modified_at = new Date()
+    agent.audit_trail.modified_by = req.auth.sub
+    await agent.save()
+
+    return res.status(HTTP_STATUS.OK).json({ message: 'Handover confirmed.', lastHandoverDate: handoverDate })
+  } catch (error) {
+    console.error('confirmHandover error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to confirm handover.' })
   }
 }

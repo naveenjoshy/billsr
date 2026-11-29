@@ -31,6 +31,7 @@ import storeCheckIcon from '../assets/agent/store-check.svg'
 import storeNextIcon from '../assets/agent/store-next.svg'
 import storePendingIcon from '../assets/agent/store-pending.svg'
 import AgentCustomersPage from './AgentCustomersPage'
+import AgentHandoverPage from './AgentHandoverPage'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
 
@@ -325,12 +326,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
         toast.info('No transactions available to reprint.', 'Thermal Printer', 2000)
       }
     } else if (actionKey === 'handover') {
-      const heldAmt = homeData?.cashHold?.held ?? 0
-      toast.success(
-        `Vault Handover generated for ${money(heldAmt)} to branch teller #2.`,
-        'Vault Handover Request',
-        2800,
-      )
+      setActiveTab('handover')
     } else {
       toast.info(`${actionKey} launched`, 'Field Operation', 2200)
     }
@@ -914,6 +910,27 @@ export default function AgentHomePage({ user, onLoggedOut }) {
         />
         {renderTransactionModal()}
       </>
+    )
+  }
+
+  if (activeTab === 'handover') {
+    return (
+      <AgentHandoverPage
+        user={user}
+        agent={homeData?.agent}
+        onNavigateHome={() => {
+          setActiveTab('home')
+          reloadHomeData()
+        }}
+        onNavigateTransact={() => {
+          setTransactType('D')
+          setActiveTab('transact')
+        }}
+        onNavigateCustomers={() => setActiveTab('customers')}
+        onNavigateOnboard={() => setActiveTab('onboard')}
+        onNavigateLedger={() => setActiveTab('ledger')}
+        onLoggedOut={onLoggedOut}
+      />
     )
   }
 
