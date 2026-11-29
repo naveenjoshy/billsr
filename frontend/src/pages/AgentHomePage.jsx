@@ -256,9 +256,6 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       .then((res) => {
         if (!isMounted) return
         setHomeData(res)
-        if (res.customers?.length > 0) {
-          setSelectedCustomerId((prev) => prev || res.customers[0]._id)
-        }
       })
       .catch((err) => {
         if (!isMounted) return
@@ -292,24 +289,15 @@ export default function AgentHomePage({ user, onLoggedOut }) {
 
   const handleAction = (actionKey) => {
     if (actionKey === 'transact' || actionKey === 'deposit') {
+      setSelectedCustomerId('')
       setTransactType('D')
       setActiveTab('transact')
     } else if (actionKey === 'payout') {
-      const activeCust =
-        homeData?.customers?.find((c) => c._id === selectedCustomerId) || homeData?.customers?.[0]
-      const isWithdrawAllowed = activeCust?.permittedOperation !== 'S'
-      if (!isWithdrawAllowed) {
-        toast.info(
-          `Withdrawal is not enabled for ${activeCust?.schemeName || 'this scheme'} (Deposit Only).`,
-          'Deposit Mode Only',
-          2500,
-        )
-        setTransactType('D')
-      } else {
-        setTransactType('W')
-      }
+      setSelectedCustomerId('')
+      setTransactType('W')
       setActiveTab('transact')
     } else if (actionKey === 'qr') {
+      setSelectedCustomerId('')
       setTransactType('D')
       setActiveTab('transact')
       toast.info('QR Code terminal active: select customer to complete collection', 'Scanner Ready', 2200)
@@ -846,6 +834,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
           reloadHomeData()
         }}
         onNavigateTransact={() => {
+          setSelectedCustomerId('')
           setTransactType('D')
           setActiveTab('transact')
         }}
@@ -897,6 +886,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
             reloadHomeData()
           }}
           onNavigateTransact={() => {
+            setSelectedCustomerId('')
             setTransactType('D')
             setActiveTab('transact')
           }}
@@ -923,6 +913,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
           reloadHomeData()
         }}
         onNavigateTransact={() => {
+          setSelectedCustomerId('')
           setTransactType('D')
           setActiveTab('transact')
         }}
@@ -1378,7 +1369,11 @@ export default function AgentHomePage({ user, onLoggedOut }) {
         <AgentBottomNav
           activeTab={activeTab}
           onNavigateHome={() => setActiveTab('home')}
-          onNavigateTransact={() => setActiveTab('transact')}
+          onNavigateTransact={() => {
+            setSelectedCustomerId('')
+            setTransactType('D')
+            setActiveTab('transact')
+          }}
           onNavigateCustomers={() => setActiveTab('customers')}
           onNavigateOnboard={() => setActiveTab('onboard')}
           onNavigateLedger={() => setActiveTab('ledger')}

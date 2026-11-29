@@ -47,9 +47,16 @@
 }
 
 /* ── Screen layout ─────────────────────────────────────────── */
+.ahp-controls-top {
+  padding: 16px 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .ahp-screen-content {
   flex: 1;
-  padding: 16px 16px 100px;
+  padding: 14px 16px 100px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -128,25 +135,21 @@
   transform: none;
 }
 
-.ahp-btn-generate {
-  background: var(--ahp-accent);
-  color: #fff;
-  width: 100%;
-}
-
-.ahp-action-row {
+.ahp-top-actions {
   display: flex;
   gap: 10px;
 }
 
-.ahp-btn-print {
+.ahp-top-actions .ahp-btn {
   flex: 1;
-  background: #374151;
-  color: #f9fafb;
 }
 
-.ahp-btn-confirm {
-  flex: 1;
+.ahp-btn-generate {
+  background: var(--ahp-accent);
+  color: #fff;
+}
+
+.ahp-btn-confirm-print {
   background: #16a34a;
   color: #fff;
 }
@@ -343,13 +346,16 @@
    PRINT STYLES — 58 mm thermal
    ============================================================ */
 @media print {
-  /* Hide everything except the print area */
-  body > *:not(.ahp-root),
-  .ahp-root > *:not(.ahp-print-area) {
-    display: none !important;
+  body * {
+    visibility: hidden;
   }
 
-  /* Hide screen-only parts of the root */
+  .ahp-print-area,
+  .ahp-print-area * {
+    visibility: visible;
+  }
+
+  .ahp-controls-top,
   .ahp-screen-content {
     display: none !important;
   }
@@ -362,16 +368,19 @@
 
   /* Strip card styles — make it plain thermal paper */
   .ahp-print-area {
-    margin: 0;
-    padding: 0;
-    border: none;
-    border-radius: 0;
-    box-shadow: none;
-    width: 58mm;
-    max-width: 58mm;
+    position: absolute;
+    left: 0;
+    top: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    width: 58mm !important;
+    max-width: 58mm !important;
     font-size: 10pt;
-    color: #000;
-    background: #fff;
+    color: #000 !important;
+    background: #fff !important;
   }
 
   /* Show thermal header & footer */

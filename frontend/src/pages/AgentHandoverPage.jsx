@@ -116,24 +116,22 @@ export default function AgentHandoverPage({
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Confirm handover ───────────────────────────────────────────────────────
-  const handleConfirm = async () => {
+  // ── Confirm & Print ────────────────────────────────────────────────────────
+  const handleConfirmAndPrint = async () => {
     if (!summary) return
-    setConfirming(true)
-    try {
-      await confirmHandover(toDate)
-      setConfirmed(true)
-      toast.success('Handover confirmed successfully.', 'Cash Handover', 3000)
-    } catch (err) {
-      toast.error(err?.message ?? 'Confirmation failed.', 'Handover', 3000)
-    } finally {
+    if (!confirmed) {
+      setConfirming(true)
+      try {
+        await confirmHandover(toDate)
+        setConfirmed(true)
+        toast.success('Handover confirmed.', 'Cash Handover', 3000)
+      } catch (err) {
+        toast.error(err?.message ?? 'Confirmation failed.', 'Handover', 3000)
+        setConfirming(false)
+        return
+      }
       setConfirming(false)
     }
-  }
-
-  // ── Print ──────────────────────────────────────────────────────────────────
-  const handlePrint = () => {
-    if (!summary) return
     window.print()
   }
 
@@ -149,24 +147,82 @@ export default function AgentHandoverPage({
         onLoggedOut={onLoggedOut}
       />
 
-      {/* ── Print Area ───────────────────────────────────────────────────── */}
-      <div ref={printRef} className="ahp-print-area">
-        {/* Thermal header — only visible in print */}
-        <div className="ahp-thermal-header">
-          <div className="ahp-thermal-bank">{summary?.bankName ?? ''}</div>
-          <div className="ahp-thermal-title">CASH HANDOVER REPORT</div>
-          <div className="ahp-thermal-meta">
-            <span>Agent: {summary?.agentName ?? '—'}</span>
-            <span>Code: {summary?.agentCode ?? '—'}</span>
+      {/* ── Top controls: Date selector + Generate Report ─────────────────── */}
+      <div className="ahp-controls-top">
+        <div className="ahp-date-card">
+          <div className="ahp-date-field">
+            <label className="ahp-date-label" htmlFor="ahp-from">From Date</label>
+            <input
+              id="ahp-from"
+              type="date"
+              className="ahp-date-input"
+              value={fromDate}
+              max={toDate}
+              onChange={(e) => setFromDate(e.target.value)}
+            />
+            {agent?.last_handover_date && (
+              <span className="ahp-date-hint">
+                Last handover: {displayFromDate(agent.last_handover_date)}
+              </span>
+            )}
           </div>
-          <div className="ahp-thermal-period">
-            Period: {displayDate(fromDate)} – {displayDate(toDate)}
+          <div className="ahp-date-field">
+            <label className="ahp-date-label" htmlFor="ahp-to">To Date</label>
+            <input
+              id="ahp-to"
+              type="date"
+              className="ahp-date-input"
+              value={toDate}
+              min={fromDate}
+              max={yesterday}
+              onChange={(e) => setToDate(e.target.value)}
+            />
           </div>
-          <div className="ahp-thermal-divider">────────────────────────</div>
         </div>
 
-        {/* Summary table (shown on screen too) */}
-        {summary && (
+        <div className="ahp-top-actions">
+          <button
+            className="ahp-btn ahp-btn-generate"
+            onClick={fetchSummary}
+            disabled={loading || !fromDate || !toDate}
+          >
+            {loading ? (
+              <span className="ahp-spinner" aria-label="Loading…" />
+            ) : (
+              'Generate Report'
+            )}
+          </button>
+
+          {summary && (
+            <button
+              className="ahp-btn ahp-btn-confirm-print"
+              onClick={handleConfirmAndPrint}
+              disabled={confirming || loading}
+            >
+              {confirming ? 'Confirming…' : 'Confirm and Print Report'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ── Print Area ───────────────────────────────────────────────────── */}
+      {summary && (
+        <div ref={printRef} className="ahp-print-area">
+          {/* Thermal header — only visible in print */}
+          <div className="ahp-thermal-header">
+            <div className="ahp-thermal-bank">{summary.bankName ?? ''}</div>
+            <div className="ahp-thermal-title">CASH HANDOVER REPORT</div>
+            <div className="ahp-thermal-meta">
+              <span>Agent: {summary.agentName ?? '—'}</span>
+              <span>Code: {summary.agentCode ?? '—'}</span>
+            </div>
+            <div className="ahp-thermal-period">
+              Period: {displayDate(fromDate)} – {displayDate(toDate)}
+            </div>
+            <div className="ahp-thermal-divider">────────────────────────</div>
+          </div>
+
+          {/* Summary table (shown on screen too) */}
           <div className="ahp-summary">
             {/* Collections */}
             <div className="ahp-section-label">Total Collected</div>
@@ -216,10 +272,8 @@ export default function AgentHandoverPage({
               <span className="ahp-row-value">{summary.transactionCount}</span>
             </div>
           </div>
-        )}
 
-        {/* Signature block */}
-        {summary && (
+          {/* Signature block */}
           <div className="ahp-signature-block">
             <div className="ahp-sig-row">
               <div className="ahp-sig-col">
@@ -235,91 +289,24 @@ export default function AgentHandoverPage({
             </div>
             <div className="ahp-sig-date">Date: {displayDate(toDate)}</div>
           </div>
-        )}
 
-        {/* Thermal footer */}
-        {summary && (
+          {/* Thermal footer */}
           <div className="ahp-thermal-footer">
             <div className="ahp-thermal-divider">────────────────────────</div>
             <div className="ahp-thermal-ts">
               Printed: {new Date().toLocaleString('en-IN', { hour12: true })}
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
       {/* ── End Print Area ────────────────────────────────────────────────── */}
 
-      {/* ── Screen-only controls ──────────────────────────────────────────── */}
+      {/* ── Bottom screen controls ────────────────────────────────────────── */}
       <div className="ahp-screen-content">
-        {/* Date pickers */}
-        <div className="ahp-date-card">
-          <div className="ahp-date-field">
-            <label className="ahp-date-label" htmlFor="ahp-from">From Date</label>
-            <input
-              id="ahp-from"
-              type="date"
-              className="ahp-date-input"
-              value={fromDate}
-              max={toDate}
-              onChange={(e) => setFromDate(e.target.value)}
-            />
-            {agent?.last_handover_date && (
-              <span className="ahp-date-hint">
-                Last handover: {displayFromDate(agent.last_handover_date)}
-              </span>
-            )}
-          </div>
-          <div className="ahp-date-field">
-            <label className="ahp-date-label" htmlFor="ahp-to">To Date</label>
-            <input
-              id="ahp-to"
-              type="date"
-              className="ahp-date-input"
-              value={toDate}
-              min={fromDate}
-              max={yesterday}
-              onChange={(e) => setToDate(e.target.value)}
-            />
-          </div>
-        </div>
-
-        {/* Generate button */}
-        <button
-          className="ahp-btn ahp-btn-generate"
-          onClick={fetchSummary}
-          disabled={loading || !fromDate || !toDate}
-        >
-          {loading ? (
-            <span className="ahp-spinner" aria-label="Loading…" />
-          ) : (
-            'Generate Report'
-          )}
-        </button>
-
         {/* Error / empty state */}
         {!loading && !summary && (
           <div className="ahp-empty">
             <p>Select a date range and generate the report.</p>
-          </div>
-        )}
-
-        {/* Action buttons — shown after report is loaded */}
-        {summary && (
-          <div className="ahp-action-row">
-            <button className="ahp-btn ahp-btn-print" onClick={handlePrint}>
-              🖨 Print Report
-            </button>
-            {!confirmed ? (
-              <button
-                className="ahp-btn ahp-btn-confirm"
-                onClick={handleConfirm}
-                disabled={confirming}
-              >
-                {confirming ? 'Confirming…' : '✓ Confirm Handover'}
-              </button>
-            ) : (
-              <div className="ahp-confirmed-badge">✓ Handover Confirmed</div>
-            )}
           </div>
         )}
       </div>

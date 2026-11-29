@@ -180,25 +180,6 @@ export default function AgentTransactionPage({
     )
   }
 
-  // Update selected scheme when customer changes if customer has enrolled schemes
-  const handleCustomerChange = (customerId) => {
-    setSelectedCustomerId(customerId)
-    setCompletedTx(null)
-    setIsSearchOpen(false)
-    if (!customerId) {
-      setSelectedSchemeId('')
-      return
-    }
-    const cust = agentData?.customers?.find((c) => c._id === customerId)
-    if (cust?.enrolledSchemes && cust.enrolledSchemes.length > 0) {
-      setSelectedSchemeId(cust.enrolledSchemes[0].schemeId || cust.enrolledSchemes[0]._id)
-    } else if (cust?.schemeId) {
-      setSelectedSchemeId(cust.schemeId)
-    } else if (agentData?.schemes?.length > 0) {
-      setSelectedSchemeId(agentData.schemes[0]._id)
-    }
-  }
-
   // Handle Amount Input Change
   const handleAmountChange = (newVal) => {
     setAmount(newVal)
@@ -516,24 +497,9 @@ export default function AgentTransactionPage({
                         <img src={txMerchantStoreIcon} alt="" width="22" height="22" />
                       </div>
                       <div className="merchant-info" data-node-id="4:4884">
-                        <div className="merchant-select-wrap">
-                          <select
-                            className="merchant-select"
-                            value={selectedCustomerId}
-                            onChange={(e) => handleCustomerChange(e.target.value)}
-                            disabled={isSubmitting}
-                            aria-label="Select Customer or Shop"
-                          >
-                            {agentData?.customers?.length ? (
-                              agentData.customers.map((c) => (
-                                <option key={c._id} value={c._id}>
-                                  {c.name} {c.shopName ? `• ${c.shopName}` : ''}
-                                </option>
-                              ))
-                            ) : (
-                              <option value="">No enrolled merchants found</option>
-                            )}
-                          </select>
+                        <div className="merchant-name-label">
+                          {currentCustomer.name}
+                          {currentCustomer.shopName ? ` • ${currentCustomer.shopName}` : ''}
                         </div>
                         <div className="merchant-acct-row">
                           <span className="merchant-acct-id" data-node-id="4:4888">
@@ -601,29 +567,14 @@ export default function AgentTransactionPage({
                       </p>
                     </div>
                   </div>
-                  {agentData?.customers?.length > 0 && (
-                    <div className="no-customer-quick-picks">
-                      <span className="quick-picks-label">Quick Select:</span>
-                      <div className="quick-picks-chips">
-                        {agentData.customers.slice(0, 4).map((c) => (
-                          <button
-                            key={c._id}
-                            type="button"
-                            className="quick-pick-chip"
-                            onClick={() => handleSelectCustomer(c)}
-                          >
-                            <span className="chip-name">{c.name}</span>
-                            {c.shopName && <span className="chip-shop">({c.shopName})</span>}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </section>
               )}
 
-              {/* 2. Dual Mode Switchers: Deposit vs Withdraw & Cash vs Transfer (Figma Node 4:4903) */}
-              <section className="agent-tx-switchers-row" data-node-id="4:4903">
+              {/* 2–5. Transaction Controls & Details - Only shown after a customer is selected */}
+              {currentCustomer && (
+                <>
+                  {/* 2. Dual Mode Switchers: Deposit vs Withdraw & Cash vs Transfer (Figma Node 4:4903) */}
+                  <section className="agent-tx-switchers-row" data-node-id="4:4903">
                 {/* Transaction Type Switcher */}
                 <div className="agent-tx-toggle-group" role="group" aria-label="Transaction Type Switcher">
                   <button
@@ -800,6 +751,8 @@ export default function AgentTransactionPage({
                   </span>
                 </button>
               </section>
+                </>
+              )}
             </>
           )}
         </main>

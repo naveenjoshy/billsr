@@ -13,8 +13,6 @@ export default function AgentHeader({
   subtitle = 'Dashboard',
   user,
   agent,
-  onNavigateHome,
-  onNavigateBack,
   onLoggedOut,
   rightAction,
 }) {
@@ -23,10 +21,10 @@ export default function AgentHeader({
   const { theme, toggleTheme } = useTheme()
   const { toast } = useToast()
 
-  const agentDisplayName = agent?.name || user?.name || 'Collection Agent'
-  const agentId = agent?.userID || user?.userID || 'AGT-1021'
-  const bankName = agent?.bankName || user?.bankName || 'Devicolam Taluk Agrl & Rural Development Bank'
-  const userEmail = user?.email || 'agent@dvlmbank.com'
+  const agentDisplayName = agent?.name || user?.name || ''
+  const agentId = agent?.userID || user?.userID || ''
+  const bankName = agent?.bankName || user?.bankName || ''
+  const userEmail = user?.email || ''
 
   const initials =
     agentDisplayName
@@ -35,7 +33,7 @@ export default function AgentHeader({
       .map((w) => w[0])
       .slice(0, 2)
       .join('')
-      .toUpperCase() || 'CA'
+      .toUpperCase() || ''
 
   // Close dropdown menu on click outside or escape key
   useEffect(() => {
@@ -70,27 +68,13 @@ export default function AgentHeader({
     }
   }
 
-  const handleBack = onNavigateBack || onNavigateHome
+  const agentMeta = [agentId ? `Agent ID: ${agentId}` : '', bankName].filter(Boolean).join(' • ')
 
   return (
     <header className="agent-unified-header" aria-label="Agent Page Header">
       <div className="agent-unified-header-row">
-        {/* Left Side: Back action (if secondary page) + Brand Identity */}
+        {/* Left Side: Brand Identity */}
         <div className="agent-unified-header-left">
-          {handleBack && (
-            <button
-              type="button"
-              className="agent-unified-back-btn"
-              onClick={handleBack}
-              aria-label="Back to Home Dashboard"
-              title="Return to Home Dashboard"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="15 18 9 12 15 6" />
-              </svg>
-            </button>
-          )}
-
           <div className="agent-unified-brand">
             <div className="agent-unified-brand-mark">
               <span className="agent-unified-brand-letter">B</span>
@@ -129,9 +113,9 @@ export default function AgentHeader({
             {menuOpen && (
               <div className="agent-unified-dropdown-menu" role="menu">
                 <div className="agent-unified-dropdown-head">
-                  <strong>{agentDisplayName}</strong>
-                  <span>{userEmail}</span>
-                  <small>Agent ID: {agentId} • {bankName}</small>
+                  {agentDisplayName && <strong>{agentDisplayName}</strong>}
+                  {userEmail && <span>{userEmail}</span>}
+                  {agentMeta && <small>{agentMeta}</small>}
                 </div>
                 <button
                   type="button"

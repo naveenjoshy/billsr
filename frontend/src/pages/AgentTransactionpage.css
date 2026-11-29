@@ -537,23 +537,16 @@
   min-width: 0;
 }
 
-.merchant-select-wrap {
-  width: 100%;
-}
-
-.merchant-select {
+.merchant-name-label {
   width: 100%;
   font-size: 13.5px;
   font-weight: 700;
   color: var(--tx-text-main);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  padding: 2px 4px;
-  cursor: pointer;
-  outline: none;
+  padding: 2px 0;
   text-overflow: ellipsis;
   white-space: nowrap;
+  overflow: hidden;
+}
   overflow: hidden;
   transition: border-color 0.15s ease;
 }

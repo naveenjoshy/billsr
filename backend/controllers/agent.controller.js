@@ -1438,9 +1438,14 @@ export async function getHandoverSummary(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'fromDate and toDate are required (YYYY-MM-DD).' })
     }
 
-    // Parse inclusive date range (UTC day boundaries)
-    const from = new Date(`${fromDate}T00:00:00.000Z`)
-    const to = new Date(`${toDate}T23:59:59.999Z`)
+    // Parse inclusive date range (local day boundaries, matching getAgentLedger)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid date format (expected YYYY-MM-DD).' })
+    }
+    const [fy, fm, fd] = fromDate.split('-').map(Number)
+    const [ty, tm, td] = toDate.split('-').map(Number)
+    const from = new Date(fy, fm - 1, fd, 0, 0, 0, 0)
+    const to = new Date(ty, tm - 1, td, 23, 59, 59, 999)
     if (isNaN(from.getTime()) || isNaN(to.getTime()) || from > to) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid date range.' })
     }
@@ -1510,9 +1515,12 @@ export async function confirmHandover(req, res) {
     if (!agent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
 
     const { toDate } = req.body
-    if (!toDate) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'toDate is required.' })
+    if (!toDate || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid toDate (YYYY-MM-DD) is required.' })
+    }
 
-    const handoverDate = new Date(`${toDate}T23:59:59.999Z`)
+    const [ty, tm, td] = toDate.split('-').map(Number)
+    const handoverDate = new Date(ty, tm - 1, td, 23, 59, 59, 999)
     if (isNaN(handoverDate.getTime())) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid toDate.' })
     }
