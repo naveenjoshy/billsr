@@ -1,3 +1,4 @@
+import crypto from 'crypto'
 import mongoose from 'mongoose'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
@@ -11,6 +12,28 @@ import { User } from '../models/User.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const num = (value) => (value == null ? 0 : Number(value.toString()))
+const roundMoney = (value) => Math.round(Number(value) * 100) / 100
+
+// Per-(customer, scheme) in-process mutex to serialize balance read-check-write
+const txLocks = new Map()
+async function withTxLock(key, fn) {
+  const prev = txLocks.get(key) || Promise.resolve()
+  let release
+  const next = new Promise((resolve) => {
+    release = resolve
+  })
+  const queued = prev.then(() => next)
+  txLocks.set(key, queued)
+  await prev
+  try {
+    return await fn()
+  } finally {
+    release()
+    if (txLocks.get(key) === queued) {
+      txLocks.delete(key)
+    }
+  }
+}
 
 const sumBy = (rows, type) =>
   rows.filter((row) => row.transact_type === type).reduce((sum, row) => sum + num(row.transact_amt), 0)
@@ -19,20 +42,28 @@ export async function getAgentHome(req, res) {
   const agent = await Agent.findOne({ user_id: req.auth.sub }).lean()
   if (!agent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
 
-  // If this agent has no assigned customers, ensure route by assigning available bank customers
+  // If this agent has no assigned customers, assign only unassigned customers from the same bank
   let customerCount = await Customer.countDocuments({ agent_id: agent._id })
   if (customerCount === 0) {
-    const bankCustomers = await Customer.find({ bank_id: agent.bank_id }).limit(10)
-    if (bankCustomers.length > 0) {
+    const unassignedFilter = {
+      bank_id: agent.bank_id,
+      $or: [{ agent_id: null }, { agent_id: { $exists: false } }],
+    }
+    const unassignedCustomers = await Customer.find(unassignedFilter).select('_id').limit(10).lean()
+    if (unassignedCustomers.length > 0) {
+      const ids = unassignedCustomers.map((c) => c._id)
       await Customer.updateMany(
-        { _id: { $in: bankCustomers.map((c) => c._id) } },
+        { _id: { $in: ids }, ...unassignedFilter },
         { $set: { agent_id: agent._id } },
       )
       await Transaction.updateMany(
-        { customer_id: { $in: bankCustomers.map((c) => c._id) } },
+        {
+          customer_id: { $in: ids },
+          $or: [{ agent_id: null }, { agent_id: { $exists: false } }],
+        },
         { $set: { agent_id: agent._id } },
       )
-      customerCount = bankCustomers.length
+      customerCount = ids.length
     }
   }
 
@@ -329,9 +360,23 @@ export async function createAgentTransaction(req, res) {
   if (!agent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
 
   const { customerId, schemeId, amount, type = 'D', mode = 'C' } = req.body ?? {}
-  const transactAmount = Number(amount)
-  if (!customerId || !transactAmount || transactAmount <= 0) {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Customer ID and valid amount are required.' })
+  if (!customerId || !mongoose.isValidObjectId(customerId)) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid customer ID is required.' })
+  }
+  if (schemeId && !mongoose.isValidObjectId(schemeId)) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid scheme ID is required.' })
+  }
+  if (type !== 'D' && type !== 'W') {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transaction type must be D (Deposit) or W (Withdrawal).' })
+  }
+  if (mode !== 'C' && mode !== 'T') {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transaction mode must be C (Cash) or T (Transfer).' })
+  }
+
+  const rawAmount = Number(amount)
+  const transactAmount = Number.isFinite(rawAmount) ? roundMoney(rawAmount) : NaN
+  if (!Number.isFinite(transactAmount) || transactAmount <= 0) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid positive amount is required.' })
   }
 
   // Verify customer belongs to this agent
@@ -359,15 +404,15 @@ export async function createAgentTransaction(req, res) {
     }
   }
 
-  // Scheme verification: verify customer is enrolled in this scheme
+  // Scheme verification: verify customer is enrolled in this scheme and scheme belongs to agent's bank
   let finalSchemeId = schemeId
   let activeScheme
 
   const enrolledCustomerSchemes = await CustomerScheme.find({ customer_id: customerId }).populate('scheme_id').lean()
 
   if (finalSchemeId) {
-    activeScheme = await Scheme.findById(finalSchemeId).lean()
-    if (!activeScheme) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Selected scheme does not exist.' })
+    activeScheme = await Scheme.findOne({ _id: finalSchemeId, bank_id: agent.bank_id, status: 'A' }).lean()
+    if (!activeScheme) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Selected scheme does not exist or is inactive.' })
     if (enrolledCustomerSchemes.length > 0) {
       const isEnrolled = enrolledCustomerSchemes.some((cs) => String(cs.scheme_id?._id || cs.scheme_id) === String(finalSchemeId))
       if (!isEnrolled) {
@@ -393,49 +438,72 @@ export async function createAgentTransaction(req, res) {
     })
   }
 
-  const lastTx = await Transaction.findOne({ customer_id: customerId, scheme_id: finalSchemeId })
-    .sort({ transact_time: -1, collect_date: -1, _id: -1 })
-    .lean()
-  let openingBal = 3210.0
-  if (lastTx && lastTx.balance_snapshot?.new_balance != null) {
-    openingBal = Number(lastTx.balance_snapshot.new_balance)
-  } else {
-    const custScheme = enrolledCustomerSchemes.find((cs) => String(cs.scheme_id?._id || cs.scheme_id) === String(finalSchemeId))
-    if (custScheme && custScheme.scheme_opening_amount != null) {
-      openingBal = Number(custScheme.scheme_opening_amount)
-    }
-  }
-
-  // STRICT WITHDRAWAL BALANCE CHECK
-  if (type === 'W' && transactAmount > openingBal) {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({
-      message: `Withdrawal amount (₹${transactAmount.toLocaleString('en-IN')}) exceeds available ledger balance (₹${openingBal.toLocaleString('en-IN')}).`,
+  const result = await withTxLock(`${customerId}_${finalSchemeId}`, async () => {
+    const lastTx = await Transaction.findOne({
+      customer_id: customerId,
+      scheme_id: finalSchemeId,
+      transaction_status: { $ne: 'C' },
     })
-  }
-  const newBalance = type === 'D' ? openingBal + transactAmount : Math.max(openingBal - transactAmount, 0)
-  const randomReceipt = `REC-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`
+      .sort({ transact_time: -1, collect_date: -1, _id: -1 })
+      .lean()
 
-  const clientTime = req.body?.transactTime || req.body?.transact_time || req.body?.transactionTime || req.body?.time
-  const txTime = clientTime && !isNaN(new Date(clientTime).getTime()) ? new Date(clientTime) : new Date()
+    let openingBal = 3210.0
+    if (lastTx && lastTx.balance_snapshot?.new_balance != null) {
+      openingBal = roundMoney(Number(lastTx.balance_snapshot.new_balance))
+    } else {
+      const custScheme = enrolledCustomerSchemes.find(
+        (cs) => String(cs.scheme_id?._id || cs.scheme_id) === String(finalSchemeId),
+      )
+      if (custScheme && custScheme.scheme_opening_amount != null) {
+        openingBal = roundMoney(Number(custScheme.scheme_opening_amount))
+      }
+    }
 
-  const transaction = await Transaction.create({
-    receipt_no: randomReceipt,
-    bank_id: agent.bank_id,
-    customer_id: customerId,
-    agent_id: agent._id,
-    scheme_id: finalSchemeId,
-    transact_amt: transactAmount,
-    transact_type: type === 'W' ? 'W' : 'D',
-    transaction_status: 'A',
-    transact_mode: mode === 'T' ? 'T' : 'C',
-    balance_snapshot: {
-      opening_bal: openingBal,
-      new_balance: newBalance,
-    },
-    collect_date: txTime,
-    transact_time: txTime,
-    transaction_time: txTime,
+    // STRICT WITHDRAWAL BALANCE CHECK
+    if (type === 'W' && transactAmount > openingBal) {
+      return {
+        errorStatus: HTTP_STATUS.BAD_REQUEST,
+        errorMessage: `Withdrawal amount (₹${transactAmount.toLocaleString('en-IN')}) exceeds available ledger balance (₹${openingBal.toLocaleString('en-IN')}).`,
+      }
+    }
+
+    const newBalance =
+      type === 'D'
+        ? roundMoney(openingBal + transactAmount)
+        : Math.max(roundMoney(openingBal - transactAmount), 0)
+    const receiptSuffix = crypto.randomBytes(3).toString('hex').toUpperCase()
+    const receiptNo = `REC-${new Date().getFullYear()}-${receiptSuffix}`
+
+    const clientTime = req.body?.transactTime || req.body?.transact_time || req.body?.transactionTime || req.body?.time
+    const txTime = clientTime && !isNaN(new Date(clientTime).getTime()) ? new Date(clientTime) : new Date()
+
+    const transaction = await Transaction.create({
+      receipt_no: receiptNo,
+      bank_id: agent.bank_id,
+      customer_id: customerId,
+      agent_id: agent._id,
+      scheme_id: finalSchemeId,
+      transact_amt: transactAmount,
+      transact_type: type,
+      transaction_status: 'A',
+      transact_mode: mode,
+      balance_snapshot: {
+        opening_bal: openingBal,
+        new_balance: newBalance,
+      },
+      collect_date: txTime,
+      transact_time: txTime,
+      transaction_time: txTime,
+    })
+
+    return { transaction, openingBal, newBalance }
   })
+
+  if (result.errorStatus) {
+    return res.status(result.errorStatus).json({ message: result.errorMessage })
+  }
+
+  const { transaction, openingBal, newBalance } = result
 
   const populated = await Transaction.findById(transaction._id)
     .populate('customer_id', 'name shop_name phone address')
@@ -490,14 +558,28 @@ export async function onboardCustomer(req, res) {
     initialDeposit = 500,
   } = req.body ?? {}
 
-  if (!name || !name.trim()) {
+  if (typeof name !== 'string' || !name.trim()) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Customer full name is required.' })
   }
-  if (!phone || !phone.trim()) {
+  if (typeof phone !== 'string' || !phone.trim()) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid contact phone number is required.' })
   }
-  if (!shopName || !shopName.trim()) {
+  if (typeof shopName !== 'string' || !shopName.trim()) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Business or trade name is required.' })
+  }
+  if (typeof address !== 'string' || !address.trim()) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Customer address cannot be null or empty.' })
+  }
+
+  let normalizedEmail = ''
+  if (email !== undefined && email !== null) {
+    if (typeof email !== 'string') {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Email must be a string.' })
+    }
+    normalizedEmail = email.trim()
+    if (normalizedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Please enter a valid email address.' })
+    }
   }
 
   // 1. Create the customer document with pending bank authorization status
@@ -507,7 +589,7 @@ export async function onboardCustomer(req, res) {
     name: name.trim(),
     shop_name: shopName.trim(),
     phone: phone.trim(),
-    email: email.trim(),
+    email: normalizedEmail,
     address: address.trim(),
     type: category,
     status: 'P',
