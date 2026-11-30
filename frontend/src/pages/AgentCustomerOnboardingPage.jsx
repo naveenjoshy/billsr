@@ -37,10 +37,9 @@ export default function AgentCustomerOnboardingPage({
   const [schemeTargets, setSchemeTargets] = useState({})
 
   // Geo-location & System Metadata
-  const [latitude, setLatitude] = useState(19.076)
-  const [longitude, setLongitude] = useState(72.8777)
-  const [gpsLocked, setGpsLocked] = useState(true)
-  const [gpsAccuracy, setGpsAccuracy] = useState('±4m')
+  const [latitude, setLatitude] = useState(null)
+  const [longitude, setLongitude] = useState(null)
+  const [gpsLocked, setGpsLocked] = useState(false)
   const [systemCustId] = useState(() => `CUST-DEV-${Math.floor(1000 + Math.random() * 9000)}`)
 
   // Photos state
@@ -62,7 +61,7 @@ export default function AgentCustomerOnboardingPage({
           setSelectedSchemeIds([res.schemes[0]._id])
           const initialTargets = {}
           res.schemes.forEach((s) => {
-            initialTargets[s._id] = 15000
+            initialTargets[s._id] = ''
           })
           setSchemeTargets(initialTargets)
         }
@@ -96,35 +95,36 @@ export default function AgentCustomerOnboardingPage({
 
   // Geolocation trigger
   const handleRefreshGps = () => {
-    toast.info('Connecting to GPS satellite constellation...', 'GPS Terminal')
-    if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const lat = pos.coords.latitude
-          const lng = pos.coords.longitude
-          setLatitude(lat)
-          setLongitude(lng)
-          setGpsLocked(true)
-          setGpsAccuracy(`±${Math.round(pos.coords.accuracy || 4)}m`)
-          toast.success(
-            `Fix locked: ${lat.toFixed(4)}° N, ${lng.toFixed(4)}° E (${gpsAccuracy})`,
-            'Geo-Coordinates Tagged',
-            2500,
-          )
-        },
-        () => {
-          const jitterLat = 19.076 + (Math.random() - 0.5) * 0.003
-          const jitterLng = 72.8777 + (Math.random() - 0.5) * 0.003
-          setLatitude(jitterLat)
-          setLongitude(jitterLng)
-          setGpsLocked(true)
-          toast.info(`Tagged to Sector 4 Market (19.0760° N, 72.8777° E)`, 'GPS Synced')
-        },
-        { enableHighAccuracy: true, timeout: 5000 },
-      )
-    } else {
-      toast.info(`Coordinates verified for Sector 4 Market.`, 'GPS Tagged')
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      setGpsLocked(false)
+      toast.error('Geolocation is not supported on this device. Location cannot be captured.', 'GPS Unavailable')
+      return
     }
+    toast.info('Connecting to GPS satellite constellation...', 'GPS Terminal')
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude
+        const lng = pos.coords.longitude
+        setLatitude(lat)
+        setLongitude(lng)
+        setGpsLocked(true)
+        toast.success(
+          `Fix locked: ${lat.toFixed(4)}° N, ${lng.toFixed(4)}° E`,
+          'Geo-Coordinates Tagged',
+          2500,
+        )
+      },
+      (err) => {
+        setLatitude(null)
+        setLongitude(null)
+        setGpsLocked(false)
+        toast.error(
+          `Unable to read GPS${err?.message ? `: ${err.message}` : ''}. Enable location access and retry.`,
+          'GPS Failed',
+        )
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    )
   }
 
   // Photo change handlers
@@ -162,10 +162,15 @@ export default function AgentCustomerOnboardingPage({
       return
     }
 
-    const totalMonthlyTarget = selectedSchemeIds.reduce(
-      (sum, id) => sum + (Number(schemeTargets[id]) || 15000),
-      0,
-    )
+    if (!hasValidTargets) {
+      toast.error('Enter a valid monthly target for every selected scheme.', 'Validation Error')
+      return
+    }
+
+    if (latitude === null || longitude === null) {
+      toast.error('GPS location is required. Capture the location before onboarding.', 'GPS Required')
+      return
+    }
 
     setIsSubmitting(true)
     try {
@@ -201,11 +206,14 @@ export default function AgentCustomerOnboardingPage({
     }
   }
 
-  const totalMonthlyTarget = selectedSchemeIds.reduce(
-    (sum, id) => sum + (Number(schemeTargets[id]) || 15000),
-    0,
-  )
-  const dailyEquivalent = (totalMonthlyTarget / 24).toFixed(0)
+  const hasValidTargets = selectedSchemeIds.every((id) => {
+    const n = Number(schemeTargets[id])
+    return schemeTargets[id] !== '' && schemeTargets[id] != null && Number.isFinite(n) && n > 0
+  })
+  const totalMonthlyTarget = hasValidTargets
+    ? selectedSchemeIds.reduce((sum, id) => sum + Number(schemeTargets[id]), 0)
+    : null
+  const dailyEquivalent = totalMonthlyTarget === null ? null : (totalMonthlyTarget / 24).toFixed(0)
   const selectedSchemesObjs = schemes.filter((s) => selectedSchemeIds.includes(s._id))
   const schemeNameDisplay = selectedSchemesObjs.length > 0
     ? selectedSchemesObjs.map((s) => s.name).join(', ')
@@ -494,7 +502,7 @@ export default function AgentCustomerOnboardingPage({
                   <div className="onboard-schemes-list">
                     {schemes.map((s) => {
                       const isSelected = selectedSchemeIds.includes(s._id)
-                      const targetVal = schemeTargets[s._id] !== undefined ? schemeTargets[s._id] : 15000
+                      const targetVal = schemeTargets[s._id] ?? ''
                       return (
                         <div
                           key={s._id}
@@ -544,7 +552,7 @@ export default function AgentCustomerOnboardingPage({
                                   className="onboard-scheme-target-input"
                                   value={targetVal}
                                   onChange={(e) => handleSchemeTargetChange(s._id, e.target.value)}
-                                  placeholder="15000"
+                                  placeholder="Enter target"
                                 />
                                 <span className="onboard-target-suffix">/mo</span>
                               </div>
@@ -561,12 +569,14 @@ export default function AgentCustomerOnboardingPage({
               <div className="onboard-target-box">
                 <div className="onboard-target-header">
                   <span className="onboard-label">Total Customer Monthly Target</span>
-                  <span className="onboard-target-val">₹{totalMonthlyTarget.toLocaleString('en-IN')} / month</span>
+                  <span className="onboard-target-val">
+                    {totalMonthlyTarget !== null ? `₹${totalMonthlyTarget.toLocaleString('en-IN')} / month` : 'Enter all scheme targets'}
+                  </span>
                 </div>
 
                 <p className="onboard-daily-calc">
                   Daily deposit across {selectedSchemeIds.length} enrolled scheme(s):{' '}
-                  <strong>₹{dailyEquivalent} /-</strong> day across 24 Days.
+                  <strong>{dailyEquivalent !== null ? `₹${dailyEquivalent} /-` : '—'}</strong> day across 24 Days.
                 </p>
               </div>
             </div>
@@ -593,7 +603,11 @@ export default function AgentCustomerOnboardingPage({
             <div className="onboard-map-preview">
               <img src={imgMap} alt="Map View" className="onboard-map-img" />
               <div className="onboard-floating-coords">
-                <span>📍 {latitude.toFixed(4)}° N, {longitude.toFixed(4)}° E</span>
+                <span>
+                  {latitude !== null && longitude !== null
+                    ? `📍 ${latitude.toFixed(4)}° N, ${longitude.toFixed(4)}° E`
+                    : '📍 Location not captured'}
+                </span>
               </div>
               <div className="onboard-map-pin-overlay">
                 <div className="onboard-map-pin-radar" />
@@ -652,11 +666,11 @@ export default function AgentCustomerOnboardingPage({
               <img src={iconQrPreview} alt="QR Code" width="52" height="52" />
             </div>
             <div className="onboard-ticket-info">
-              <span className="onboard-ticket-shop">{shopName || 'Merchant Shop'}</span>
+              <span className="onboard-ticket-shop">{shopName}</span>
               <span className="onboard-ticket-id">ID: {systemCustId}</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                 <img src={iconLocationPin} alt="" width="10" height="12" />
-                <span className="onboard-ticket-meta">Sector 4 Market • {schemeNameDisplay}</span>
+                <span className="onboard-ticket-meta">{schemeNameDisplay}</span>
               </div>
             </div>
           </section>

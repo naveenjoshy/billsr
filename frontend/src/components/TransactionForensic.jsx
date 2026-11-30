@@ -1,6 +1,18 @@
 import { money } from './bankShellUtils'
 import './TransactionForensic.css'
 
+const formatTime = (value) => {
+  if (!value) return '—'
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return '—'
+  return d.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  })
+}
+
 export default function TransactionForensic({
   transaction,
   onClose,
@@ -9,37 +21,10 @@ export default function TransactionForensic({
 }) {
   if (!transaction) return null
 
-  const date = transaction.collectDate ? new Date(transaction.collectDate) : new Date()
-
-  // Format time helpers (e.g., 10:39:02 AM)
-  const formatTime = (d, addSeconds = 0) => {
-    const t = new Date(d.getTime() + addSeconds * 1000)
-    return t.toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: true,
-    })
-  }
-
-  const time1 = formatTime(date, 0)
-  const time2 = formatTime(date, 3)
-  const time3 = formatTime(date, 5)
-
-  // Compute immutable block number deterministically from transaction ID or random seed
-  const blockNumber = (() => {
-    const rawId = transaction._id || transaction.transactId || '984020'
-    let hash = 0
-    for (let i = 0; i < rawId.length; i++) {
-      hash = (hash << 5) - hash + rawId.charCodeAt(i)
-      hash |= 0
-    }
-    const num = Math.abs(hash) % 150000 + 850000
-    return num.toLocaleString()
-  })()
-
+  const timeValue = transaction.transactTime || transaction.collectDate
+  const hasAmount = typeof transaction.amount === 'number' && Number.isFinite(transaction.amount)
   const sign = transaction.type === 'W' ? '-' : '+'
-  const formattedDelta = `${sign}${money(transaction.amount || 0)}`
+  const formattedDelta = hasAmount ? `${sign}${money(transaction.amount)}` : '—'
 
   const isCancelled = transaction.status === 'C'
   const isPending = transaction.status === 'P'
@@ -85,14 +70,11 @@ export default function TransactionForensic({
 
         {/* Content Body */}
         <div className="forensic-body">
-          {/* Top Identifier & Immutable Chain Tag */}
           <div className="forensic-meta-row">
-            <div className="forensic-txn-id">
-              {transaction.transactId || `TX-${String(transaction._id || '').slice(-6).toUpperCase()}`}
-            </div>
-            <div className="forensic-chain-badge">
-              Immutable Chain Block #{blockNumber}
-            </div>
+            <div className="forensic-txn-id">{transaction.transactId || '—'}</div>
+            {transaction.receiptNo && (
+              <div className="forensic-chain-badge">Receipt #{transaction.receiptNo}</div>
+            )}
           </div>
 
           {/* Timeline */}
@@ -104,11 +86,10 @@ export default function TransactionForensic({
                 <span className="forensic-line" />
               </div>
               <div className="forensic-step-content">
-                <h4 className="forensic-step-title">{time1} - Terminal Transmission</h4>
+                <h4 className="forensic-step-title">{formatTime(timeValue)} - Terminal Transmission</h4>
                 <p className="forensic-step-desc">
-                  Captured on handheld Bluebamboo P25 terminal by Agent{' '}
-                  <strong>{transaction.agentName || 'Assigned Collector'}</strong> (
-                  {transaction.agentCode || '—'}). GPS Tag: 19.0760° N, 72.8777° E.
+                  Captured by Agent <strong>{transaction.agentName || '—'}</strong>
+                  {transaction.agentCode ? ` (${transaction.agentCode})` : ''}.
                 </p>
               </div>
             </div>
@@ -117,49 +98,44 @@ export default function TransactionForensic({
             <div className="forensic-step">
               <div className="forensic-step-indicator">
                 <span className="forensic-node node-indigo" />
-                <span className="forensic-line" />
-              </div>
-              <div className="forensic-step-content">
-                <h4 className="forensic-step-title">{time2} - Core Ledger Write</h4>
-                <p className="forensic-step-desc">
-                  Recorded to core ledger with balance delta{' '}
-                  <strong className={transaction.type === 'W' ? 'delta-neg' : 'delta-pos'}>
-                    {formattedDelta}
-                  </strong>
-                  . Account checksum confirmed valid.
-                </p>
-              </div>
-            </div>
-
-            {/* Step 3: SMS Notification Dispatched */}
-            <div className="forensic-step">
-              <div className="forensic-step-indicator">
-                <span className="forensic-node node-dark" />
                 {(isCancelled || isPending) && <span className="forensic-line" />}
               </div>
               <div className="forensic-step-content">
-                <h4 className="forensic-step-title">{time3} - SMS Notification Dispatched</h4>
+                <h4 className="forensic-step-title">Core Ledger Write</h4>
                 <p className="forensic-step-desc">
-                  Gateway ID: TEL-MUM-991 • Delivery confirmation acknowledged by telecom carrier.
+                  Balance delta{' '}
+                  <strong className={transaction.type === 'W' ? 'delta-neg' : 'delta-pos'}>
+                    {formattedDelta}
+                  </strong>
+                  {transaction.openingBal != null && transaction.newBalance != null && (
+                    <>
+                      {' '}({money(transaction.openingBal)} → {money(transaction.newBalance)})
+                    </>
+                  )}
+                  .
                 </p>
               </div>
             </div>
 
-            {/* Step 4: Reversal / Pending Event (if applicable) */}
+            {/* Step 3: Reversal / Pending Event (if applicable) */}
             {isCancelled && (
               <div className="forensic-step">
                 <div className="forensic-step-indicator">
                   <span className="forensic-node node-red" />
                 </div>
                 <div className="forensic-step-content">
-                  <h4 className="forensic-step-title text-red">
-                    Reversal & Cancellation Sign-off
-                  </h4>
+                  <h4 className="forensic-step-title text-red">Reversal & Cancellation Sign-off</h4>
                   <p className="forensic-step-desc">
-                    Reversal signed off by Officer{' '}
-                    <strong>{transaction.reviewedBy || 'Bank Administrator'}</strong>. Reason: "
-                    <em>{transaction.cancellationReason || 'Reversal requested and verified'}</em>".
-                    Ledger balance counter-entry posted.
+                    {transaction.reviewedBy && (
+                      <>
+                        Reviewed by <strong>{transaction.reviewedBy}</strong>.{' '}
+                      </>
+                    )}
+                    {transaction.cancellationReason && (
+                      <>
+                        Reason: "<em>{transaction.cancellationReason}</em>".
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
@@ -171,13 +147,14 @@ export default function TransactionForensic({
                   <span className="forensic-node node-amber" />
                 </div>
                 <div className="forensic-step-content">
-                  <h4 className="forensic-step-title text-amber">
-                    Pending Cancellation Flagged
-                  </h4>
+                  <h4 className="forensic-step-title text-amber">Pending Cancellation Flagged</h4>
                   <p className="forensic-step-desc">
-                    Operator requested cancellation. Reason: "
-                    <em>{transaction.cancellationReason || 'Operator requested cancellation'}</em>". Transaction
-                    amount locked pending administrative review.
+                    {transaction.cancellationReason && (
+                      <>
+                        Reason: "<em>{transaction.cancellationReason}</em>".{' '}
+                      </>
+                    )}
+                    Transaction amount locked pending administrative review.
                   </p>
                 </div>
               </div>

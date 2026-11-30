@@ -73,55 +73,6 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
     }
   }, [isOpen, initialEvents])
 
-  // Fallback / mock seeds with realistic dates if events list is sparse
-  const seededEvents = useMemo(() => {
-    if (events && events.length > 0) return events
-
-    const now = new Date()
-    const d0 = new Date(now).toISOString()
-    const d1 = new Date(now.getTime() - 24 * 3600 * 1000).toISOString()
-    const d2 = new Date(now.getTime() - 3 * 24 * 3600 * 1000).toISOString()
-
-    return [
-      {
-        id: 'seed-1',
-        description: 'Threshold Warning: AGT-1092 breached ₹3,000 threshold (₹4,850 recorded) - Supervisor Alert Sent',
-        timestamp: d0,
-        date: d0.slice(0, 10),
-        time: '14:22:09',
-        source: 'System Core',
-        type: 'warning',
-      },
-      {
-        id: 'seed-2',
-        description: 'Warning Alert: AGT-1044 exceeded 90% limit ceiling',
-        timestamp: d0,
-        date: d0.slice(0, 10),
-        time: '13:48:11',
-        source: 'Audit Watchdog',
-        type: 'warning',
-      },
-      {
-        id: 'seed-3',
-        description: 'Vault Settlement: ACT-0988 deposited ₹1,980.00 cash to teller #2',
-        timestamp: d1,
-        date: d1.slice(0, 10),
-        time: '11:15:48',
-        source: 'Teller Central',
-        type: 'settlement',
-      },
-      {
-        id: 'seed-4',
-        description: 'Agent route reallocation: 4 customers transferred to active collector',
-        timestamp: d2,
-        date: d2.slice(0, 10),
-        time: '09:30:15',
-        source: 'Route Manager',
-        type: 'info',
-      },
-    ]
-  }, [events])
-
   // Filter events by date range, type, and search term
   const filteredEvents = useMemo(() => {
     const now = new Date()
@@ -148,7 +99,7 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
 
     const term = searchTerm.trim().toLowerCase()
 
-    return seededEvents.filter((evt) => {
+    return events.filter((evt) => {
       // Date filter
       if (startBoundary || endBoundary) {
         const evtTime = evt.timestamp
@@ -188,7 +139,7 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
 
       return true
     })
-  }, [seededEvents, datePreset, startDate, endDate, typeFilter, searchTerm])
+  }, [events, datePreset, startDate, endDate, typeFilter, searchTerm])
 
   if (!isOpen) return null
 
@@ -380,7 +331,7 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
         <div className="ael-meta-bar">
           <span className="ael-count-text">
             Showing <strong>{filteredEvents.length}</strong> of{' '}
-            {seededEvents.length} recorded events
+            {events.length} recorded events
             {datePreset !== 'all' && (
               <span className="ael-active-filter-tag"> • Filtered by date</span>
             )}
@@ -481,8 +432,7 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
                     <p className="ael-event-desc">{evt.description}</p>
                     <div className="ael-event-footer">
                       <span className="ael-event-time">
-                        {evt.date ? `${evt.date} • ` : ''}
-                        {evt.time || '12:00:00'}
+                        {[evt.date, evt.time].filter(Boolean).join(' • ')}
                       </span>
                       <span className="ael-source-tag">{evt.source || 'Audit Core'}</span>
                       {evt.user && (

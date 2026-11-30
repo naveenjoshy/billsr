@@ -2,10 +2,12 @@ import succPrinterIcon from '../assets/agent/succ-printer.svg'
 import './CustomerCardModal.css'
 
 const formatMoney = (val) =>
-  `₹${Number(val || 0).toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
+  val == null || !Number.isFinite(Number(val))
+    ? '—'
+    : `₹${Number(val).toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`
 
 export default function CustomerCardModal({
   customer,
@@ -19,22 +21,12 @@ export default function CustomerCardModal({
 
   const isApproved = customer.isApproved !== false && customer.status !== 'P'
 
-  const enrolledSchemes =
-    customer.enrolledSchemes && customer.enrolledSchemes.length > 0
-      ? customer.enrolledSchemes
-      : [
-          {
-            _id: 'default',
-            name: 'Daily Pigmy',
-            balance: customer.balance ?? 0,
-            monthlyTarget: 15000,
-          },
-        ]
+  const enrolledSchemes = customer.enrolledSchemes ?? []
 
-  const totalTarget = enrolledSchemes.reduce(
-    (sum, s) => sum + Number(s.monthlyTarget ?? 15000),
-    0,
-  )
+  const targets = enrolledSchemes.map((s) => s.monthlyTarget)
+  const totalTarget = targets.length > 0 && targets.every((t) => t != null)
+    ? targets.reduce((sum, t) => sum + Number(t), 0)
+    : null
 
   return (
     <div className="agent-cust-modal-backdrop" onClick={onClose}>
@@ -48,14 +40,14 @@ export default function CustomerCardModal({
         <div className="modal-header">
           <div className="cust-card-head-row">
             <div className="customer-avatar">
-              {(customer.name || 'C').charAt(0).toUpperCase()}
+              {customer.name ? customer.name.charAt(0).toUpperCase() : '—'}
             </div>
             <div>
               <h3 id="cust-card-modal-title" className="modal-title">
                 {customer.name}
               </h3>
               <span className="modal-subtitle">
-                {customer.shopName || 'Individual Account'} • {customer.accountNo}
+                {customer.shopName ?? '—'} • {customer.accountNo ?? '—'}
               </span>
               {customer.phone && (
                 <span className="cust-card-phone">📞 {customer.phone}</span>
@@ -80,11 +72,11 @@ export default function CustomerCardModal({
         <div className="cust-card-metrics">
           <div className="cust-card-metric-row">
             <span>Total Deposit :</span>
-            <strong>{formatMoney(customer.stats?.totalDeposits || 0)}</strong>
+            <strong>{formatMoney(customer.stats?.totalDeposits)}</strong>
           </div>
           <div className="cust-card-metric-row">
             <span>Total Withdrawal :</span>
-            <strong>{formatMoney(customer.stats?.totalWithdrawals || 0)}</strong>
+            <strong>{formatMoney(customer.stats?.totalWithdrawals)}</strong>
           </div>
           <div className="cust-card-metric-row">
             <span>Balance :</span>
@@ -94,11 +86,11 @@ export default function CustomerCardModal({
           </div>
           <div className="cust-card-metric-row">
             <span>Collection :</span>
-            <strong>{formatMoney(customer.stats?.monthCollections || 0)}</strong>
+            <strong>{formatMoney(customer.stats?.monthCollections)}</strong>
           </div>
           <div className="cust-card-metric-row">
             <span>Target :</span>
-            <strong>{formatMoney(totalTarget)} / mo</strong>
+            <strong>{totalTarget == null ? '—' : `${formatMoney(totalTarget)} / mo`}</strong>
           </div>
         </div>
 
@@ -113,7 +105,7 @@ export default function CustomerCardModal({
                     Bal: <strong>{formatMoney(s.balance)}</strong>
                   </span>
                   <span>
-                    Target: <strong>{formatMoney(s.monthlyTarget ?? 15000)}</strong>
+                    Target: <strong>{formatMoney(s.monthlyTarget)}</strong>
                   </span>
                 </div>
               </div>

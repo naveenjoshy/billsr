@@ -164,11 +164,11 @@ export async function getAgentHome(req, res) {
     return {
       _id: String(t._id),
       customerId: t.customer_id?._id ? String(t.customer_id._id) : (t.customer_id ? String(t.customer_id) : null),
-      customer: t.customer_id?.name || t.customer_id?.shop_name || 'Customer',
+      customer: t.customer_id?.name || t.customer_id?.shop_name || null,
       shopName: t.customer_id?.shop_name || '',
       phone: t.customer_id?.phone || '',
       address: t.customer_id?.address || '',
-      scheme: t.scheme_id?.scheme_name ?? 'MBS Daily',
+      scheme: t.scheme_id?.scheme_name ?? null,
       type: t.transact_type,
       mode: t.transact_mode || 'C',
       amount: num(t.transact_amt),
@@ -237,20 +237,20 @@ export async function getAgentHome(req, res) {
     .map((c, idx) => ({
       _id: `stop-${c._id}`,
       customerId: String(c._id),
-      customer: c.name || c.shop_name || 'Assigned Vendor',
+      customer: c.name || c.shop_name || null,
       shopName: c.shop_name || '',
-      scheme: bankSchemes[idx % (bankSchemes.length || 1)]?.scheme_name || 'MBS Daily',
-      type: idx === 1 ? 'W' : 'D',
-      amount: idx === 1 ? 200 : 500,
+      scheme: bankSchemes[idx % (bankSchemes.length || 1)]?.scheme_name || null,
+      type: null,
+      amount: null,
       receiptNo: null,
-      status: idx === 0 ? 'Next Visit' : 'Pending',
+      status: null,
       at: null,
       isCompleted: false,
     }))
 
   res.json({
     agent: {
-      name: user?.name ?? 'Collection Agent',
+      name: user?.name ?? null,
       userID: user?.userID ?? '',
       photoUrl: agent.agent_photo_url ?? null,
       bankName: bank?.bank_name ?? '',
@@ -280,8 +280,8 @@ export async function getAgentHome(req, res) {
         .filter((cs) => cs.scheme_id)
         .map((cs) => {
           const sId = String(cs.scheme_id._id || cs.scheme_id)
-          const sBal = custSchemeBalanceMap.get(`${cid}_${sId}`) ?? (cs.scheme_opening_amount != null ? num(cs.scheme_opening_amount) : 0)
-          const defaultTarget = cs.scheme_id?.default_monthly_target != null ? num(cs.scheme_id.default_monthly_target) : 15000
+          const sBal = custSchemeBalanceMap.get(`${cid}_${sId}`) ?? (cs.scheme_opening_amount != null ? num(cs.scheme_opening_amount) : null)
+          const defaultTarget = cs.scheme_id?.default_monthly_target != null ? num(cs.scheme_id.default_monthly_target) : null
           const mTarget = cs.monthly_target != null ? num(cs.monthly_target) : defaultTarget
           const mCollected = custSchemeMonthMap.get(`${cid}_${sId}`) ?? 0
           const mPct = mTarget > 0 ? Math.min(Math.round((mCollected / mTarget) * 100), 100) : 0
@@ -301,7 +301,7 @@ export async function getAgentHome(req, res) {
         })
 
       // Primary scheme fallback
-      const fallbackTarget = bankSchemes[0]?.default_monthly_target != null ? num(bankSchemes[0].default_monthly_target) : 15000
+      const fallbackTarget = bankSchemes[0]?.default_monthly_target != null ? num(bankSchemes[0].default_monthly_target) : null
       const fallbackCollected = bankSchemes[0] ? (custSchemeMonthMap.get(`${cid}_${String(bankSchemes[0]._id)}`) ?? 0) : 0
       const fallbackPct = fallbackTarget > 0 ? Math.min(Math.round((fallbackCollected / fallbackTarget) * 100), 100) : 0
       const primaryScheme = enrolledSchemes[0] || (bankSchemes[0] ? {
@@ -312,13 +312,13 @@ export async function getAgentHome(req, res) {
         description: bankSchemes[0].scheme_description,
         permittedOperation: bankSchemes[0].permitted_operation || 'A',
         receiptConfig: bankSchemes[0].receipt_config || null,
-        balance: custBalanceMap.get(cid) ?? 0,
+        balance: custBalanceMap.get(cid) ?? null,
         monthlyTarget: fallbackTarget,
         collectedMonth: fallbackCollected,
         targetPct: fallbackPct,
       } : null)
 
-      const bal = primaryScheme?.balance ?? (custBalanceMap.get(cid) ?? 0)
+      const bal = primaryScheme?.balance ?? (custBalanceMap.get(cid) ?? null)
       const target = primaryScheme?.monthlyTarget ?? 0
       const collectedMo = primaryScheme?.collectedMonth ?? 0
       const targetPct = primaryScheme?.targetPct ?? (target > 0 ? Math.min(Math.round((collectedMo / target) * 100), 100) : 0)
@@ -329,13 +329,13 @@ export async function getAgentHome(req, res) {
         shopName: c.shop_name,
         address: c.address,
         phone: c.phone,
-        accountNo: `#1042-${cid.slice(-4)}-01`,
+        accountNo: c.account_no ?? null,
         balance: bal,
         monthlyTarget: target,
         collectedMonth: collectedMo,
         targetPct,
         schemeId: primaryScheme?.schemeId || null,
-        schemeName: primaryScheme?.schemeName || 'MBS Daily Pigmy',
+        schemeName: primaryScheme?.schemeName || null,
         receiptConfig: primaryScheme?.receiptConfig || null,
         permittedOperation: primaryScheme?.permittedOperation || 'A',
         enrolledSchemes: enrolledSchemes.length > 0 ? enrolledSchemes : (primaryScheme ? [primaryScheme] : []),
@@ -350,7 +350,7 @@ export async function getAgentHome(req, res) {
       description: s.scheme_description,
       permittedOperation: s.permitted_operation,
       receiptConfig: s.receipt_config,
-      monthlyTarget: s.default_monthly_target != null ? num(s.default_monthly_target) : 15000,
+      monthlyTarget: s.default_monthly_target != null ? num(s.default_monthly_target) : null,
     })),
   })
 }
@@ -447,7 +447,7 @@ export async function createAgentTransaction(req, res) {
       .sort({ transact_time: -1, collect_date: -1, _id: -1 })
       .lean()
 
-    let openingBal = 3210.0
+    let openingBal = null
     if (lastTx && lastTx.balance_snapshot?.new_balance != null) {
       openingBal = roundMoney(Number(lastTx.balance_snapshot.new_balance))
     } else {
@@ -456,6 +456,13 @@ export async function createAgentTransaction(req, res) {
       )
       if (custScheme && custScheme.scheme_opening_amount != null) {
         openingBal = roundMoney(Number(custScheme.scheme_opening_amount))
+      }
+    }
+
+    if (openingBal == null) {
+      return {
+        errorStatus: HTTP_STATUS.BAD_REQUEST,
+        errorMessage: 'No ledger balance on record for this scheme.',
       }
     }
 
@@ -515,10 +522,10 @@ export async function createAgentTransaction(req, res) {
     transaction: {
       _id: String(populated._id),
       receiptNo: populated.receipt_no,
-      customer: populated.customer_id?.name || populated.customer_id?.shop_name || 'Customer',
+      customer: populated.customer_id?.name || populated.customer_id?.shop_name || null,
       shopName: populated.customer_id?.shop_name || '',
       phone: populated.customer_id?.phone || '',
-      scheme: populated.scheme_id?.scheme_name || 'Scheme',
+      scheme: populated.scheme_id?.scheme_name || null,
       receiptConfig: populated.scheme_id?.receipt_config || null,
       amount: Number(populated.transact_amt),
       type: populated.transact_type,
@@ -544,18 +551,17 @@ export async function onboardCustomer(req, res) {
     phone,
     email = '',
     shopName,
-    address = 'Sector 4 Market',
-    category = 'Retail Daily Pigmy (MBS)',
+    address,
+    category,
     schemeId,
     schemeIds,
     schemeTargets,
     schemes,
-    monthlyTarget = 15000,
-    latitude = 19.076,
-    longitude = 72.8777,
+    latitude,
+    longitude,
     customerPhotoUrl = null,
     shopPhotoUrl = null,
-    initialDeposit = 500,
+    initialDeposit,
   } = req.body ?? {}
 
   if (typeof name !== 'string' || !name.trim()) {
@@ -582,6 +588,42 @@ export async function onboardCustomer(req, res) {
     }
   }
 
+  const toFiniteNumber = (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? Number(v) : NaN)
+  const lat = toFiniteNumber(latitude)
+  const lng = toFiniteNumber(longitude)
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid GPS latitude is required.' })
+  }
+  if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid GPS longitude is required.' })
+  }
+  if (typeof category !== 'string' || !category.trim()) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Customer category is required.' })
+  }
+  const depositAmt = toFiniteNumber(initialDeposit)
+  if (!Number.isFinite(depositAmt) || depositAmt < 0) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid initial deposit is required.' })
+  }
+
+  // 2. Resolve selected schemes and their individual monthly targets before any writes
+  let targetSchemeIds = []
+  if (Array.isArray(schemeIds) && schemeIds.length > 0) {
+    targetSchemeIds = schemeIds.filter(Boolean).map(String)
+  } else if (schemeId) {
+    targetSchemeIds = [String(schemeId)]
+  }
+  if (targetSchemeIds.length === 0) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'At least one scheme is required.' })
+  }
+  const targets = targetSchemeIds.map((sId) => {
+    const raw = schemeTargets?.[sId]
+      ?? (Array.isArray(schemes) ? schemes.find((x) => String(x.schemeId || x._id) === sId)?.monthlyTarget : undefined)
+    return { sId, target: toFiniteNumber(raw) }
+  })
+  if (targets.some(({ target }) => !Number.isFinite(target) || target <= 0)) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'A valid monthly target is required for every selected scheme.' })
+  }
+
   // 1. Create the customer document with pending bank authorization status
   const customer = await Customer.create({
     agent_id: agent._id,
@@ -597,7 +639,7 @@ export async function onboardCustomer(req, res) {
     is_approved: false,
     location: {
       type: 'Point',
-      coordinates: [Number(longitude) || 72.8777, Number(latitude) || 19.076],
+      coordinates: [lng, lat],
     },
     customer_photo_url: customerPhotoUrl,
     shop_photo_url: shopPhotoUrl,
@@ -607,40 +649,14 @@ export async function onboardCustomer(req, res) {
     },
   })
 
-  // 2. Link Scheme Profiles (support schemeIds array or single schemeId)
-  let targetSchemeIds = []
-  if (Array.isArray(schemeIds) && schemeIds.length > 0) {
-    targetSchemeIds = schemeIds.filter(Boolean)
-  } else if (schemeId) {
-    targetSchemeIds = [schemeId]
-  }
-
-  if (targetSchemeIds.length === 0) {
-    const defaultScheme = await Scheme.findOne({ bank_id: agent.bank_id, status: 'A' })
-    if (defaultScheme) targetSchemeIds = [defaultScheme._id]
-  }
-
-  const depositAmt = Number(initialDeposit) || 500.0
   const randomReceipt = `REC-${new Date().getFullYear()}-${Math.floor(10000 + Math.random() * 90000)}`
   const now = new Date()
 
   // Enroll in each selected scheme with its individual monthly target
-  for (let i = 0; i < targetSchemeIds.length; i++) {
-    const sId = String(targetSchemeIds[i])
+  for (let i = 0; i < targets.length; i++) {
+    const { sId, target: indivTarget } = targets[i]
     const isFirst = i === 0
     const schemeOpeningAmt = isFirst ? depositAmt : 0
-
-    let indivTarget = 15000
-    if (schemeTargets && schemeTargets[sId] != null && !isNaN(Number(schemeTargets[sId]))) {
-      indivTarget = Number(schemeTargets[sId])
-    } else if (Array.isArray(schemes)) {
-      const match = schemes.find((x) => String(x.schemeId || x._id) === sId)
-      if (match?.monthlyTarget != null && !isNaN(Number(match.monthlyTarget))) {
-        indivTarget = Number(match.monthlyTarget)
-      }
-    } else if (monthlyTarget && !isNaN(Number(monthlyTarget))) {
-      indivTarget = Number(monthlyTarget)
-    }
 
     await CustomerScheme.create({
       customer_id: customer._id,
@@ -683,7 +699,7 @@ export async function onboardCustomer(req, res) {
   await AuditLog.create({
     collection_name: 'customers',
     document_id: customer._id,
-    description: `Customer "${customer.name}" (${customer.shop_name}) onboarded by agent ${agentUser?.name || 'Agent'} with scheme(s): ${enrolledSchemeNames || 'Default'}`,
+    description: `Customer "${customer.name}" (${customer.shop_name}) onboarded by agent ${agentUser?.name || null} with scheme(s): ${enrolledSchemeNames}`,
     changed_field: 'customer_onboard',
     new_value: {
       name: customer.name,
@@ -875,11 +891,11 @@ export async function getAgentTransactionDetail(req, res) {
       transaction: {
         _id: String(t._id),
         customerId: t.customer_id?._id ? String(t.customer_id._id) : null,
-        customer: t.customer_id?.name || t.customer_id?.shop_name || 'Customer',
+        customer: t.customer_id?.name || t.customer_id?.shop_name || null,
         shopName: t.customer_id?.shop_name || '',
         phone: t.customer_id?.phone || '',
         address: t.customer_id?.address || '',
-        scheme: t.scheme_id?.scheme_name ?? 'MBS Daily',
+        scheme: t.scheme_id?.scheme_name ?? null,
         type: t.transact_type,
         mode: t.transact_mode || 'C',
         amount: num(t.transact_amt),
@@ -1002,11 +1018,11 @@ export async function getAgentLedger(req, res) {
         _id: String(t._id),
         receiptNo: t.receipt_no,
         customerId: t.customer_id?._id ? String(t.customer_id._id) : null,
-        customer: t.customer_id?.name || t.customer_id?.shop_name || 'Customer',
+        customer: t.customer_id?.name || t.customer_id?.shop_name || null,
         shopName: t.customer_id?.shop_name || '',
         phone: t.customer_id?.phone || '',
         address: t.customer_id?.address || '',
-        scheme: t.scheme_id?.scheme_name ?? 'MBS Daily',
+        scheme: t.scheme_id?.scheme_name ?? null,
         type: t.transact_type,
         mode: t.transact_mode || 'C',
         amount: amt,
@@ -1060,11 +1076,11 @@ export async function getAgentLedger(req, res) {
     res.json({
       date: dateFormatted,
       bank: {
-        name: bank?.bank_name || 'Devicolam Taluk Agrl & Rural Development Bank',
+        name: bank?.bank_name || null,
       },
       agent: {
-        name: user?.name || 'Collection Agent',
-        userID: user?.userID || 'AGT-1021',
+        name: user?.name || null,
+        userID: user?.userID || null,
       },
       summary: {
         receipts: {
@@ -1171,7 +1187,7 @@ export async function getAgentCustomersList(req, res) {
         .filter((cs) => cs.scheme_id)
         .map((cs) => {
           const sId = String(cs.scheme_id._id || cs.scheme_id)
-          const bal = schemeBalMap.get(`${cid}_${sId}`) ?? (cs.scheme_opening_amount != null ? Number(cs.scheme_opening_amount) : 0)
+          const bal = schemeBalMap.get(`${cid}_${sId}`) ?? (cs.scheme_opening_amount != null ? Number(cs.scheme_opening_amount) : null)
           return {
             _id: sId,
             schemeId: sId,
@@ -1180,7 +1196,7 @@ export async function getAgentCustomersList(req, res) {
             description: cs.scheme_id.scheme_description,
             permittedOperation: cs.scheme_id.permitted_operation || 'A',
             balance: bal,
-            monthlyTarget: cs.monthly_target ? Number(cs.monthly_target) : 15000,
+            monthlyTarget: cs.monthly_target != null ? Number(cs.monthly_target) : null,
           }
         })
 
@@ -1191,13 +1207,13 @@ export async function getAgentCustomersList(req, res) {
         schemeName: bankSchemes[0].scheme_name,
         description: bankSchemes[0].scheme_description,
         permittedOperation: bankSchemes[0].permitted_operation || 'A',
-        balance: 3210.0,
-        monthlyTarget: 15000,
+        balance: null,
+        monthlyTarget: null,
       } : null)
 
       const totalBalance = enrolledSchemes.length > 0
-        ? enrolledSchemes.reduce((sum, s) => sum + s.balance, 0)
-        : (primaryScheme ? primaryScheme.balance : 3210.0)
+        ? (enrolledSchemes.every((s) => s.balance != null) ? enrolledSchemes.reduce((sum, s) => sum + s.balance, 0) : null)
+        : (primaryScheme ? primaryScheme.balance : null)
 
       const stats = custStatsMap.get(cid) || {
         totalDeposits: 0,
@@ -1216,8 +1232,8 @@ export async function getAgentCustomersList(req, res) {
         email: c.email || '',
         address: c.address || '',
         category: c.type || 'Retail Daily Pigmy (MBS)',
-        accountNo: `#1042-${cid.slice(-4)}-01`,
-        balance: primaryScheme ? primaryScheme.balance : 3210.0,
+        accountNo: c.account_no ?? null,
+        balance: primaryScheme ? primaryScheme.balance : null,
         totalBalance,
         enrolledSchemes: enrolledSchemes.length > 0 ? enrolledSchemes : (primaryScheme ? [primaryScheme] : []),
         enrolledSchemeIds: enrolledSchemes.map((s) => s.schemeId),
@@ -1274,7 +1290,7 @@ export async function updateAgentCustomer(req, res) {
       schemeTargets: typeof schemeTargets === 'object' && schemeTargets !== null ? schemeTargets : {},
       requested_at: new Date(),
       requested_by: req.auth.sub,
-      requested_by_name: agentUser?.name || 'Collection Agent',
+      requested_by_name: agentUser?.name || null,
     }
 
     customer.pending_update = pendingUpdateData
@@ -1288,7 +1304,7 @@ export async function updateAgentCustomer(req, res) {
     await AuditLog.create({
       collection_name: 'customers',
       document_id: customer._id,
-      description: `Agent ${agentUser?.name || 'Agent'} submitted profile changes for "${customer.name}" (${customer.shop_name}) - Awaiting Bank Authorization`,
+      description: `Agent ${agentUser?.name || null} submitted profile changes for "${customer.name}" (${customer.shop_name}) - Awaiting Bank Authorization`,
       changed_field: 'pending_update',
       previous_value: {
         name: customer.name,
@@ -1311,7 +1327,7 @@ export async function updateAgentCustomer(req, res) {
         phone: customer.phone,
         email: customer.email,
         address: customer.address,
-        accountNo: `#1042-${String(customer._id).slice(-4)}-01`,
+        accountNo: customer.account_no ?? null,
         approvalStatus: 'PENDING_UPDATE',
         pendingUpdate: pendingUpdateData,
       },
@@ -1463,7 +1479,7 @@ export async function getCustomerTransactionReport(req, res) {
         date: formatD(d),
         time: d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }),
         rawDate: d.toISOString(),
-        scheme: t.scheme_id?.scheme_name || 'MBS Daily',
+        scheme: t.scheme_id?.scheme_name || null,
         type: isDeposit ? 'CR' : 'DR',
         transactType: t.transact_type,
         mode: isCash ? 'Cash' : 'Transfer',
@@ -1482,11 +1498,11 @@ export async function getCustomerTransactionReport(req, res) {
 
     res.json({
       bank: {
-        name: bank?.bank_name || 'Bank of Maharashtra',
+        name: bank?.bank_name || null,
       },
       agent: {
-        name: user?.name || 'Agent',
-        userID: user?.userID || 'AGT-1021',
+        name: user?.name || null,
+        userID: user?.userID || null,
       },
       customer: {
         _id: String(customer._id),
@@ -1495,7 +1511,7 @@ export async function getCustomerTransactionReport(req, res) {
         phone: customer.phone,
         email: customer.email || '',
         address: customer.address || '',
-        accountNo: `#1042-${String(customer._id).slice(-4)}-01`,
+        accountNo: customer.account_no ?? null,
       },
       period: {
         range,
@@ -1596,7 +1612,7 @@ export async function getHandoverSummary(req, res) {
       fromDate,
       toDate,
       lastHandoverDate: agent.last_handover_date ?? null,
-      agentName: user?.name ?? 'Agent',
+      agentName: user?.name ?? null,
       agentCode: user?.userID ?? '',
       bankName: bank?.bank_name ?? '',
       collected: {

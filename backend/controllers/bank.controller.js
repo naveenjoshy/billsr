@@ -1612,20 +1612,20 @@ export async function listBankCustomers(req, res) {
       const agentUser = c.agent_id?.user_id
       const assignedAgent = c.agent_id ? {
         _id: String(c.agent_id._id),
-        name: agentUser?.name || 'Unassigned Agent',
-        agentCode: agentUser?.userID || 'AGT',
+        name: agentUser?.name ?? null,
+        agentCode: agentUser?.userID ?? null,
         isActive: agentUser?.is_active !== false,
       } : null
 
       return {
         _id: cid,
-        accountNo: `#1042-${cid.slice(-4)}-01`,
+        accountNo: c.account_no ?? null,
         name: c.name,
         shopName: c.shop_name || '',
         phone: c.phone || '',
         email: c.email || '',
         address: c.address || '',
-        type: c.type || 'Retail Daily Pigmy (MBS)',
+        type: c.type ?? null,
         status: effStatus,
         approvalStatus: effApproval,
         isApproved: effStatus === 'A' || (c.is_approved === true && effStatus !== 'P' && effStatus !== 'I' && effStatus !== 'R'),
