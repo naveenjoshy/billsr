@@ -1,5 +1,4 @@
 import { useState, useMemo } from 'react'
-import { useToast } from '../context/ToastContext'
 import './AgentTransactionConfirmationPage.css'
 
 // Confirmation Figma Assets (Node 4:4389)
@@ -68,7 +67,6 @@ export default function AgentTransactionConfirmationPage({
   onNavigateLedger,
   onNavigateOnboard,
 }) {
-  const { toast } = useToast()
   const [recipientPhone, setRecipientPhone] = useState(() => {
     return (
       transaction?.phone ||
@@ -152,13 +150,6 @@ export default function AgentTransactionConfirmationPage({
   // Handler: Print Slip
   const handlePrintSlip = () => {
     window.print()
-    toast.success(
-      isDuplicate
-        ? 'Duplicate thermal slip dispatched to Bluetooth printer.'
-        : 'Thermal print job dispatched to Bluetooth ESC/POS printer.',
-      'Printing Slip',
-      2400,
-    )
   }
 
   // Handler: Share WhatsApp
@@ -169,7 +160,6 @@ export default function AgentTransactionConfirmationPage({
       : `https://api.whatsapp.com/send?text=${encodeURIComponent(messagePreview)}`
 
     window.open(url, '_blank')
-    toast.info(`Sharing digital receipt via WhatsApp to ${recipientPhone}...`, 'WhatsApp Dispatch', 2200)
   }
 
   // Handler: Send SMS e-Slip
@@ -179,7 +169,6 @@ export default function AgentTransactionConfirmationPage({
 
     if (navigator.clipboard) {
       navigator.clipboard.writeText(shortSms)
-      toast.success('e-Slip SMS text copied to clipboard.', 'SMS Ready', 2000)
     }
 
     if (cleanPhone) {
@@ -515,7 +504,6 @@ export default function AgentTransactionConfirmationPage({
                     onClick={() => {
                       if (navigator.clipboard) {
                         navigator.clipboard.writeText(messagePreview)
-                        toast.success('Message preview copied to clipboard.', 'Copied', 1800)
                       }
                     }}
                   >

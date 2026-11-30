@@ -84,7 +84,6 @@ export default function AgentCustomerOnboardingPage({
     setSelectedSchemeIds((prev) => {
       if (prev.includes(schemeId)) {
         if (prev.length === 1) {
-          toast.info('At least one enrolled scheme is required.', 'Scheme Selection')
           return prev
         }
         return prev.filter((id) => id !== schemeId)
@@ -100,7 +99,6 @@ export default function AgentCustomerOnboardingPage({
       toast.error('Geolocation is not supported on this device. Location cannot be captured.', 'GPS Unavailable')
       return
     }
-    toast.info('Connecting to GPS satellite constellation...', 'GPS Terminal')
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const lat = pos.coords.latitude
@@ -108,11 +106,6 @@ export default function AgentCustomerOnboardingPage({
         setLatitude(lat)
         setLongitude(lng)
         setGpsLocked(true)
-        toast.success(
-          `Fix locked: ${lat.toFixed(4)}° N, ${lng.toFixed(4)}° E`,
-          'Geo-Coordinates Tagged',
-          2500,
-        )
       },
       (err) => {
         setLatitude(null)
@@ -134,10 +127,8 @@ export default function AgentCustomerOnboardingPage({
       const url = URL.createObjectURL(file)
       if (type === 'owner') {
         setOwnerPhoto(url)
-        toast.success('Owner KYC portrait captured.', 'Photo Captured')
-      } else {
+        } else {
         setShopPhoto(url)
-        toast.success('Shop frontage with GPS watermark tagged.', 'Shop Geotagged')
       }
     }
   }
@@ -190,11 +181,6 @@ export default function AgentCustomerOnboardingPage({
         initialDeposit: 500,
       })
 
-      toast.success(
-        `Merchant ${res.customer?.name} onboarded! QR Pass ready to print or share.`,
-        'Customer Activated',
-        3500,
-      )
       setOnboardedCustomer(res.customer)
     } catch (err) {
       toast.error(
@@ -221,8 +207,7 @@ export default function AgentCustomerOnboardingPage({
 
   const handlePrintCustomerQr = () => {
     window.print()
-    toast.info('Thermal QR pass dispatched to printer.', 'Thermal Printer', 2400)
-  }
+    }
 
   const handleShareCustomerWhatsapp = async () => {
     if (!onboardedCustomer) return
@@ -267,11 +252,6 @@ export default function AgentCustomerOnboardingPage({
       ? `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(shareText)}`
       : `https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`
     window.open(url, '_blank')
-    toast.info(
-      `Sharing customer QR pass via WhatsApp to ${onboardedCustomer.phone || 'customer'}...`,
-      'WhatsApp Dispatch',
-      2200,
-    )
   }
 
   if (onboardedCustomer) {

@@ -244,7 +244,6 @@ export default function AgentTransactionPage({
       }
       setIsQrScannerOpen(false)
       handleSelectCustomer(match)
-      toast.success(`Selected ${match.name}`, 'QR Scanned', 1800)
     },
     [agentData, handleSelectCustomer, toast],
   )
@@ -286,14 +285,7 @@ export default function AgentTransactionPage({
         setTransactType('D')
         setCompletedTx(null)
       } else if (k === 'w') {
-        if (!isWithdrawalEnabled) {
-          toast.info(
-            `Withdrawal is not enabled for ${currentScheme?.name || 'this scheme'} (Deposit Only).`,
-            'Operation Disabled',
-            2200,
-          )
-          return
-        }
+        if (!isWithdrawalEnabled) return
         setTransactType('W')
         setCompletedTx(null)
       } else if (k === 'c') {
@@ -306,7 +298,7 @@ export default function AgentTransactionPage({
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isWithdrawalEnabled, currentScheme, toast])
+  }, [isWithdrawalEnabled])
 
   const projectedBalance = isDeposit
     ? currentLedgerBalance + parsedAmount
@@ -389,12 +381,6 @@ export default function AgentTransactionPage({
           }
         })
       }
-
-      toast.success(
-        `Slip #${tx.receiptNo} confirmed. Balance: ${money(tx.newBalance)}`,
-        `${isDeposit ? 'Deposit' : 'Payout'} Recorded`,
-        3500,
-      )
 
       if (onTransactionSuccess) {
         onTransactionSuccess(tx)
@@ -746,14 +732,7 @@ export default function AgentTransactionPage({
                             : 'inactive-type'
                           }`}
                         onClick={() => {
-                          if (!isWithdrawalEnabled) {
-                            toast.info(
-                              `Withdrawal is not enabled for ${currentScheme?.name || 'this scheme'} (Deposit Only).`,
-                              'Withdrawal Disabled',
-                              2500,
-                            )
-                            return
-                          }
+                          if (!isWithdrawalEnabled) return
                           setTransactType('W')
                           setCompletedTx(null)
                         }}

@@ -9,6 +9,7 @@ import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
+import { toLatLng } from '../utils/geo.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const RISK_THRESHOLD = 0.8
@@ -988,6 +989,7 @@ export async function listAgentCustomers(req, res) {
         shopName: c.shop_name || '',
         phone: c.phone || '',
         address: c.address || '',
+        location: toLatLng(c.location),
         type: c.type || 'Retail',
       })),
       total: customers.length,
@@ -1625,6 +1627,7 @@ export async function listBankCustomers(req, res) {
         phone: c.phone || '',
         email: c.email || '',
         address: c.address || '',
+        location: toLatLng(c.location),
         type: c.type ?? null,
         status: effStatus,
         approvalStatus: effApproval,

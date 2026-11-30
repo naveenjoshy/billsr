@@ -108,11 +108,6 @@ export default function AgentLedgerPage({
   // Print slip handler
   const handlePrint = () => {
     window.print()
-    toast.success(
-      `Daily Ledger slip for ${formatDateLabel(selectedDate)} dispatched to printer.`,
-      'Thermal Printer',
-      2400,
-    )
   }
 
   const transactions = ledgerData?.transactions || EMPTY_TRANSACTIONS

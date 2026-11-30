@@ -136,7 +136,6 @@ export default function AgentCustomersPage({
     setEditEnrolledSchemeIds((prev) => {
       if (prev.includes(schemeId)) {
         if (prev.length === 1) {
-          toast.info('Customer must remain enrolled in at least one scheme.', 'Scheme Required')
           return prev
         }
         return prev.filter((id) => id !== schemeId)
@@ -169,11 +168,6 @@ export default function AgentCustomersPage({
         schemeTargets: editSchemeTargets,
       })
 
-      toast.success(
-        `Customer profile for "${editName}" updated. Recorded in bank audit register.`,
-        'Profile Updated',
-        3000,
-      )
 
       setEditingCustomer(null)
       fetchCustomers()
@@ -945,7 +939,6 @@ export default function AgentCustomersPage({
                 customer={qrCustomer}
                 bankName={agent?.bankName || user?.bankName}
                 canvasId={`reprint-qr-canvas-${qrCustomer._id}`}
-                toast={toast}
               />
             </div>
           </div>

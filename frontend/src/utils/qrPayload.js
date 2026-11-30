@@ -31,7 +31,6 @@ export async function shareCustomerQrOnWhatsapp({
   customer,
   bankName,
   canvasId = 'customer-qr-pass-canvas',
-  toast,
 }) {
   if (!customer?._id) return
   const qrValue = encodeCustomerQr(customer._id)
@@ -79,11 +78,4 @@ export async function shareCustomerQrOnWhatsapp({
     ? `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(shareText)}`
     : `https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`
   window.open(url, '_blank')
-  if (toast) {
-    toast.info(
-      `Sharing customer QR pass via WhatsApp to ${customer.phone || 'customer'}...`,
-      'WhatsApp Dispatch',
-      2200,
-    )
-  }
 }

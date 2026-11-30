@@ -9,6 +9,7 @@ import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
+import { toLatLng } from '../utils/geo.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const num = (value) => (value == null ? 0 : Number(value.toString()))
@@ -98,12 +99,12 @@ export async function getAgentHome(req, res) {
     Transaction.find({ agent_id: agent._id, collect_date: { $gte: startOfDay, $lte: endOfDay } })
       .sort({ transact_time: -1, collect_date: -1, _id: -1 })
       .limit(100)
-      .populate('customer_id', 'name shop_name address phone')
+      .populate('customer_id', 'name shop_name address phone location')
       .populate('scheme_id', 'scheme_name')
       .lean(),
     Transaction.findOne({ agent_id: agent._id })
       .sort({ transact_time: -1, collect_date: -1, _id: -1 })
-      .populate('customer_id', 'name shop_name address phone')
+      .populate('customer_id', 'name shop_name address phone location')
       .populate('scheme_id', 'scheme_name')
       .lean(),
   ])
@@ -168,6 +169,7 @@ export async function getAgentHome(req, res) {
       shopName: t.customer_id?.shop_name || '',
       phone: t.customer_id?.phone || '',
       address: t.customer_id?.address || '',
+      location: toLatLng(t.customer_id?.location),
       scheme: t.scheme_id?.scheme_name ?? null,
       type: t.transact_type,
       mode: t.transact_mode || 'C',
@@ -328,6 +330,7 @@ export async function getAgentHome(req, res) {
         name: c.name,
         shopName: c.shop_name,
         address: c.address,
+        location: toLatLng(c.location),
         phone: c.phone,
         accountNo: c.account_no ?? null,
         balance: bal,
@@ -868,7 +871,7 @@ export async function getAgentTransactionDetail(req, res) {
     }
 
     const t = await Transaction.findOne({ _id: id, agent_id: agent._id })
-      .populate('customer_id', 'name shop_name address phone')
+      .populate('customer_id', 'name shop_name address phone location')
       .populate('scheme_id', 'scheme_name')
       .populate('cancellation_info.reviewed_by', 'name userID')
       .lean()
@@ -895,6 +898,7 @@ export async function getAgentTransactionDetail(req, res) {
         shopName: t.customer_id?.shop_name || '',
         phone: t.customer_id?.phone || '',
         address: t.customer_id?.address || '',
+        location: toLatLng(t.customer_id?.location),
         scheme: t.scheme_id?.scheme_name ?? null,
         type: t.transact_type,
         mode: t.transact_mode || 'C',
@@ -967,7 +971,7 @@ export async function getAgentLedger(req, res) {
       collect_date: { $gte: startOfDay, $lte: endOfDay },
     })
       .sort({ transact_time: -1, collect_date: -1, _id: -1 })
-      .populate('customer_id', 'name shop_name address phone')
+      .populate('customer_id', 'name shop_name address phone location')
       .populate('scheme_id', 'scheme_name')
       .lean()
 
@@ -1022,6 +1026,7 @@ export async function getAgentLedger(req, res) {
         shopName: t.customer_id?.shop_name || '',
         phone: t.customer_id?.phone || '',
         address: t.customer_id?.address || '',
+        location: toLatLng(t.customer_id?.location),
         scheme: t.scheme_id?.scheme_name ?? null,
         type: t.transact_type,
         mode: t.transact_mode || 'C',
@@ -1231,6 +1236,7 @@ export async function getAgentCustomersList(req, res) {
         phone: c.phone || '',
         email: c.email || '',
         address: c.address || '',
+        location: toLatLng(c.location),
         category: c.type || 'Retail Daily Pigmy (MBS)',
         accountNo: c.account_no ?? null,
         balance: primaryScheme ? primaryScheme.balance : null,

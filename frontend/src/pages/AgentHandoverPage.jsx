@@ -124,7 +124,6 @@ export default function AgentHandoverPage({
       try {
         await confirmHandover(toDate)
         setConfirmed(true)
-        toast.success('Handover confirmed.', 'Cash Handover', 3000)
       } catch (err) {
         toast.error(err?.message ?? 'Confirmation failed.', 'Handover', 3000)
         setConfirming(false)

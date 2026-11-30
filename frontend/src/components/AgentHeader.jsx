@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { logoutUser } from '../services/authService'
 import { useTheme } from '../context/ThemeContext'
-import { useToast } from '../context/ToastContext'
 import './AgentHeader.css'
 
 /**
@@ -19,7 +18,6 @@ export default function AgentHeader({
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef(null)
   const { theme, toggleTheme } = useTheme()
-  const { toast } = useToast()
 
   const agentDisplayName = agent?.name || user?.name || ''
   const agentId = agent?.userID || user?.userID || ''
@@ -120,14 +118,7 @@ export default function AgentHeader({
                 <button
                   type="button"
                   className="agent-unified-dropdown-item"
-                  onClick={() => {
-                    toggleTheme()
-                    toast.info(
-                      `Theme set to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`,
-                      'Theme Updated',
-                      2000,
-                    )
-                  }}
+                  onClick={toggleTheme}
                   role="menuitem"
                 >
                   <span>{theme === 'dark' ? '☀️ Light Mode' : '🌙 Dark Mode'}</span>

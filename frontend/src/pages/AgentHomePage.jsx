@@ -36,6 +36,7 @@ import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
 import QrScannerModal from '../components/QrScannerModal'
 import { decodeCustomerQr } from '../utils/qrPayload'
+import { googleMapsDirectionsUrl } from '../utils/maps'
 
 const money = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {
@@ -94,7 +95,6 @@ export default function AgentHomePage({ user, onLoggedOut }) {
     setIsRefreshing(true)
     try {
       await reloadHomeData()
-      toast.success('Live transactions reloaded from database.', 'Refreshed', 1800)
     } catch {
       toast.error('Failed to reload transactions.', 'Network Error')
     } finally {
@@ -113,12 +113,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
 
     setIsSubmittingCancel(true)
     try {
-      const res = await requestTransactionCancellation(selectedTx._id, trimmedReason)
-      toast.success(
-        res.message || `Cancellation requested for Slip #${selectedTx.receiptNo}.`,
-        'Cancellation Requested',
-        3000,
-      )
+      await requestTransactionCancellation(selectedTx._id, trimmedReason)
       try {
         localStorage.setItem('billsr:cancellations-updated', Date.now().toString())
         window.dispatchEvent(new CustomEvent('bank:cancellations-updated'))
@@ -167,12 +162,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
         return
       }
 
-      const res = await withdrawCancellationRequest(selectedTx._id)
-      toast.success(
-        res.message || `Cancellation request for Slip #${selectedTx.receiptNo} has been withdrawn.`,
-        'Request Cancelled',
-        3000,
-      )
+      await withdrawCancellationRequest(selectedTx._id)
       try {
         localStorage.setItem('billsr:cancellations-updated', Date.now().toString())
         window.dispatchEvent(new CustomEvent('bank:cancellations-updated'))
@@ -305,18 +295,9 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       const latestTx = todayTransactions[0] || homeData?.lastTransaction
       if (latestTx) {
         setDuplicateReceiptTx(latestTx)
-        toast.info(
-          `Thermal Slip #${latestTx.receiptNo} opened for reprint.`,
-          'Receipt Printer',
-          2600,
-        )
-      } else {
-        toast.info('No transactions available to reprint.', 'Thermal Printer', 2000)
       }
     } else if (actionKey === 'handover') {
       setActiveTab('handover')
-    } else {
-      toast.info(`${actionKey} launched`, 'Field Operation', 2200)
     }
   }
 
@@ -369,7 +350,6 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       setSelectedCustomerId(customerId)
       setTransactType('D')
       setActiveTab('transact')
-      toast.success('Customer QR verified. Opening transaction terminal...', 'QR Scanned', 2000)
     },
     [toast],
   )
@@ -381,11 +361,6 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       ? `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(selectedTxMessagePreview)}`
       : `https://api.whatsapp.com/send?text=${encodeURIComponent(selectedTxMessagePreview)}`
     window.open(url, '_blank')
-    toast.info(
-      `Sharing duplicate receipt via WhatsApp to ${ereceiptPhone || 'customer'}...`,
-      'WhatsApp Dispatch',
-      2200,
-    )
   }
 
   const handleModalSendSms = () => {
@@ -395,7 +370,6 @@ export default function AgentHomePage({ user, onLoggedOut }) {
     const shortSms = `${bName} [DUPLICATE]: ${selectedTx.type === 'D' ? 'Deposit' : 'Payout'} of ${money(selectedTx.amount)} confirmed. Slip #${selectedTx.receiptNo}. Customer: ${selectedTx.customer}.`
     if (navigator.clipboard) {
       navigator.clipboard.writeText(shortSms)
-      toast.success('Duplicate e-Slip SMS text copied to clipboard.', 'SMS Ready', 2000)
     }
     if (cleanPhone) {
       window.location.href = `sms:${cleanPhone}?body=${encodeURIComponent(shortSms)}`
@@ -493,7 +467,11 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                 <span className="agent-tx-label">Contact / Location</span>
                 <span className="agent-tx-value">
                   {selectedTx.phone && <span>{selectedTx.phone}</span>}
-                  {selectedTx.address && <small>{selectedTx.address}</small>}
+                  {selectedTx.address && (
+                    googleMapsDirectionsUrl(selectedTx.location)
+                      ? <small><a href={googleMapsDirectionsUrl(selectedTx.location)} target="_blank" rel="noopener noreferrer">{selectedTx.address}</a></small>
+                      : <small>{selectedTx.address}</small>
+                  )}
                 </span>
               </div>
             )}
@@ -605,7 +583,6 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                         onClick={() => {
                           if (navigator.clipboard) {
                             navigator.clipboard.writeText(selectedTxMessagePreview)
-                            toast.success('E-Receipt message copied to clipboard.', 'Copied', 1800)
                           }
                         }}
                       >
@@ -1146,7 +1123,6 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                     <button
                       type="button"
                       className="agent-map-btn"
-                      onClick={() => toast.info('Geographic GPS route map displayed.', 'Route View')}
                       data-node-id="4:1827"
                     >
                       <span>Map View</span>
@@ -1317,13 +1293,6 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                                 setSelectedCustomerId(item.customerId)
                                 const cust = homeData?.customers?.find((c) => c._id === item.customerId)
                                 const isWithdrawAllowed = cust?.permittedOperation !== 'S'
-                                if (item.type === 'W' && !isWithdrawAllowed) {
-                                  toast.info(
-                                    `Withdrawal is disabled for ${cust?.schemeName || 'this scheme'}. Opening in Deposit mode.`,
-                                    'Deposit Only',
-                                    2500,
-                                  )
-                                }
                                 setTransactType(item.type === 'W' && isWithdrawAllowed ? 'W' : 'D')
                                 setActiveTab('transact')
                               }

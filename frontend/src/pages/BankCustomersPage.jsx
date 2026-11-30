@@ -13,6 +13,7 @@ import {
   getBankCustomerTransactionReport,
 } from '../services/bankService'
 import { useToast } from '../context/ToastContext'
+import { googleMapsDirectionsUrl } from '../utils/maps'
 import './BankCustomersPage.css'
 
 const STATUS_FILTERS = [
@@ -806,7 +807,11 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
                               <span>{cust.phone}</span>
                             </div>
                             {cust.email && <span className="bcp-sub-text">{cust.email}</span>}
-                            {cust.address && <span className="bcp-address-text">{cust.address}</span>}
+                            {cust.address && (
+                              googleMapsDirectionsUrl(cust.location)
+                                ? <a className="bcp-address-text" href={googleMapsDirectionsUrl(cust.location)} target="_blank" rel="noopener noreferrer" title="Open in Google Maps">{cust.address}</a>
+                                : <span className="bcp-address-text">{cust.address}</span>
+                            )}
                           </div>
                         </td>
 

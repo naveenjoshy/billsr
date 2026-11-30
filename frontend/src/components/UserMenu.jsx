@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { logoutUser, updateProfile } from '../services/authService'
 import { validateEmail, validateName } from '../utils/validators'
 import { useTheme } from '../context/ThemeContext'
-import { useToast } from '../context/ToastContext'
 import './UserMenu.css'
 
 function EditProfileModal({ user, onClose, onSaved }) {
@@ -124,12 +123,9 @@ export default function UserMenu({ user, title, subtitle, onUserUpdated, onLogge
   const [error, setError] = useState('')
   const rootRef = useRef(null)
   const { theme, toggleTheme } = useTheme()
-  const { toast } = useToast()
 
   const handleThemeToggle = () => {
-    const nextTheme = theme === 'dark' ? 'light' : 'dark'
     toggleTheme()
-    toast.info(`Switched to ${nextTheme === 'dark' ? 'Dark' : 'Light'} Mode`, 'Theme Updated', 2800)
   }
 
   useEffect(() => {

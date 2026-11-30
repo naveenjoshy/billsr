@@ -8,7 +8,6 @@ export default function CustomerQrPassCard({
   customer,
   bankName,
   canvasId = 'customer-qr-pass-canvas',
-  toast,
 }) {
   if (!customer?._id) return null
 
@@ -19,13 +18,10 @@ export default function CustomerQrPassCard({
 
   const handlePrint = () => {
     window.print()
-    if (toast) {
-      toast.info('Thermal QR pass dispatched to printer.', 'Thermal Printer', 2400)
-    }
   }
 
   const handleShare = () => {
-    shareCustomerQrOnWhatsapp({ customer, bankName, canvasId, toast })
+    shareCustomerQrOnWhatsapp({ customer, bankName, canvasId })
   }
 
   return (
