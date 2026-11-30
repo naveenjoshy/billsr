@@ -88,7 +88,10 @@ export async function getAgentHome(req, res) {
 
   // Also fetch assigned route customers and available schemes
   const [assignedCustomers, bankSchemes] = await Promise.all([
-    Customer.find({ agent_id: agent._id }).select('name shop_name address phone location').sort({ name: 1 }).lean(),
+    Customer.find({ agent_id: agent._id })
+      .select('name shop_name address phone location status is_approved approval_status pending_update')
+      .sort({ name: 1 })
+      .lean(),
     Scheme.find({ bank_id: agent.bank_id, status: 'A' })
       .select('scheme_name scheme_description receipt_config permitted_operation default_monthly_target')
       .lean(),
@@ -358,7 +361,7 @@ export async function createAgentTransaction(req, res) {
 
   // Scheme verification: verify customer is enrolled in this scheme
   let finalSchemeId = schemeId
-  let activeScheme = null
+  let activeScheme
 
   const enrolledCustomerSchemes = await CustomerScheme.find({ customer_id: customerId }).populate('scheme_id').lean()
 
