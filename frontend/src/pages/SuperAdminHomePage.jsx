@@ -3,6 +3,7 @@ import './SuperAdminHomePage.css'
 import UserMenu from '../components/UserMenu'
 import OnboardBank from '../components/OnboardBank'
 import GlobalSecurityLogs from '../components/GlobalSecurityLogs'
+import BankPagination from '../components/BankPagination'
 import { extendBankLicense, getBanks, setBankSuspension } from '../services/adminService'
 import onboardIcon from '../assets/super-admin/onboard.svg'
 import bankStatIcon from '../assets/super-admin/stat-banks.svg'
@@ -18,7 +19,6 @@ import moreIcon from '../assets/super-admin/more.svg'
 import tableExtendIcon from '../assets/super-admin/table-action-extend.svg'
 import tableManageIcon from '../assets/super-admin/table-action-manage.svg'
 import tableNoticeIcon from '../assets/super-admin/table-action-notice.svg'
-import paginationIcon from '../assets/super-admin/pagination.svg'
 import authorityIcon from '../assets/super-admin/license-authority.svg'
 import confirmIcon from '../assets/super-admin/authority-confirm.svg'
 import suspendIcon from '../assets/super-admin/authority-suspend.svg'
@@ -601,33 +601,12 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
                 </tbody>
               </table>
             </div>
-            <div className="admin-table-footer">
-              <span>
-                Displaying {filteredBanks.length ? `${pageStart + 1}–${pageStart + visibleBanks.length}` : '0'} of {filteredBanks.length} Registered Financial Institutions
-              </span>
-              <div className="admin-pagination" aria-label="Registry pages">
-                {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => (
-                  <button
-                    aria-current={number === currentPage ? 'page' : undefined}
-                    className={number === currentPage ? 'is-current' : ''}
-                    key={number}
-                    onClick={() => setPage(number)}
-                    type="button"
-                  >
-                    {number}
-                  </button>
-                ))}
-                <button
-                  className="admin-next-page"
-                  disabled={currentPage === pageCount}
-                  onClick={() => setPage(currentPage + 1)}
-                  type="button"
-                  aria-label="Next page"
-                >
-                  <img src={paginationIcon} alt="" />
-                </button>
-              </div>
-            </div>
+            <BankPagination
+              summary={`Displaying ${filteredBanks.length ? `${pageStart + 1}–${pageStart + visibleBanks.length}` : '0'} of ${filteredBanks.length} Registered Financial Institutions`}
+              page={currentPage}
+              totalPages={pageCount}
+              onPageChange={setPage}
+            />
           </div>
         </section>
           </>

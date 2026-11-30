@@ -730,44 +730,6 @@
   text-align: center;
 }
 
-.admin-table-footer {
-  align-items: center;
-  color: #94a3b8;
-  display: flex;
-  font-size: 10px;
-  justify-content: space-between;
-  margin-top: 12px;
-}
-
-.admin-pagination {
-  align-items: center;
-  display: flex;
-  gap: 4px;
-}
-
-.admin-pagination button {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 2px;
-  color: #182232;
-  cursor: pointer;
-  display: flex;
-  font: inherit;
-  font-size: 10px;
-  height: 32px;
-  justify-content: center;
-  min-width: 32px;
-}
-
-.admin-pagination button.is-current {
-  background: #f1f5f9;
-}
-
-.admin-pagination .admin-next-page {
-  min-width: 28px;
-}
-
 @keyframes adminAuthorityEnter {
   from {
     opacity: 0;
@@ -1205,11 +1167,6 @@
     text-overflow: ellipsis;
   }
 
-  .admin-table-footer {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
-  }
 }
 
 .admin-modal-backdrop {
@@ -1609,33 +1566,6 @@
 [data-theme='dark'] .admin-row-action-primary:hover,
 .dark .admin-row-action-primary:hover {
   background: #982608;
-}
-
-[data-theme='dark'] .admin-table-footer,
-.dark .admin-table-footer {
-  color: #64748b;
-}
-
-[data-theme='dark'] .admin-pagination button,
-.dark .admin-pagination button {
-  color: #cbd5e1;
-}
-
-[data-theme='dark'] .admin-pagination button:hover,
-.dark .admin-pagination button:hover {
-  background: #141f33;
-  color: #ffffff;
-}
-
-[data-theme='dark'] .admin-pagination button.is-current,
-.dark .admin-pagination button.is-current {
-  background: #1e293b;
-  color: #ffffff;
-}
-
-[data-theme='dark'] .admin-pagination img,
-.dark .admin-pagination img {
-  filter: brightness(1.6);
 }
 
 /* ==========================================================================
