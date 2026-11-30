@@ -30,6 +30,9 @@ const moneyShort = (val) =>
     maximumFractionDigits: 0,
   })}`
 
+const isCustomerApproved = (cust) =>
+  Boolean(cust && cust.isApproved !== false && cust.status !== 'P')
+
 export default function AgentTransactionPage({
   user,
   initialCustomerId,
@@ -78,13 +81,21 @@ export default function AgentTransactionPage({
         if (custs.length > 0 && initialCustomerId) {
           const match = custs.find((c) => c._id === initialCustomerId)
           if (match) {
-            setSelectedCustomerId(match._id)
-            if (match.enrolledSchemes && match.enrolledSchemes.length > 0) {
-              setSelectedSchemeId(match.enrolledSchemes[0].schemeId || match.enrolledSchemes[0]._id)
-            } else if (match.schemeId) {
-              setSelectedSchemeId(match.schemeId)
-            } else if (res.schemes?.length > 0) {
-              setSelectedSchemeId(res.schemes[0]._id)
+            if (!isCustomerApproved(match)) {
+              setSelectedCustomerId('')
+              toast.error(
+                `Customer "${match.name}" is pending bank approval. Transactions are permitted once approved.`,
+                'Pending Approval',
+              )
+            } else {
+              setSelectedCustomerId(match._id)
+              if (match.enrolledSchemes && match.enrolledSchemes.length > 0) {
+                setSelectedSchemeId(match.enrolledSchemes[0].schemeId || match.enrolledSchemes[0]._id)
+              } else if (match.schemeId) {
+                setSelectedSchemeId(match.schemeId)
+              } else if (res.schemes?.length > 0) {
+                setSelectedSchemeId(res.schemes[0]._id)
+              }
             }
           } else {
             setSelectedCustomerId('')
@@ -189,6 +200,13 @@ export default function AgentTransactionPage({
   const handleSelectCustomer = useCallback(
     (cust) => {
       if (!cust) return
+      if (!isCustomerApproved(cust)) {
+        toast.error(
+          `Customer "${cust.name}" is pending bank approval. Transactions are permitted once approved.`,
+          'Pending Approval',
+        )
+        return
+      }
       setSelectedCustomerId(cust._id)
       setCompletedTx(null)
       setIsSearchOpen(false)
@@ -202,7 +220,7 @@ export default function AgentTransactionPage({
         setSelectedSchemeId(agentData.schemes[0]._id)
       }
     },
-    [agentData],
+    [agentData, toast],
   )
 
   const handleQrScanSuccess = useCallback(
@@ -215,6 +233,13 @@ export default function AgentTransactionPage({
       const match = agentData?.customers?.find((c) => c._id === customerId)
       if (!match) {
         toast.error('Scanned customer was not found in your assigned route.', 'Customer Not Found')
+        return
+      }
+      if (!isCustomerApproved(match)) {
+        toast.error(
+          `Customer "${match.name}" is pending bank approval. Transactions are permitted once approved.`,
+          'Pending Approval',
+        )
         return
       }
       setIsQrScannerOpen(false)
@@ -517,11 +542,12 @@ export default function AgentTransactionPage({
                       <div className="agent-tx-search-list">
                         {searchResults.map((cust) => {
                           const isSelected = cust._id === selectedCustomerId
+                          const approved = isCustomerApproved(cust)
                           const initial = (cust.name || 'C').charAt(0).toUpperCase()
                           return (
                             <div
                               key={cust._id}
-                              className={`agent-tx-search-item ${isSelected ? 'is-selected' : ''}`}
+                              className={`agent-tx-search-item ${isSelected ? 'is-selected' : ''} ${!approved ? 'is-pending-approval' : ''}`}
                               onClick={() => handleSelectCustomer(cust)}
                               role="option"
                               aria-selected={isSelected}
@@ -537,6 +563,9 @@ export default function AgentTransactionPage({
                               <div className="agent-tx-item-info">
                                 <div className="agent-tx-item-name-row">
                                   <strong className="agent-tx-item-name">{cust.name}</strong>
+                                  {!approved && (
+                                    <span className="agent-tx-pending-badge">Pending Approval</span>
+                                  )}
                                   {isSelected && (
                                     <span className="agent-tx-item-selected-tag">Selected</span>
                                   )}
@@ -660,11 +689,12 @@ export default function AgentTransactionPage({
                       <div className="agent-tx-pending-list">
                         {pendingTodayCustomers.map((cust) => {
                           const initial = (cust.name || 'C').charAt(0).toUpperCase()
+                          const approved = isCustomerApproved(cust)
                           return (
                             <button
                               key={cust._id}
                               type="button"
-                              className="agent-tx-pending-item"
+                              className={`agent-tx-pending-item ${!approved ? 'is-pending-approval' : ''}`}
                               onClick={() => handleSelectCustomer(cust)}
                             >
                               <div className="agent-tx-item-avatar">{initial}</div>
@@ -674,6 +704,9 @@ export default function AgentTransactionPage({
                                   {cust.shopName || cust.accountNo || 'Individual Account'}
                                 </span>
                               </div>
+                              {!approved && (
+                                <span className="agent-tx-pending-badge">Pending Approval</span>
+                              )}
                               <span className="agent-tx-pending-chevron" aria-hidden="true">›</span>
                             </button>
                           )

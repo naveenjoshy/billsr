@@ -1187,3 +1187,25 @@
   border-color: #334155;
   color: #f8fafc;
 }
+
+.agent-tx-pending-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+[data-theme='dark'] .agent-tx-pending-badge,
+.dark .agent-tx-pending-badge {
+  color: #fbbf24;
+}
+
+.agent-tx-pending-item.is-pending-approval,
+.agent-tx-search-item.is-pending-approval {
+  opacity: 0.78;
+}

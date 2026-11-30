@@ -17,6 +17,8 @@ export default function CustomerCardModal({
 }) {
   if (!customer) return null
 
+  const isApproved = customer.isApproved !== false && customer.status !== 'P'
+
   const enrolledSchemes =
     customer.enrolledSchemes && customer.enrolledSchemes.length > 0
       ? customer.enrolledSchemes
@@ -57,6 +59,11 @@ export default function CustomerCardModal({
               </span>
               {customer.phone && (
                 <span className="cust-card-phone">📞 {customer.phone}</span>
+              )}
+              {!isApproved && (
+                <span className="cust-card-pending-badge">
+                  Pending Approval — Transactions locked until bank approves
+                </span>
               )}
             </div>
           </div>
@@ -134,6 +141,8 @@ export default function CustomerCardModal({
           <button
             type="button"
             className="customer-btn btn-transact"
+            disabled={!isApproved}
+            title={!isApproved ? 'Transactions permitted only after bank approval' : 'Make New Transaction'}
             onClick={() => onTransact(customer)}
           >
             <span>Transaction</span>

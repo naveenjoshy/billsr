@@ -130,6 +130,9 @@ async function seed() {
           shop_name: def.shop_name,
           address: def.address,
           phone: def.phone,
+          status: 'A',
+          is_approved: true,
+          approval_status: 'APPROVED',
           location: { type: 'Point', coordinates: [76.95, 10.02] },
         })
       }

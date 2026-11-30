@@ -305,6 +305,9 @@ export async function getAgentHome(req, res) {
         receiptConfig: primaryScheme?.receiptConfig || null,
         permittedOperation: primaryScheme?.permittedOperation || 'A',
         enrolledSchemes: enrolledSchemes.length > 0 ? enrolledSchemes : (primaryScheme ? [primaryScheme] : []),
+        status: c.status || 'A',
+        approvalStatus: c.pending_update != null ? 'PENDING_UPDATE' : (c.approval_status || 'APPROVED'),
+        isApproved: c.status === 'A' || (c.is_approved === true && c.status !== 'P' && c.status !== 'I' && c.status !== 'R'),
       }
     }).sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })),
     schemes: bankSchemes.map((s) => ({
@@ -1136,7 +1139,7 @@ export async function getAgentCustomersList(req, res) {
         schemeTargets: Object.fromEntries(enrolledSchemes.map((s) => [s.schemeId, s.monthlyTarget])),
         status: c.status || 'A',
         approvalStatus: c.pending_update != null ? 'PENDING_UPDATE' : (c.approval_status || 'APPROVED'),
-        isApproved: c.is_approved !== false && c.status !== 'P',
+        isApproved: c.status === 'A' || (c.is_approved === true && c.status !== 'P' && c.status !== 'I' && c.status !== 'R'),
         pendingUpdate: c.pending_update || null,
         stats,
       }

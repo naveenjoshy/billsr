@@ -327,15 +327,15 @@ export default function AgentHomePage({ user, onLoggedOut }) {
     const isCash = selectedTx.mode === 'C'
     const txDate = selectedTx.at
       ? new Date(selectedTx.at)
-          .toLocaleString('en-IN', {
-            year: 'numeric',
-            month: 'short',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: true,
-          })
-          .toUpperCase()
+        .toLocaleString('en-IN', {
+          year: 'numeric',
+          month: 'short',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        })
+        .toUpperCase()
       : 'TODAY'
     const customerAcct = `#1042-${String(selectedTx.customerId || '9981').slice(-4)}-01`
     const aName = homeData?.agent?.name || user?.name || 'Collection Agent'
@@ -441,15 +441,14 @@ export default function AgentHomePage({ user, onLoggedOut }) {
 
           {/* Hero Amount Banner - Color-coded by state */}
           <div
-            className={`agent-tx-hero-banner ${
-              selectedTx.statusCode === 'P' || selectedTx.status === 'Pending Cancellation'
-                ? 'is-pending-cancel'
-                : selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled'
-                  ? 'is-cancelled'
-                  : selectedTx.type === 'W'
-                    ? 'is-payout'
-                    : 'is-deposit'
-            }`}
+            className={`agent-tx-hero-banner ${selectedTx.statusCode === 'P' || selectedTx.status === 'Pending Cancellation'
+              ? 'is-pending-cancel'
+              : selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled'
+                ? 'is-cancelled'
+                : selectedTx.type === 'W'
+                  ? 'is-payout'
+                  : 'is-deposit'
+              }`}
           >
             <div className="agent-tx-hero-amount">
               <span className="agent-tx-hero-sign">{selectedTx.type === 'W' ? '-' : '+'}</span>
@@ -463,13 +462,12 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                 {selectedTx.mode === 'T' ? 'Bank Transfer' : 'Cash in Hand'}
               </span>
               <span
-                className={`agent-status-tag ${
-                  selectedTx.statusCode === 'P' || selectedTx.status === 'Pending Cancellation'
-                    ? 'tag-pending-cancel'
-                    : selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled'
-                      ? 'tag-cancelled'
-                      : 'tag-completed'
-                }`}
+                className={`agent-status-tag ${selectedTx.statusCode === 'P' || selectedTx.status === 'Pending Cancellation'
+                  ? 'tag-pending-cancel'
+                  : selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled'
+                    ? 'tag-cancelled'
+                    : 'tag-completed'
+                  }`}
               >
                 {selectedTx.statusCode === 'P' || selectedTx.status === 'Pending Cancellation'
                   ? 'Pending Cancellation'
@@ -510,13 +508,13 @@ export default function AgentHomePage({ user, onLoggedOut }) {
               <span className="agent-tx-value">
                 {selectedTx.at
                   ? new Date(selectedTx.at).toLocaleString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      hour12: true,
-                    })
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: true,
+                  })
                   : '—'}
               </span>
             </div>
@@ -988,7 +986,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                     <span className="agent-stat-primary" data-node-id="4:1719">{money(hold?.held)}</span>
                   </div>
                   <div className="agent-stat-col text-right" data-node-id="4:1720">
-                    <span className="agent-stat-caption" data-node-id="4:1722">HARD LIMIT</span>
+                    <span className="agent-stat-caption" data-node-id="4:1722">LIMIT</span>
                     <span className="agent-stat-secondary" data-node-id="4:1723">{money(hold?.limit)}</span>
                   </div>
                 </div>
@@ -1034,7 +1032,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                 <div className="agent-kpi-card" data-node-id="4:1765">
                   <div className="agent-kpi-head" data-node-id="4:1766">
                     <img src={cashInHandIcon} alt="" width="12.67" height="12" data-node-id="4:1767" />
-                    <span className="agent-kpi-label text-indigo" data-node-id="4:1770">Cash In Hand</span>
+                    <span className="agent-kpi-label text-indigo" data-node-id="4:1770">Net Bal</span>
                   </div>
                   <span className={`agent-kpi-val ${(today?.net ?? 0) >= 0 ? 'text-emerald' : 'text-red'}`} data-node-id="4:1774">
                     {(today?.net ?? 0) >= 0 ? '+' : '-'}₹{Math.abs(today?.net ?? 0).toLocaleString('en-IN')}
@@ -1086,7 +1084,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                       <img src={printSlipIcon} alt="" width="15" height="16.67" data-node-id="4:1808" />
                     </div>
                     <span className="agent-action-label" data-node-id="4:1811">
-                      Print<br />Slip
+                      Last<br />Slip
                     </span>
                   </button>
 
@@ -1278,13 +1276,12 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                                 {/* Hide Completed status badge on agent home page as requested */}
                                 {!isCompleted && (
                                   <span
-                                    className={`agent-status-tag ${
-                                      isPendingCancel
-                                        ? 'tag-pending-cancel'
-                                        : isCancelled
-                                          ? 'tag-cancelled'
-                                          : 'tag-pending'
-                                    }`}
+                                    className={`agent-status-tag ${isPendingCancel
+                                      ? 'tag-pending-cancel'
+                                      : isCancelled
+                                        ? 'tag-cancelled'
+                                        : 'tag-pending'
+                                      }`}
                                   >
                                     {isPendingCancel ? 'Pending' : isCancelled ? 'Cancelled' : item.status}
                                   </span>
@@ -1353,18 +1350,16 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                             </div>
                             <div className="agent-vendor-right">
                               <span
-                                className={`agent-vendor-amount ${
-                                  item.type === 'W' ? 'text-rust' : ''
-                                }`}
+                                className={`agent-vendor-amount ${item.type === 'W' ? 'text-rust' : ''
+                                  }`}
                               >
                                 {item.type === 'W' ? '-' : '+'}
                                 {money(item.amount)}
                               </span>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                 <span
-                                  className={`agent-status-tag ${
-                                    isNext ? 'tag-next' : 'tag-pending'
-                                  }`}
+                                  className={`agent-status-tag ${isNext ? 'tag-next' : 'tag-pending'
+                                    }`}
                                 >
                                   {item.status}
                                 </span>

@@ -89,6 +89,28 @@
   justify-content: center;
 }
 
+.cust-card-actions .customer-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cust-card-pending-badge {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+[data-theme='dark'] .cust-card-pending-badge,
+.dark .cust-card-pending-badge {
+  color: #fbbf24;
+}
+
 [data-theme='dark'] .cust-card-metrics,
 [data-theme='dark'] .cust-card-scheme-row,
 .dark .cust-card-metrics,

@@ -356,6 +356,23 @@
   flex-shrink: 0;
 }
 
+.customer-pending-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+[data-theme='dark'] .customer-pending-pill,
+.dark .customer-pending-pill {
+  color: #fbbf24;
+}
+
 /* Customer Details Popup Modal */
 .cust-detail-modal {
   display: flex;

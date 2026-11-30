@@ -403,6 +403,7 @@ export default function AgentCustomersPage({
             <div className="agent-customers-list">
               {filteredCustomers.map((cust) => {
                 const initial = (cust.name || 'C').charAt(0).toUpperCase()
+                const isPendingApproval = cust.isApproved === false || cust.status === 'P'
 
                 return (
                   <button
@@ -418,6 +419,9 @@ export default function AgentCustomersPage({
                         {cust.shopName || 'Individual Account'}
                       </span>
                     </div>
+                    {isPendingApproval && (
+                      <span className="customer-pending-pill">Pending Approval</span>
+                    )}
                     <span className="customer-compact-chevron" aria-hidden="true">›</span>
                   </button>
                 )
