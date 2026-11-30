@@ -1,11 +1,14 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { getAgentHome, createAgentTransaction } from '../services/agentService'
 import { useToast } from '../context/ToastContext'
 import AgentTransactionConfirmationPage from './AgentTransactionConfirmationPage'
+import QrScannerModal from '../components/QrScannerModal'
+import { decodeCustomerQr } from '../utils/qrPayload'
 import './AgentTransactionpage.css'
 import './AgentTransactionPage.css'
 
 // Agent Transaction Figma Assets
+import scanQrIcon from '../assets/agent/scan-qr.svg'
 import txMerchantStoreIcon from '../assets/agent/tx-merchant-store.svg'
 import txDepositArrowIcon from '../assets/agent/tx-deposit-arrow.svg'
 import txWithdrawArrowIcon from '../assets/agent/tx-withdraw-arrow.svg'
@@ -52,6 +55,7 @@ export default function AgentTransactionPage({
 
   // Transaction Selection State - Do not select customer by default unless explicitly passed
   const [selectedCustomerId, setSelectedCustomerId] = useState(initialCustomerId || '')
+  const [isQrScannerOpen, setIsQrScannerOpen] = useState(false)
   const [selectedSchemeId, setSelectedSchemeId] = useState('')
   const [transactType, setTransactType] = useState(initialType || 'D') // 'D' = Deposit, 'W' = Withdraw
   const [transactMode, setTransactMode] = useState(initialMode || 'C') // 'C' = Cash, 'T' = Transfer
@@ -126,14 +130,29 @@ export default function AgentTransactionPage({
     const list = !q
       ? agentData.customers
       : agentData.customers.filter((c) => {
-          const name = (c.name || '').toLowerCase()
-          const shop = (c.shopName || '').toLowerCase()
-          const phone = (c.phone || '').toLowerCase()
-          const acct = (c.accountNo || '').toLowerCase()
-          return name.includes(q) || shop.includes(q) || phone.includes(q) || acct.includes(q)
-        })
+        const name = (c.name || '').toLowerCase()
+        const shop = (c.shopName || '').toLowerCase()
+        const phone = (c.phone || '').toLowerCase()
+        const acct = (c.accountNo || '').toLowerCase()
+        return name.includes(q) || shop.includes(q) || phone.includes(q) || acct.includes(q)
+      })
     return [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
   }, [agentData, customerSearchQuery])
+
+  // Customers who have NOT made a transaction today, sorted alphabetically (A-Z)
+  const pendingTodayCustomers = useMemo(() => {
+    if (!agentData?.customers) return []
+    const paidTodayIds = new Set(
+      (agentData.todayTransactions || [])
+        .filter((t) => t.statusCode !== 'C')
+        .map((t) => String(t.customerId || '')),
+    )
+    return agentData.customers
+      .filter((c) => !paidTodayIds.has(String(c._id)))
+      .sort((a, b) =>
+        (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }),
+      )
+  }, [agentData])
 
   // Active Customer Object
   const currentCustomer = useMemo(() => {
@@ -167,21 +186,43 @@ export default function AgentTransactionPage({
   }, [currentCustomer, availableCustomerSchemes, selectedSchemeId])
 
   // Select a customer from search results
-  const handleSelectCustomer = (cust) => {
-    if (!cust) return
-    setSelectedCustomerId(cust._id)
-    setCompletedTx(null)
-    setIsSearchOpen(false)
-    setCustomerSearchQuery('')
+  const handleSelectCustomer = useCallback(
+    (cust) => {
+      if (!cust) return
+      setSelectedCustomerId(cust._id)
+      setCompletedTx(null)
+      setIsSearchOpen(false)
+      setCustomerSearchQuery('')
 
-    if (cust.enrolledSchemes && cust.enrolledSchemes.length > 0) {
-      setSelectedSchemeId(cust.enrolledSchemes[0].schemeId || cust.enrolledSchemes[0]._id)
-    } else if (cust.schemeId) {
-      setSelectedSchemeId(cust.schemeId)
-    } else if (agentData?.schemes?.length > 0) {
-      setSelectedSchemeId(agentData.schemes[0]._id)
-    }
-  }
+      if (cust.enrolledSchemes && cust.enrolledSchemes.length > 0) {
+        setSelectedSchemeId(cust.enrolledSchemes[0].schemeId || cust.enrolledSchemes[0]._id)
+      } else if (cust.schemeId) {
+        setSelectedSchemeId(cust.schemeId)
+      } else if (agentData?.schemes?.length > 0) {
+        setSelectedSchemeId(agentData.schemes[0]._id)
+      }
+    },
+    [agentData],
+  )
+
+  const handleQrScanSuccess = useCallback(
+    (rawText) => {
+      const customerId = decodeCustomerQr(rawText)
+      if (!customerId) {
+        toast.error('Unrecognized QR code. Scan a valid Billsr customer pass.', 'Invalid QR')
+        return
+      }
+      const match = agentData?.customers?.find((c) => c._id === customerId)
+      if (!match) {
+        toast.error('Scanned customer was not found in your assigned route.', 'Customer Not Found')
+        return
+      }
+      setIsQrScannerOpen(false)
+      handleSelectCustomer(match)
+      toast.success(`Selected ${match.name}`, 'QR Scanned', 1800)
+    },
+    [agentData, handleSelectCustomer, toast],
+  )
 
   // Handle Amount Input Change
   const handleAmountChange = (newVal) => {
@@ -312,10 +353,10 @@ export default function AgentTransactionPage({
                 enrolledSchemes: c.enrolledSchemes?.map((s) =>
                   (s.schemeId || s._id) === activeSchemeId
                     ? {
-                        ...s,
-                        balance: tx.newBalance,
-                        collectedMonth: isDeposit ? (s.collectedMonth ?? 0) + parsedAmount : (s.collectedMonth ?? 0),
-                      }
+                      ...s,
+                      balance: tx.newBalance,
+                      collectedMonth: isDeposit ? (s.collectedMonth ?? 0) + parsedAmount : (s.collectedMonth ?? 0),
+                    }
                     : s,
                 ),
               }
@@ -389,49 +430,62 @@ export default function AgentTransactionPage({
             </div>
           ) : (
             <>
-              {/* Customer Search Bar (Figma Node 4:4856 Enhancement) */}
+              {/* Customer Search Bar + QR Scan Button */}
               <section className="agent-tx-search-section" ref={searchContainerRef}>
-                <div className="agent-tx-search-input-wrap">
-                  <svg
-                    className="agent-tx-search-icon"
-                    width="17"
-                    height="17"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <circle cx="11" cy="11" r="8" />
-                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                  </svg>
-                  <input
-                    type="text"
-                    className="agent-tx-search-input"
-                    placeholder="Search Customer name or shop name..."
-                    value={customerSearchQuery}
-                    onChange={(e) => {
-                      setCustomerSearchQuery(e.target.value)
-                      setIsSearchOpen(true)
-                    }}
-                    onFocus={() => setIsSearchOpen(true)}
-                    aria-label="Search customer or shop name"
-                  />
-                  {customerSearchQuery && (
-                    <button
-                      type="button"
-                      className="agent-tx-search-clear-btn"
-                      onClick={() => {
-                        setCustomerSearchQuery('')
-                      }}
-                      title="Clear search"
-                      aria-label="Clear search"
+                <div className="agent-tx-search-bar-row">
+                  <div className="agent-tx-search-input-wrap">
+                    <svg
+                      className="agent-tx-search-icon"
+                      width="17"
+                      height="17"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
                     >
-                      ✕
-                    </button>
-                  )}
+                      <circle cx="11" cy="11" r="8" />
+                      <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                    </svg>
+                    <input
+                      type="text"
+                      className="agent-tx-search-input"
+                      placeholder="Search Customer name or shop name..."
+                      value={customerSearchQuery}
+                      onChange={(e) => {
+                        setCustomerSearchQuery(e.target.value)
+                        setIsSearchOpen(true)
+                      }}
+                      onFocus={() => setIsSearchOpen(true)}
+                      aria-label="Search customer or shop name"
+                    />
+                    {customerSearchQuery && (
+                      <button
+                        type="button"
+                        className="agent-tx-search-clear-btn"
+                        onClick={() => {
+                          setCustomerSearchQuery('')
+                        }}
+                        title="Clear search"
+                        aria-label="Clear search"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="agent-tx-scan-qr-btn"
+                    onClick={() => setIsQrScannerOpen(true)}
+                    title="Scan customer QR code"
+                    aria-label="Scan customer QR code"
+                  >
+                    <img src={scanQrIcon} alt="" width="18" height="18" />
+                    <span>Scan QR</span>
+                  </button>
                 </div>
 
                 {/* Search Results Dropdown */}
@@ -575,19 +629,59 @@ export default function AgentTransactionPage({
                   </div>
                 </section>
               ) : (
-                <section className="agent-tx-card no-customer-card">
-                  <div className="no-customer-top">
-                    <div className="no-customer-icon-wrap">
-                      <img src={txMerchantStoreIcon} alt="" width="30" height="30" />
+                <>
+                  <section className="agent-tx-card no-customer-card">
+                    <div className="no-customer-top">
+                      <div className="no-customer-icon-wrap">
+                        <img src={txMerchantStoreIcon} alt="" width="30" height="30" />
+                      </div>
+                      <div className="no-customer-text">
+                        <h3 className="no-customer-title">Select a  Customer</h3>
+                        <p className="no-customer-desc">
+                          Search above, scan a customer QR code, or pick from list of Costomers not made collection today.
+                        </p>
+                      </div>
                     </div>
-                    <div className="no-customer-text">
-                      <h3 className="no-customer-title">No Customer Selected</h3>
-                      <p className="no-customer-desc">
-                        Search by customer name or shop name above to select a merchant.
-                      </p>
+                  </section>
+
+                  <section className="agent-tx-pending-section">
+                    <div className="agent-tx-pending-header">
+                      <h3 className="agent-tx-pending-title">Pending Today</h3>
+                      <span className="agent-tx-pending-count">
+                        {pendingTodayCustomers.length} remaining
+                      </span>
                     </div>
-                  </div>
-                </section>
+
+                    {pendingTodayCustomers.length === 0 ? (
+                      <div className="agent-tx-pending-empty">
+                        All assigned customers have a transaction recorded today.
+                      </div>
+                    ) : (
+                      <div className="agent-tx-pending-list">
+                        {pendingTodayCustomers.map((cust) => {
+                          const initial = (cust.name || 'C').charAt(0).toUpperCase()
+                          return (
+                            <button
+                              key={cust._id}
+                              type="button"
+                              className="agent-tx-pending-item"
+                              onClick={() => handleSelectCustomer(cust)}
+                            >
+                              <div className="agent-tx-item-avatar">{initial}</div>
+                              <div className="agent-tx-pending-info">
+                                <strong className="agent-tx-pending-name">{cust.name}</strong>
+                                <span className="agent-tx-pending-shop">
+                                  {cust.shopName || cust.accountNo || 'Individual Account'}
+                                </span>
+                              </div>
+                              <span className="agent-tx-pending-chevron" aria-hidden="true">›</span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </section>
+                </>
               )}
 
               {/* 2–5. Transaction Controls & Details - Only shown after a customer is selected */}
@@ -595,182 +689,182 @@ export default function AgentTransactionPage({
                 <>
                   {/* 2. Dual Mode Switchers: Deposit vs Withdraw & Cash vs Transfer (Figma Node 4:4903) */}
                   <section className="agent-tx-switchers-row" data-node-id="4:4903">
-                {/* Transaction Type Switcher */}
-                <div className="agent-tx-toggle-group" role="group" aria-label="Transaction Type Switcher">
-                  <button
-                    type="button"
-                    className={`agent-tx-toggle-btn ${effectiveTransactType === 'D' ? 'active-deposit' : 'inactive-type'}`}
-                    onClick={() => {
-                      setTransactType('D')
-                      setCompletedTx(null)
-                    }}
-                    disabled={isSubmitting}
-                    data-node-id="4:4904"
-                  >
-                    <img src={txDepositArrowIcon} alt="" width="14" height="14" />
-                    <span>Deposit</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`agent-tx-toggle-btn ${!isWithdrawalEnabled
-                      ? 'disabled-withdraw'
-                      : effectiveTransactType === 'W'
-                        ? 'active-withdraw'
-                        : 'inactive-type'
-                      }`}
-                    onClick={() => {
-                      if (!isWithdrawalEnabled) {
-                        toast.info(
-                          `Withdrawal is not enabled for ${currentScheme?.name || 'this scheme'} (Deposit Only).`,
-                          'Withdrawal Disabled',
-                          2500,
-                        )
-                        return
-                      }
-                      setTransactType('W')
-                      setCompletedTx(null)
-                    }}
-                    disabled={isSubmitting || !isWithdrawalEnabled}
-                    title={
-                      !isWithdrawalEnabled
-                        ? 'Withdrawals are disabled for this scheme (Deposit Only)'
-                        : 'Withdraw [W]'
-                    }
-                    data-node-id="4:4910"
-                  >
-                    <img src={txWithdrawArrowIcon} alt="" width="14" height="14" />
-                    <span>Withdraw</span>
-                    {!isWithdrawalEnabled && (
-                      <span className="tx-lock-pill" title="Withdrawals Disabled">
-                        Disabled
-                      </span>
-                    )}
-                  </button>
-                </div>
-
-                {/* Transaction Mode Switcher */}
-                <div className="agent-tx-toggle-group" role="group" aria-label="Transaction Mode Switcher">
-                  <button
-                    type="button"
-                    className={`agent-tx-toggle-btn ${transactMode === 'C' ? 'active-cash' : 'inactive-channel'}`}
-                    onClick={() => {
-                      setTransactMode('C')
-                      setCompletedTx(null)
-                    }}
-                    disabled={isSubmitting}
-                    data-node-id="4:4916"
-                  >
-                    <img src={txCashIcon} alt="" width="15" height="15" />
-                    <span>Cash</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`agent-tx-toggle-btn ${transactMode === 'T' ? 'active-transfer' : 'inactive-channel'}`}
-                    onClick={() => {
-                      setTransactMode('T')
-                      setCompletedTx(null)
-                    }}
-                    disabled={isSubmitting}
-                    data-node-id="4:4921"
-                  >
-                    <img src={txTransferIcon} alt="" width="15" height="15" />
-                    <span>Transfer</span>
-                  </button>
-                </div>
-              </section>
-
-              {/* 3. Momentum & Target Tracker (Figma Node 4:4927) - Shown when customer is selected */}
-              {currentCustomer && monthlyTarget > 0 && (
-                <section className="agent-tx-card momentum-card" data-node-id="4:4927">
-                  <div className="momentum-top">
-                    <div className="momentum-metrics">
-                      <span className="momentum-target-label">
-                        {currentScheme?.name ? `${currentScheme.name} Target:` : 'Monthly Target:'}{' '}
-                        <strong>{moneyShort(monthlyTarget)}</strong>
-                      </span>
-                      <span className="momentum-collected-label">
-                        Collected: <strong>{moneyShort(collectedMonth)} ({targetPct}%)</strong>
-                      </span>
+                    {/* Transaction Type Switcher */}
+                    <div className="agent-tx-toggle-group" role="group" aria-label="Transaction Type Switcher">
+                      <button
+                        type="button"
+                        className={`agent-tx-toggle-btn ${effectiveTransactType === 'D' ? 'active-deposit' : 'inactive-type'}`}
+                        onClick={() => {
+                          setTransactType('D')
+                          setCompletedTx(null)
+                        }}
+                        disabled={isSubmitting}
+                        data-node-id="4:4904"
+                      >
+                        <img src={txDepositArrowIcon} alt="" width="14" height="14" />
+                        <span>Deposit</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`agent-tx-toggle-btn ${!isWithdrawalEnabled
+                          ? 'disabled-withdraw'
+                          : effectiveTransactType === 'W'
+                            ? 'active-withdraw'
+                            : 'inactive-type'
+                          }`}
+                        onClick={() => {
+                          if (!isWithdrawalEnabled) {
+                            toast.info(
+                              `Withdrawal is not enabled for ${currentScheme?.name || 'this scheme'} (Deposit Only).`,
+                              'Withdrawal Disabled',
+                              2500,
+                            )
+                            return
+                          }
+                          setTransactType('W')
+                          setCompletedTx(null)
+                        }}
+                        disabled={isSubmitting || !isWithdrawalEnabled}
+                        title={
+                          !isWithdrawalEnabled
+                            ? 'Withdrawals are disabled for this scheme (Deposit Only)'
+                            : 'Withdraw [W]'
+                        }
+                        data-node-id="4:4910"
+                      >
+                        <img src={txWithdrawArrowIcon} alt="" width="14" height="14" />
+                        <span>Withdraw</span>
+                        {!isWithdrawalEnabled && (
+                          <span className="tx-lock-pill" title="Withdrawals Disabled">
+                            Disabled
+                          </span>
+                        )}
+                      </button>
                     </div>
-                  </div>
 
-                  <div className="momentum-progress-track" data-node-id="4:4948">
-                    <div
-                      className="momentum-progress-fill"
-                      style={{ width: `${targetPct}%` }}
-                      data-node-id="4:4949"
-                    />
-                  </div>
-                </section>
-              )}
+                    {/* Transaction Mode Switcher */}
+                    <div className="agent-tx-toggle-group" role="group" aria-label="Transaction Mode Switcher">
+                      <button
+                        type="button"
+                        className={`agent-tx-toggle-btn ${transactMode === 'C' ? 'active-cash' : 'inactive-channel'}`}
+                        onClick={() => {
+                          setTransactMode('C')
+                          setCompletedTx(null)
+                        }}
+                        disabled={isSubmitting}
+                        data-node-id="4:4916"
+                      >
+                        <img src={txCashIcon} alt="" width="15" height="15" />
+                        <span>Cash</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`agent-tx-toggle-btn ${transactMode === 'T' ? 'active-transfer' : 'inactive-channel'}`}
+                        onClick={() => {
+                          setTransactMode('T')
+                          setCompletedTx(null)
+                        }}
+                        disabled={isSubmitting}
+                        data-node-id="4:4921"
+                      >
+                        <img src={txTransferIcon} alt="" width="15" height="15" />
+                        <span>Transfer</span>
+                      </button>
+                    </div>
+                  </section>
 
-              {/* 4. Collection Amount & Projected Balance Card (Figma Node 4:4951) */}
-              <section className="agent-tx-card amount-card" data-node-id="4:4951">
-                <div className="amount-card-header">
-                  <div className="amount-header-title">
-                    <img src={txAmountIcon} alt="" width="16" height="16" />
-                    <h2>{isDeposit ? 'ENTER COLLECTION AMOUNT' : 'ENTER PAYOUT AMOUNT'}</h2>
-                  </div>
-                </div>
+                  {/* 3. Momentum & Target Tracker (Figma Node 4:4927) - Shown when customer is selected */}
+                  {currentCustomer && monthlyTarget > 0 && (
+                    <section className="agent-tx-card momentum-card" data-node-id="4:4927">
+                      <div className="momentum-top">
+                        <div className="momentum-metrics">
+                          <span className="momentum-target-label">
+                            {currentScheme?.name ? `${currentScheme.name} Target:` : 'Monthly Target:'}{' '}
+                            <strong>{moneyShort(monthlyTarget)}</strong>
+                          </span>
+                          <span className="momentum-collected-label">
+                            Collected: <strong>{moneyShort(collectedMonth)} ({targetPct}%)</strong>
+                          </span>
+                        </div>
+                      </div>
 
-                <div className="amount-input-box" data-node-id="4:4970">
-                  <span className="currency-prefix">₹</span>
-                  <input
-                    type="number"
-                    min="1"
-                    step="any"
-                    className="amount-number-input"
-                    value={amount}
-                    onChange={(e) => handleAmountChange(e.target.value)}
-                    placeholder="0"
-                    disabled={isSubmitting}
-                    aria-label="Transaction Amount"
-                  />
-                </div>
+                      <div className="momentum-progress-track" data-node-id="4:4948">
+                        <div
+                          className="momentum-progress-fill"
+                          style={{ width: `${targetPct}%` }}
+                          data-node-id="4:4949"
+                        />
+                      </div>
+                    </section>
+                  )}
 
-                <div className="projected-bal-row" data-node-id="4:4977">
-                  <div className="projected-bal-left">
-                    <span>Balance After:</span>
-                    <strong className={isDeposit ? 'text-emerald' : 'text-rust'}>
-                      {currentCustomer ? money(projectedBalance) : '—'}
-                    </strong>
-                  </div>
-                </div>
-              </section>
+                  {/* 4. Collection Amount & Projected Balance Card (Figma Node 4:4951) */}
+                  <section className="agent-tx-card amount-card" data-node-id="4:4951">
+                    <div className="amount-card-header">
+                      <div className="amount-header-title">
+                        <img src={txAmountIcon} alt="" width="16" height="16" />
+                        <h2>{isDeposit ? 'ENTER COLLECTION AMOUNT' : 'ENTER PAYOUT AMOUNT'}</h2>
+                      </div>
+                    </div>
 
-              {/* 5. Action Controls: Submit Transaction (Figma Node 4:5137) */}
-              <section className="agent-tx-actions-section" data-node-id="4:5137">
-                {isInsufficientBalance && (
-                  <div className="agent-tx-balance-warning">
-                    <span>⚠️ Amount ({money(parsedAmount)}) exceeds available balance ({money(currentLedgerBalance)})</span>
-                  </div>
-                )}
-                <button
-                  type="button"
-                  className={`agent-tx-submit-btn ${!currentCustomer
-                    ? 'is-disabled'
-                    : isDeposit
-                      ? 'is-deposit'
-                      : 'is-withdraw'
-                    }`}
-                  onClick={handleCollectAndPrint}
-                  disabled={!currentCustomer || isSubmitting || isInsufficientBalance}
-                  data-node-id="4:5138"
-                >
-                  <img src={txCollectPrintIcon} alt="" width="20" height="20" />
-                  <span>
-                    {!currentCustomer
-                      ? 'Select Customer to Transact'
-                      : isSubmitting
-                        ? 'Committing to CBS...'
-                        : isInsufficientBalance
-                          ? 'Insufficient Balance for Withdrawal'
-                          : isDeposit
-                            ? 'Collect & Generate Slip'
-                            : 'Disburse & Generate Slip'}
-                  </span>
-                </button>
-              </section>
+                    <div className="amount-input-box" data-node-id="4:4970">
+                      <span className="currency-prefix">₹</span>
+                      <input
+                        type="number"
+                        min="1"
+                        step="any"
+                        className="amount-number-input"
+                        value={amount}
+                        onChange={(e) => handleAmountChange(e.target.value)}
+                        placeholder="0"
+                        disabled={isSubmitting}
+                        aria-label="Transaction Amount"
+                      />
+                    </div>
+
+                    <div className="projected-bal-row" data-node-id="4:4977">
+                      <div className="projected-bal-left">
+                        <span>Balance After:</span>
+                        <strong className={isDeposit ? 'text-emerald' : 'text-rust'}>
+                          {currentCustomer ? money(projectedBalance) : '—'}
+                        </strong>
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* 5. Action Controls: Submit Transaction (Figma Node 4:5137) */}
+                  <section className="agent-tx-actions-section" data-node-id="4:5137">
+                    {isInsufficientBalance && (
+                      <div className="agent-tx-balance-warning">
+                        <span>⚠️ Amount ({money(parsedAmount)}) exceeds available balance ({money(currentLedgerBalance)})</span>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className={`agent-tx-submit-btn ${!currentCustomer
+                        ? 'is-disabled'
+                        : isDeposit
+                          ? 'is-deposit'
+                          : 'is-withdraw'
+                        }`}
+                      onClick={handleCollectAndPrint}
+                      disabled={!currentCustomer || isSubmitting || isInsufficientBalance}
+                      data-node-id="4:5138"
+                    >
+                      <img src={txCollectPrintIcon} alt="" width="20" height="20" />
+                      <span>
+                        {!currentCustomer
+                          ? 'Select Customer to Transact'
+                          : isSubmitting
+                            ? 'Committing to CBS...'
+                            : isInsufficientBalance
+                              ? 'Insufficient Balance for Withdrawal'
+                              : isDeposit
+                                ? 'Collect & Generate Slip'
+                                : 'Disburse & Generate Slip'}
+                      </span>
+                    </button>
+                  </section>
                 </>
               )}
             </>
@@ -787,7 +881,13 @@ export default function AgentTransactionPage({
           onNavigateLedger={onNavigateLedger || onNavigateHome}
         />
       </div>
-    </div>
+
+      <QrScannerModal
+        isOpen={isQrScannerOpen}
+        onClose={() => setIsQrScannerOpen(false)}
+        onScanSuccess={handleQrScanSuccess}
+      />
+    </div >
   )
 }
 

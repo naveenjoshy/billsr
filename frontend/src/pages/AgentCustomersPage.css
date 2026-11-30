@@ -291,6 +291,7 @@
 .customer-name {
   font-size: 15px;
   font-weight: 800;
+  color: var(--cust-text-main, inherit);
   margin: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -328,6 +329,8 @@
   align-items: center;
   gap: 12px;
   text-align: left;
+  color: var(--cust-text-main, inherit);
+  font-family: inherit;
   cursor: pointer;
   padding: 12px 14px;
   transition: transform 0.14s ease, border-color 0.14s ease;
