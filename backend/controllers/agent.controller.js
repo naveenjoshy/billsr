@@ -1039,6 +1039,8 @@ export async function getAgentCustomersList(req, res) {
 
     const schemeBalMap = new Map()
     const custStatsMap = new Map()
+    const now = new Date()
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
 
     allCustomerTxs.forEach((tx) => {
       const cid = String(tx.customer_id)
@@ -1052,6 +1054,8 @@ export async function getAgentCustomersList(req, res) {
         custStatsMap.set(cid, {
           totalDeposits: 0,
           totalWithdrawals: 0,
+          monthCollections: 0,
+          monthTxCount: 0,
           txCount: 0,
           lastTxDate: tx.transact_time || tx.collect_date,
         })
@@ -1059,8 +1063,17 @@ export async function getAgentCustomersList(req, res) {
       const st = custStatsMap.get(cid)
       st.txCount += 1
       const amt = Number(tx.transact_amt) || 0
-      if (tx.transact_type === 'D') st.totalDeposits += amt
-      else if (tx.transact_type === 'W') st.totalWithdrawals += amt
+      const txDate = tx.transact_time || tx.collect_date
+      const isThisMonth = txDate ? new Date(txDate) >= monthStart : false
+      if (tx.transact_type === 'D') {
+        st.totalDeposits += amt
+        if (isThisMonth) {
+          st.monthCollections += amt
+          st.monthTxCount += 1
+        }
+      } else if (tx.transact_type === 'W') {
+        st.totalWithdrawals += amt
+      }
     })
 
     const formattedCustomers = customers.map((c) => {
@@ -1098,7 +1111,14 @@ export async function getAgentCustomersList(req, res) {
         ? enrolledSchemes.reduce((sum, s) => sum + s.balance, 0)
         : (primaryScheme ? primaryScheme.balance : 3210.0)
 
-      const stats = custStatsMap.get(cid) || { totalDeposits: 0, totalWithdrawals: 0, txCount: 0, lastTxDate: null }
+      const stats = custStatsMap.get(cid) || {
+        totalDeposits: 0,
+        totalWithdrawals: 0,
+        monthCollections: 0,
+        monthTxCount: 0,
+        txCount: 0,
+        lastTxDate: null,
+      }
 
       return {
         _id: cid,

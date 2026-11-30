@@ -110,13 +110,17 @@
     visibility: hidden;
   }
 
+  .qr-pass-actions {
+    display: none !important;
+  }
+
   .qr-pass-print-target,
   .qr-pass-print-target * {
     visibility: visible !important;
   }
 
   .qr-pass-print-target {
-    position: absolute;
+    position: fixed;
     left: 0;
     top: 0;
     width: 58mm !important;

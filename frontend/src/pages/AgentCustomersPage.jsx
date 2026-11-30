@@ -10,6 +10,7 @@ import './AgentCustomersPage.css'
 // Navigation & Header Components
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
+import CustomerCardModal from '../components/CustomerCardModal'
 import CustomerQrPassCard from '../components/CustomerQrPassCard'
 import txMerchantStoreIcon from '../assets/agent/tx-merchant-store.svg'
 import txShareWhatsappIcon from '../assets/agent/tx-share-whatsapp.svg'
@@ -50,6 +51,7 @@ export default function AgentCustomersPage({
 
   // Report Modal State
   const [reportingCustomer, setReportingCustomer] = useState(null)
+  const [detailCustomer, setDetailCustomer] = useState(null)
   const [qrCustomer, setQrCustomer] = useState(null)
   const [reportRange, setReportRange] = useState('today') // today, week, month, year, custom
   const [reportStartDate, setReportStartDate] = useState(() => {
@@ -401,123 +403,23 @@ export default function AgentCustomersPage({
             <div className="agent-customers-list">
               {filteredCustomers.map((cust) => {
                 const initial = (cust.name || 'C').charAt(0).toUpperCase()
-                const enrolled = cust.enrolledSchemes || []
 
                 return (
-                  <article key={cust._id} className="agent-customer-card">
-                    <div className="customer-card-top">
-                      <div className="customer-avatar">{initial}</div>
-                      <div className="customer-info-box">
-                        <div className="customer-name-row">
-                          <button
-                            type="button"
-                            className="customer-name-btn"
-                            onClick={() => setQrCustomer(cust)}
-                            title="View & reprint customer QR pass"
-                          >
-                            {cust.name}
-                          </button>
-                          <span className="customer-acct-pill">{cust.accountNo}</span>
-                        </div>
-                        {cust.shopName && (
-                          <div className="customer-shop-name">{cust.shopName}</div>
-                        )}
-                        <div className="customer-meta-row">
-                          <span className="customer-phone">📞 {cust.phone}</span>
-                          {cust.address && (
-                            <span className="customer-address">📍 {cust.address}</span>
-                          )}
-                        </div>
-                      </div>
+                  <button
+                    key={cust._id}
+                    type="button"
+                    className="agent-customer-card agent-customer-compact"
+                    onClick={() => setDetailCustomer(cust)}
+                  >
+                    <div className="customer-avatar">{initial}</div>
+                    <div className="customer-compact-info">
+                      <h2 className="customer-name">{cust.name}</h2>
+                      <span className="customer-shop-name">
+                        {cust.shopName || 'Individual Account'}
+                      </span>
                     </div>
-
-                    {/* Enrolled Schemes & Balances */}
-                    <div className="customer-schemes-section">
-                      <span className="schemes-label">Enrolled Scheme(s):</span>
-                      <div className="schemes-chips-wrap">
-                        {enrolled.length > 0 ? (
-                          enrolled.map((s) => (
-                            <div key={s._id || s.schemeId} className="scheme-tag-chip">
-                              <span className="scheme-tag-name">{s.name || s.schemeName}</span>
-                              <span className="scheme-tag-bal">{money(s.balance)}</span>
-                              {s.monthlyTarget != null && (
-                                <span className="scheme-tag-target" title="Individual Monthly Target">
-                                  {money(s.monthlyTarget)}/Month
-                                </span>
-                              )}
-                            </div>
-                          ))
-                        ) : (
-                          <div className="scheme-tag-chip">
-                            <span className="scheme-tag-name">Daily Pigmy</span>
-                            <span className="scheme-tag-bal">{money(cust.balance)}</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Stats & Total Balance Row */}
-                    <div className="customer-card-stats-row">
-                      <div className="stats-col">
-                        <span className="stats-label">Total Balance</span>
-                        <span className="stats-value text-emerald">
-                          {money(cust.totalBalance ?? cust.balance)}
-                        </span>
-                      </div>
-                      <div className="stats-col">
-                        <span className="stats-label">Total Deposits</span>
-                        <span className="stats-value text-slate">
-                          {money(cust.stats?.totalDeposits || 0)}
-                        </span>
-                      </div>
-                      <div className="stats-col">
-                        <span className="stats-label">Collections</span>
-                        <span className="stats-value text-slate">
-                          {cust.stats?.txCount || 0} Days/Txns
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Action Buttons */}
-                    <div className="customer-card-actions">
-                      <button
-                        type="button"
-                        className="customer-btn btn-statement"
-                        onClick={() => handleOpenReport(cust, 'today')}
-                      >
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                          <polyline points="14 2 14 8 20 8" />
-                          <line x1="16" y1="13" x2="8" y2="13" />
-                          <line x1="16" y1="17" x2="8" y2="17" />
-                          <polyline points="10 9 9 9 8 9" />
-                        </svg>
-                        <span>Statements</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        className="customer-btn btn-edit"
-                        onClick={() => handleOpenEdit(cust)}
-                      >
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                        </svg>
-                        <span>Edit</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        className="customer-btn btn-transact"
-                        onClick={() => {
-                          if (onNavigateTransact) onNavigateTransact(cust._id)
-                        }}
-                      >
-                        <span>Transact</span>
-                      </button>
-                    </div>
-                  </article>
+                    <span className="customer-compact-chevron" aria-hidden="true">›</span>
+                  </button>
                 )
               })}
             </div>
@@ -983,10 +885,34 @@ export default function AgentCustomersPage({
         )}
 
         {/* ============================================================
+            CUSTOMER DETAILS POPUP MODAL
+            ============================================================ */}
+        <CustomerCardModal
+          customer={detailCustomer}
+          onClose={() => setDetailCustomer(null)}
+          onStatement={(cust) => {
+            setDetailCustomer(null)
+            handleOpenReport(cust, 'today')
+          }}
+          onEdit={(cust) => {
+            setDetailCustomer(null)
+            handleOpenEdit(cust)
+          }}
+          onTransact={(cust) => {
+            setDetailCustomer(null)
+            if (onNavigateTransact) onNavigateTransact(cust._id)
+          }}
+          onPrintQr={(cust) => {
+            setDetailCustomer(null)
+            setQrCustomer(cust)
+          }}
+        />
+
+        {/* ============================================================
             CUSTOMER QR PASS REPRINT MODAL
             ============================================================ */}
         {qrCustomer && (
-          <div className="agent-cust-modal-backdrop" onClick={() => setQrCustomer(null)}>
+          <div className="agent-cust-modal-backdrop is-qr-print-modal" onClick={() => setQrCustomer(null)}>
             <div
               className="agent-cust-modal-card"
               onClick={(e) => e.stopPropagation()}

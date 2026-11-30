@@ -320,6 +320,148 @@
   color: #0f766e;
 }
 
+/* Simplified Customer List Card */
+.agent-customer-compact {
+  width: 100%;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+  padding: 12px 14px;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.agent-customer-compact:hover {
+  border-color: #0f766e;
+  transform: translateY(-1px);
+}
+
+.customer-compact-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.customer-compact-chevron {
+  font-size: 20px;
+  line-height: 1;
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+/* Customer Details Popup Modal */
+.cust-detail-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cust-detail-head-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cust-detail-stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.cust-detail-stat-box {
+  background: var(--bg-subtle, #f8fafc);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cust-detail-stat-label {
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.cust-detail-stat-val {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.cust-detail-stat-sub {
+  font-size: 10px;
+  color: #64748b;
+}
+
+.cust-detail-schemes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cust-detail-scheme-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cust-detail-scheme-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--bg-subtle, #f8fafc);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  font-size: 12px;
+}
+
+.cust-detail-scheme-name {
+  font-weight: 700;
+}
+
+.cust-detail-scheme-nums {
+  display: flex;
+  gap: 10px;
+  font-size: 11px;
+  color: #475569;
+}
+
+.cust-detail-actions-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.cust-detail-actions-grid .customer-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.btn-qr-reprint {
+  background: #0f172a;
+  color: #ffffff;
+}
+
+[data-theme='dark'] .cust-detail-stat-box,
+[data-theme='dark'] .cust-detail-scheme-row,
+.dark .cust-detail-stat-box,
+.dark .cust-detail-scheme-row {
+  background: #1e293b;
+  border-color: #334155;
+}
+
+[data-theme='dark'] .cust-detail-scheme-nums,
+.dark .cust-detail-scheme-nums {
+  color: #cbd5e1;
+}
+
 .customer-acct-pill {
   font-size: 10px;
   font-weight: 700;
@@ -1291,11 +1433,29 @@
   .agent-customers-shell,
   .agent-customers-header,
   .agent-customers-main,
-  .agent-cust-modal-backdrop,
+  .agent-cust-modal-backdrop:not(.is-qr-print-modal),
   .agent-customers-nav,
   .statement-screen-view,
   .report-modal-footer,
   .report-filter-tabs {
     display: none !important;
+  }
+
+  .agent-cust-modal-backdrop.is-qr-print-modal {
+    position: static !important;
+    background: transparent !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+
+  .agent-cust-modal-backdrop.is-qr-print-modal .agent-cust-modal-card {
+    box-shadow: none !important;
+    background: transparent !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
   }
 }

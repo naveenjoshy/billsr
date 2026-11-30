@@ -1,0 +1,103 @@
+.cust-card-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cust-card-head-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cust-card-phone {
+  display: block;
+  font-size: 12px;
+  color: var(--cust-text-muted, #64748b);
+  margin-top: 2px;
+}
+
+.cust-card-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg-subtle, #f8fafc);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+}
+
+.cust-card-metric-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+}
+
+.cust-card-metric-row span {
+  color: var(--cust-text-muted, #64748b);
+  font-weight: 600;
+}
+
+.cust-card-metric-row strong {
+  font-weight: 800;
+}
+
+.cust-card-schemes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cust-card-scheme-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cust-card-scheme-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--bg-subtle, #f8fafc);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  font-size: 12px;
+}
+
+.cust-card-scheme-name {
+  font-weight: 700;
+}
+
+.cust-card-scheme-nums {
+  display: flex;
+  gap: 10px;
+  font-size: 11px;
+  color: #475569;
+}
+
+.cust-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.cust-card-actions .customer-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+[data-theme='dark'] .cust-card-metrics,
+[data-theme='dark'] .cust-card-scheme-row,
+.dark .cust-card-metrics,
+.dark .cust-card-scheme-row {
+  background: #1e293b;
+  border-color: #334155;
+}
+
+[data-theme='dark'] .cust-card-scheme-nums,
+.dark .cust-card-scheme-nums {
+  color: #cbd5e1;
+}
