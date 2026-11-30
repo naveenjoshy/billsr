@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import BankShell from '../components/BankShell'
+import BankPagination from '../components/BankPagination'
 import { initials, money } from '../components/bankShellUtils'
 import {
   getBankCustomers,
@@ -962,29 +963,12 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
 
           {/* Pagination Footer */}
           {pagination.totalPages > 1 && (
-            <div className="bcp-pagination">
-              <span className="bcp-page-info">
-                Showing page {pagination.page} of {pagination.totalPages} ({pagination.total} customers)
-              </span>
-              <div className="bcp-page-buttons">
-                <button
-                  type="button"
-                  className="bcp-page-btn"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  className="bcp-page-btn"
-                  disabled={page >= pagination.totalPages}
-                  onClick={() => setPage((p) => p + 1)}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
+            <BankPagination
+              summary={`Showing page ${pagination.page} of ${pagination.totalPages} (${pagination.total} customers)`}
+              page={pagination.page}
+              totalPages={pagination.totalPages}
+              onPageChange={setPage}
+            />
           )}
         </div>
       </div>

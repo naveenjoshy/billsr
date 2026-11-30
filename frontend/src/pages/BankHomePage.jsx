@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import './BankHomePage.css'
 import BankShell from '../components/BankShell'
+import BankPagination from '../components/BankPagination'
 import { money } from '../components/bankShellUtils'
 import {
   approveTransaction,
@@ -436,17 +437,12 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
             </table>
           </div>
 
-          <div className="bank-table-footer">
-            <span>
-              Showing {from === 0 ? 0 : `${from}–${to}`} of {txState.total} transactions ({dateLabel})
-              <span className="bank-dot">•</span> Page {page} of {pageCount}
-            </span>
-            <div className="bank-pager">
-              <button disabled={page <= 1} onClick={() => setPage(page - 1)} type="button">Previous</button>
-              <button className="is-current" type="button" aria-current="page">{page}</button>
-              <button disabled={page >= pageCount} onClick={() => setPage(page + 1)} type="button">Next</button>
-            </div>
-          </div>
+          <BankPagination
+            summary={`Showing ${from === 0 ? 0 : `${from}–${to}`} of ${txState.total} transactions (${dateLabel})`}
+            page={page}
+            totalPages={pageCount}
+            onPageChange={setPage}
+          />
         </section>
       </main>
     </BankShell>

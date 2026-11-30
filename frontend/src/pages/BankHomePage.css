@@ -895,8 +895,7 @@
   padding: 6px 12px;
 }
 
-.bank-approve:disabled,
-.bank-pager button:disabled {
+.bank-approve:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }
@@ -909,41 +908,6 @@
 
 .bank-card>.bank-empty {
   padding: 12px 0;
-}
-
-.bank-table-footer {
-  align-items: center;
-  color: #94a3b8;
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 11px;
-  gap: 10px;
-  justify-content: space-between;
-  margin-top: 14px;
-}
-
-.bank-dot {
-  margin: 0 6px;
-}
-
-.bank-pager {
-  display: flex;
-  gap: 6px;
-}
-
-.bank-pager button {
-  background: #f1f5f9;
-  border: 0;
-  border-radius: 3px;
-  color: #64748b;
-  cursor: pointer;
-  font: inherit;
-  padding: 5px 10px;
-}
-
-.bank-pager .is-current {
-  background: var(--bank-ink);
-  color: #fff;
 }
 
 .bank-notice {

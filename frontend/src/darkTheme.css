@@ -277,9 +277,7 @@
   color: #ffffff;
 }
 
-[data-theme='dark'] .am-pagination-footer,
 [data-theme='dark'] .table-card-header,
-.dark .am-pagination-footer,
 .dark .table-card-header {
   border-color: #1e293b;
   color: #94a3b8;
@@ -702,30 +700,6 @@
   color: #64748b;
 }
 
-[data-theme='dark'] .bank-table-footer,
-.dark .bank-table-footer {
-  color: #94a3b8;
-}
-
-[data-theme='dark'] .bank-pager button,
-.dark .bank-pager button {
-  background-color: #141f33;
-  border: 1px solid #334155;
-  color: #cbd5e1;
-}
-
-[data-theme='dark'] .bank-pager button:hover:not(:disabled),
-.dark .bank-pager button:hover:not(:disabled) {
-  background-color: #1e293b;
-  color: #ffffff;
-}
-
-[data-theme='dark'] .bank-pager .is-current,
-.dark .bank-pager .is-current {
-  background-color: #3b82f6;
-  border-color: #3b82f6;
-  color: #ffffff;
-}
 
 /* --- Agent Management & Risk Controls Comprehensive Dark Mode --- */
 [data-theme='dark'] .am-page,
@@ -961,46 +935,6 @@
   background-color: rgba(185, 28, 28, 0.25) !important;
   color: #fca5a5 !important;
   border: 1px solid rgba(252, 165, 165, 0.3);
-}
-
-/* Pagination */
-[data-theme='dark'] .am-pagination-footer,
-.dark .am-pagination-footer {
-  border-top-color: #1e293b !important;
-  color: #94a3b8;
-}
-
-[data-theme='dark'] .am-pager-num,
-.dark .am-pager-num {
-  background-color: #141f33 !important;
-  border-color: #334155 !important;
-  color: #cbd5e1 !important;
-}
-
-[data-theme='dark'] .am-pager-num:hover:not(.is-active),
-.dark .am-pager-num:hover:not(.is-active) {
-  background-color: #1e293b !important;
-  color: #ffffff !important;
-}
-
-[data-theme='dark'] .am-pager-num.is-active,
-.dark .am-pager-num.is-active {
-  background-color: #0d9488 !important;
-  border-color: #0d9488 !important;
-  color: #ffffff !important;
-}
-
-[data-theme='dark'] .am-pager-arrow,
-.dark .am-pager-arrow {
-  background-color: #141f33 !important;
-  border-color: #334155 !important;
-  color: #cbd5e1 !important;
-}
-
-[data-theme='dark'] .am-pager-arrow:hover:not(:disabled),
-.dark .am-pager-arrow:hover:not(:disabled) {
-  background-color: #1e293b !important;
-  color: #ffffff !important;
 }
 
 /* Right Telemetry Sidebar */

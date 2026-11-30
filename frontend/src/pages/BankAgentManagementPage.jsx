@@ -4,6 +4,7 @@ import AuditEventLog from '../components/AuditEventLog'
 import ReallocateCustomers from '../components/ReallocateCustomers'
 import SuspendAgent from '../components/SuspendAgent'
 import BankShell from '../components/BankShell'
+import BankPagination from '../components/BankPagination'
 import { dateText, initials, money } from '../components/bankShellUtils'
 import { getBankAgents, updateAgentLimit } from '../services/bankService'
 import { useToast } from '../context/ToastContext'
@@ -715,39 +716,12 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
             </div>
 
             {/* Table Footer with Paging */}
-            <div className="am-table-footer">
-              <span className="am-footer-records-text">
-                Showing {from} to {to} of {visible.length} agents registered
-              </span>
-              <div className="am-pagination-group">
-                <button
-                  type="button"
-                  className="am-pager-btn"
-                  disabled={currentPage <= 1}
-                  onClick={() => setPage(currentPage - 1)}
-                >
-                  Previous
-                </button>
-                {Array.from({ length: pageCount }, (_, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    className={`am-pager-num ${idx + 1 === currentPage ? 'is-active' : ''}`}
-                    onClick={() => setPage(idx + 1)}
-                  >
-                    {idx + 1}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="am-pager-btn"
-                  disabled={currentPage >= pageCount}
-                  onClick={() => setPage(currentPage + 1)}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
+            <BankPagination
+              summary={`Showing ${from} to ${to} of ${visible.length} agents registered`}
+              page={currentPage}
+              totalPages={pageCount}
+              onPageChange={setPage}
+            />
           </section>
 
           {/* Right Column: Live Agent Telemetry Sidebar */}

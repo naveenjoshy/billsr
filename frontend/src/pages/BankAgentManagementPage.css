@@ -871,64 +871,6 @@
   display: block;
 }
 
-/* Table Footer */
-.am-table-footer {
-  padding: 14px 20px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-top: 1px solid #e2e8f0;
-}
-
-.am-footer-records-text {
-  font-size: 12px;
-  color: #64748b;
-}
-
-.am-pagination-group {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.am-pager-btn {
-  background-color: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 4px;
-  padding: 5px 10px;
-  font-size: 12px;
-  font-weight: 500;
-  color: #334155;
-  cursor: pointer;
-}
-
-.am-pager-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.am-pager-num {
-  width: 30px;
-  height: 30px;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  font-weight: 500;
-  color: #334155;
-  cursor: pointer;
-}
-
-.am-pager-num.is-active {
-  background-color: #1e293b;
-  border-color: #1e293b;
-  color: #ffffff;
-  font-weight: 600;
-}
-
 /* Right Telemetry Sidebar */
 .am-telemetry-sidebar {
   width: 340px;
@@ -1959,46 +1901,6 @@
   background-color: rgba(185, 28, 28, 0.25) !important;
   color: #fca5a5 !important;
   border: 1px solid rgba(252, 165, 165, 0.3);
-}
-
-/* Pagination */
-[data-theme='dark'] .am-pagination-footer,
-.dark .am-pagination-footer {
-  border-top-color: #1e293b !important;
-  color: #94a3b8;
-}
-
-[data-theme='dark'] .am-pager-num,
-.dark .am-pager-num {
-  background-color: #141f33 !important;
-  border-color: #334155 !important;
-  color: #cbd5e1 !important;
-}
-
-[data-theme='dark'] .am-pager-num:hover:not(.is-active),
-.dark .am-pager-num:hover:not(.is-active) {
-  background-color: #1e293b !important;
-  color: #ffffff !important;
-}
-
-[data-theme='dark'] .am-pager-num.is-active,
-.dark .am-pager-num.is-active {
-  background-color: #0d9488 !important;
-  border-color: #0d9488 !important;
-  color: #ffffff !important;
-}
-
-[data-theme='dark'] .am-pager-arrow,
-.dark .am-pager-arrow {
-  background-color: #141f33 !important;
-  border-color: #334155 !important;
-  color: #cbd5e1 !important;
-}
-
-[data-theme='dark'] .am-pager-arrow:hover:not(:disabled),
-.dark .am-pager-arrow:hover:not(:disabled) {
-  background-color: #1e293b !important;
-  color: #ffffff !important;
 }
 
 /* Right Telemetry Sidebar */

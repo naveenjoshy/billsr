@@ -1,0 +1,94 @@
+/* Shared bank table pagination footer (matches BankTransactionLedgerPage) */
+.bank-pg-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 20px;
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+}
+
+.bank-pg-summary {
+  font-size: 13px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.bank-pg-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bank-pg-btn {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.bank-pg-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.bank-pg-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.bank-pg-indicator {
+  font-size: 12.5px;
+  color: #334155;
+  font-weight: 500;
+  padding: 0 4px;
+}
+
+[data-theme='dark'] .bank-pg-bar,
+.dark .bank-pg-bar {
+  background: #0f172a;
+  border-top-color: #1e293b;
+}
+
+[data-theme='dark'] .bank-pg-summary,
+.dark .bank-pg-summary {
+  color: #94a3b8;
+}
+
+[data-theme='dark'] .bank-pg-btn,
+.dark .bank-pg-btn {
+  background: #141f33;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+[data-theme='dark'] .bank-pg-btn:hover:not(:disabled),
+.dark .bank-pg-btn:hover:not(:disabled) {
+  background: #1e293b;
+  border-color: #475569;
+  color: #ffffff;
+}
+
+[data-theme='dark'] .bank-pg-btn:disabled,
+.dark .bank-pg-btn:disabled {
+  opacity: 0.35;
+}
+
+[data-theme='dark'] .bank-pg-indicator,
+.dark .bank-pg-indicator {
+  color: #e2e8f0;
+}
+
+@media (max-width: 640px) {
+  .bank-pg-bar {
+    padding: 12px 14px;
+  }
+}

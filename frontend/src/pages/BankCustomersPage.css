@@ -681,47 +681,6 @@
   border-color: #a7f3d0;
 }
 
-/* Pagination */
-.bcp-pagination {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 14px 20px;
-  border-top: 1px solid #e2e8f0;
-  background-color: #f8fafc;
-}
-
-.bcp-page-info {
-  font-size: 12px;
-  color: #64748b;
-}
-
-.bcp-page-buttons {
-  display: flex;
-  gap: 8px;
-}
-
-.bcp-page-btn {
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  padding: 6px 14px;
-  font-size: 12px;
-  font-weight: 500;
-  color: #334155;
-  cursor: pointer;
-}
-
-.bcp-page-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.bcp-page-btn:not(:disabled):hover {
-  background-color: #f1f5f9;
-  color: #0f172a;
-}
-
 /* Buttons Base */
 .bcp-btn {
   display: inline-flex;
@@ -1772,7 +1731,6 @@
 [data-theme='dark'] .bcp-sub-text,
 [data-theme='dark'] .bcp-address-text,
 [data-theme='dark'] .bcp-agent-id,
-[data-theme='dark'] .bcp-page-info,
 .dark .bcp-kpi-label,
 .dark .bcp-kpi-sub,
 .dark .bcp-select-label,
@@ -1780,8 +1738,7 @@
 .dark .bcp-acct-code,
 .dark .bcp-sub-text,
 .dark .bcp-address-text,
-.dark .bcp-agent-id,
-.dark .bcp-page-info {
+.dark .bcp-agent-id {
   color: #94a3b8;
 }
 
@@ -1918,11 +1875,9 @@
 
 [data-theme='dark'] .bcp-action-btn,
 [data-theme='dark'] .bcp-btn-secondary,
-[data-theme='dark'] .bcp-page-btn,
 [data-theme='dark'] .bcp-modal-close,
 .dark .bcp-action-btn,
 .dark .bcp-btn-secondary,
-.dark .bcp-page-btn,
 .dark .bcp-modal-close {
   background-color: #141f33;
   border-color: #334155;
@@ -1931,19 +1886,15 @@
 
 [data-theme='dark'] .bcp-action-btn:hover,
 [data-theme='dark'] .bcp-btn-secondary:hover,
-[data-theme='dark'] .bcp-page-btn:hover:not(:disabled),
 .dark .bcp-action-btn:hover,
-.dark .bcp-btn-secondary:hover,
-.dark .bcp-page-btn:hover:not(:disabled) {
+.dark .bcp-btn-secondary:hover {
   background-color: #1e293b;
   border-color: #475569;
   color: #ffffff;
 }
 
-[data-theme='dark'] .bcp-pagination,
 [data-theme='dark'] .bcp-modal-header,
 [data-theme='dark'] .bcp-modal-footer,
-.dark .bcp-pagination,
 .dark .bcp-modal-header,
 .dark .bcp-modal-footer {
   border-color: #1e293b;
