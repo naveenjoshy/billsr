@@ -35,7 +35,13 @@ function CustomerAvatar({ name, shopName }) {
 }
 
 function StatusBadge({ status, approvalStatus }) {
-  if (approvalStatus === 'PENDING_ENROLLMENT' || status === 'P') {
+  if (status === 'I') {
+    return <span className="bcp-badge bcp-badge-inactive">Deactivated</span>
+  }
+  if (status === 'R') {
+    return <span className="bcp-badge bcp-badge-rejected">Rejected</span>
+  }
+  if (status === 'P' || (status !== 'A' && approvalStatus === 'PENDING_ENROLLMENT')) {
     return <span className="bcp-badge bcp-badge-pending">Pending Enrollment</span>
   }
   if (approvalStatus === 'PENDING_UPDATE') {
@@ -43,12 +49,6 @@ function StatusBadge({ status, approvalStatus }) {
   }
   if (status === 'A') {
     return <span className="bcp-badge bcp-badge-active">Active</span>
-  }
-  if (status === 'I') {
-    return <span className="bcp-badge bcp-badge-inactive">Deactivated</span>
-  }
-  if (status === 'R') {
-    return <span className="bcp-badge bcp-badge-rejected">Rejected</span>
   }
   return <span className="bcp-badge bcp-badge-neutral">{status || 'Unknown'}</span>
 }
@@ -775,10 +775,12 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
                 <tbody>
                   {customers.map((cust) => {
                     const isPending =
-                      cust.status === 'P' ||
-                      cust.approvalStatus === 'PENDING_ENROLLMENT' ||
-                      cust.approvalStatus === 'PENDING_UPDATE' ||
-                      Boolean(cust.pendingUpdate)
+                      cust.status !== 'I' &&
+                      cust.status !== 'R' &&
+                      (cust.status === 'P' ||
+                        (cust.status !== 'A' && cust.approvalStatus === 'PENDING_ENROLLMENT') ||
+                        cust.approvalStatus === 'PENDING_UPDATE' ||
+                        Boolean(cust.pendingUpdate))
 
                     return (
                       <tr key={cust._id} className={isPending ? 'is-pending-row' : ''}>

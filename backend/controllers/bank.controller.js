@@ -1423,6 +1423,7 @@ export async function getPendingCustomerApprovalsCount(req, res) {
 
     const count = await Customer.countDocuments({
       bank_id: bank._id,
+      status: { $nin: ['I', 'R'] },
       $or: [
         { status: 'P' },
         { approval_status: { $in: ['PENDING_ENROLLMENT', 'PENDING_UPDATE'] } },
@@ -1461,17 +1462,20 @@ export async function listBankCustomers(req, res) {
 
     // Approval status filter
     if (approval === 'pending') {
+      filter.status = { $nin: ['I', 'R'] }
       filter.$or = [
         { status: 'P' },
         { approval_status: { $in: ['PENDING_ENROLLMENT', 'PENDING_UPDATE'] } },
         { pending_update: { $ne: null } },
       ]
     } else if (approval === 'pending_enrollment') {
+      filter.status = { $nin: ['I', 'R', 'A'] }
       filter.$or = [
         { status: 'P' },
         { approval_status: 'PENDING_ENROLLMENT' },
       ]
     } else if (approval === 'pending_update') {
+      filter.status = { $nin: ['I', 'R'] }
       filter.$or = [
         { approval_status: 'PENDING_UPDATE' },
         { pending_update: { $ne: null } },
@@ -1533,7 +1537,7 @@ export async function listBankCustomers(req, res) {
 
       if (st === 'I') inactiveCount++
       else if (st === 'R') rejectedCount++
-      else if (st === 'P' || appSt === 'PENDING_ENROLLMENT') pendingApprovalCount++
+      else if (st === 'P' || (st !== 'A' && appSt === 'PENDING_ENROLLMENT')) pendingApprovalCount++
       else if (appSt === 'PENDING_UPDATE' || hasPendingUpdate) pendingUpdateCount++
       else activeCount++
     })
@@ -1601,7 +1605,9 @@ export async function listBankCustomers(req, res) {
       const effStatus = c.status || (c.is_approved !== false ? 'A' : 'P')
       const effApproval = c.pending_update != null
         ? 'PENDING_UPDATE'
-        : (c.approval_status || (effStatus === 'P' ? 'PENDING_ENROLLMENT' : 'APPROVED'))
+        : effStatus === 'A'
+          ? 'APPROVED'
+          : (c.approval_status || (effStatus === 'P' ? 'PENDING_ENROLLMENT' : 'APPROVED'))
 
       const agentUser = c.agent_id?.user_id
       const assignedAgent = c.agent_id ? {
@@ -1622,7 +1628,7 @@ export async function listBankCustomers(req, res) {
         type: c.type || 'Retail Daily Pigmy (MBS)',
         status: effStatus,
         approvalStatus: effApproval,
-        isApproved: c.is_approved !== false && effStatus !== 'P',
+        isApproved: effStatus === 'A' || (c.is_approved === true && effStatus !== 'P' && effStatus !== 'I' && effStatus !== 'R'),
         pendingUpdate: c.pending_update || null,
         rejectionReason: c.rejection_reason || null,
         deactivationReason: c.deactivation_reason || null,
