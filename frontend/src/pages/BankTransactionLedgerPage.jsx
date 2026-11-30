@@ -997,6 +997,8 @@ export default function BankTransactionLedgerPage({
                             <button
                               type="button"
                               className="btn-table-review"
+                              disabled={txn.handedOver}
+                              title={txn.handedOver ? 'Included in a handover; cannot be cancelled' : undefined}
                               onClick={() => setReviewTxn(txn)}
                             >
                               Review
@@ -1175,11 +1177,17 @@ export default function BankTransactionLedgerPage({
                     </div>
                   </div>
 
+                  {reviewTxn.handedOver && (
+                    <p style={{ fontSize: 13, color: '#64748b', margin: '0 0 12px' }}>
+                      Included in a handover, so this cancellation cannot be actioned.
+                    </p>
+                  )}
+
                   <div className="review-decision-actions">
                     <button
                       type="button"
                       className="review-btn-reject"
-                      disabled={actionLoading}
+                      disabled={actionLoading || reviewTxn.handedOver}
                       onClick={handleRejectCancellation}
                     >
                       Reject
@@ -1187,7 +1195,7 @@ export default function BankTransactionLedgerPage({
                     <button
                       type="button"
                       className="review-btn-approve"
-                      disabled={actionLoading}
+                      disabled={actionLoading || reviewTxn.handedOver}
                       onClick={handleApproveCancellation}
                     >
                       <svg viewBox="0 0 20 20" fill="currentColor" className="btn-icon">

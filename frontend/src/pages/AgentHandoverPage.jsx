@@ -117,13 +117,19 @@ export default function AgentHandoverPage({
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Confirm & Print ────────────────────────────────────────────────────────
+  const overlaps = summary?.overlaps ?? []
+
   const handleConfirmAndPrint = async () => {
-    if (!summary) return
+    if (!summary || overlaps.length > 0) return
     if (!confirmed) {
       setConfirming(true)
       try {
-        await confirmHandover(toDate)
+        await confirmHandover(fromDate, toDate)
         setConfirmed(true)
+        // Reload summary so the saved handover appears in history.
+        getHandoverSummary(fromDate, toDate)
+          .then((data) => setSummary(data))
+          .catch(() => {})
       } catch (err) {
         toast.error(err?.message ?? 'Confirmation failed.', 'Handover', 3000)
         setConfirming(false)
@@ -196,7 +202,7 @@ export default function AgentHandoverPage({
             <button
               className="ahp-btn ahp-btn-confirm-print"
               onClick={handleConfirmAndPrint}
-              disabled={confirming || loading}
+              disabled={confirming || loading || overlaps.length > 0}
             >
               {confirming ? 'Confirming…' : 'Confirm and Print Report'}
             </button>
@@ -302,10 +308,45 @@ export default function AgentHandoverPage({
 
       {/* ── Bottom screen controls ────────────────────────────────────────── */}
       <div className="ahp-screen-content">
+        {/* Overlap warning (screen only) */}
+        {overlaps.length > 0 && (
+          <div className="ahp-overlap-warning" role="alert">
+            <strong>This period overlaps an existing handover, so it cannot be confirmed.</strong>
+            {overlaps.map((o) => (
+              <div key={o._id ?? `${o.from_date}-${o.to_date}`}>
+                {displayFromDate(o.from_date)} – {displayFromDate(o.to_date)}
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* Error / empty state */}
         {!loading && !summary && (
           <div className="ahp-empty">
             <p>Select a date range and generate the report.</p>
+          </div>
+        )}
+
+        {/* Confirmed handover history (screen only; hidden on print) */}
+        {summary && (summary.history ?? []).length > 0 && (
+          <div className="ahp-history">
+            <div className="ahp-section-label">Handover History</div>
+            {summary.history.map((h) => (
+              <div className="ahp-history-item" key={h._id ?? `${h.from_date}-${h.to_date}`}>
+                <div className="ahp-history-period">
+                  {displayFromDate(h.from_date)} – {displayFromDate(h.to_date)}
+                </div>
+                <div className="ahp-history-meta">
+                  <span>Collected {money((h.collected?.cash ?? 0) + (h.collected?.transfer ?? 0))}</span>
+                  <span>Payout {money((h.payouts?.cash ?? 0) + (h.payouts?.transfer ?? 0))}</span>
+                  <span>Handed over {money(h.cash_in_hand)}</span>
+                  <span>{h.transaction_count} tx</span>
+                </div>
+                <div className="ahp-history-ts">
+                  Confirmed {new Date(h.confirmed_at).toLocaleString('en-IN', { hour12: true })}
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>

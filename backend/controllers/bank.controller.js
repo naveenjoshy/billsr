@@ -10,6 +10,7 @@ import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { toLatLng } from '../utils/geo.js'
+import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const RISK_THRESHOLD = 0.8
@@ -91,7 +92,7 @@ async function agentHoldings(bankId) {
         _id: String(agent._id),
         agentCode: agent.user_id?.userID ?? String(agent._id).slice(-6).toUpperCase(),
         name: agent.user_id?.name ?? 'Unknown agent',
-        photoUrl: agent.agent_photo_url ?? null,
+        photoUrl: await getPhotoUrl('agent_photo', agent.agent_photo_url),
         holdingDays: agent.cash_holding_days,
         held,
         limit,
@@ -443,6 +444,7 @@ export async function listTransactions(req, res) {
       openingBal: num(row.balance_snapshot?.opening_bal),
       newBalance: num(row.balance_snapshot?.new_balance),
       cancellationReason: row.cancellation_info?.cancellation_reason ?? null,
+      handedOver: row.handover_status === 'handed_over',
       reviewedBy: row.cancellation_info?.reviewed_by?.name || row.cancellation_info?.reviewed_by?.userID || null,
     }))
 
@@ -519,6 +521,11 @@ export async function cancelTransaction(req, res) {
 
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : 'Approved cancellation by bank admin'
 
+    const handedOver = await Transaction.exists({ _id: req.params.id, bank_id: bank._id, handover_status: 'handed_over' })
+    if (handedOver) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transactions included in a handover cannot be cancelled.' })
+    }
+
     const updated = await Transaction.findOneAndUpdate(
       { _id: req.params.id, bank_id: bank._id, transaction_status: 'P' },
       {
@@ -567,6 +574,11 @@ export async function rejectCancellation(req, res) {
     if (!bank) return
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.TRANSACTION.INVALID_ID })
+    }
+
+    const handedOver = await Transaction.exists({ _id: req.params.id, bank_id: bank._id, handover_status: 'handed_over' })
+    if (handedOver) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transactions included in a handover cannot be cancelled.' })
     }
 
     const updated = await Transaction.findOneAndUpdate(
@@ -732,7 +744,10 @@ export async function listAgents(req, res) {
           address: agent.address,
           branch: branchName,
           route: routeCode,
-          photoUrl: agent.agent_photo_url ?? null,
+          photoUrl: await getPhotoUrl('agent_photo', agent.agent_photo_url),
+          idType: agent.agent_id_type ?? '',
+          idNumber: agent.agent_id_number ?? '',
+          idUrl: await getPhotoUrl('agent_id', agent.agent_id_url),
           limit,
           holdingDays: agent.cash_holding_days,
           held,
@@ -876,6 +891,62 @@ export async function updateAgentLimit(req, res) {
   } catch (error) {
     console.error('Update agent limit error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.BANK.AGENT_LIMIT_UPDATE_FAILED })
+  }
+}
+
+// Applies only the fields present in req.agentUpdate (validated by validateUpdateAgent).
+export async function updateAgent(req, res) {
+  try {
+    const bank = await findOwnBank(req, res)
+    if (!bank) return
+
+    const { id } = req.params
+    const agent = await Agent.findOne({ _id: id, bank_id: bank._id })
+    if (!agent) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.BANK.AGENT_NOT_FOUND })
+    }
+
+    const TRACKED_FIELDS = [
+      'address', 'phone_no', 'agent_id_type', 'agent_id_number',
+      'agent_photo_url', 'agent_id_url', 'cash_holding_limit', 'cash_holding_days',
+    ]
+    const previous = Object.fromEntries(TRACKED_FIELDS.map((key) => [key, agent[key]]))
+    const changes = {}
+
+    for (const key of TRACKED_FIELDS) {
+      const value = req.agentUpdate[key]
+      if (value !== undefined) {
+        agent[key] = value
+        changes[key] = value
+      }
+    }
+    const changedFields = Object.keys(changes)
+    if (!changedFields.length) {
+      return res.json({ message: MESSAGES.BANK.AGENT_UPDATE_SUCCESS, agent })
+    }
+
+    agent.audit_trail = {
+      ...agent.audit_trail,
+      modified_by: req.auth.sub,
+      modified_at: new Date(),
+    }
+
+    await agent.save()
+
+    await AuditLog.create({
+      collection_name: 'agents',
+      document_id: agent._id,
+      description: `Agent details updated (${changedFields.join(', ')})`,
+      changed_field: changedFields.join(','),
+      previous_value: Object.fromEntries(changedFields.map((key) => [key, previous[key]])),
+      new_value: Object.fromEntries(changedFields.map((key) => [key, changes[key]])),
+      updated_by: req.auth.sub,
+    })
+
+    res.json({ message: MESSAGES.BANK.AGENT_UPDATE_SUCCESS, agent })
+  } catch (error) {
+    console.error('Update agent error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.BANK.AGENT_UPDATE_FAILED })
   }
 }
 
@@ -1580,8 +1651,7 @@ export async function listBankCustomers(req, res) {
       else if (tx.transact_type === 'W') st.totalWithdrawals += amt
     })
 
-    const formattedCustomers = customers
-      .map((c) => {
+    const formattedCustomers = (await Promise.all(customers.map(async (c) => {
       const cid = String(c._id)
       const csList = schemeGroup.get(cid) || []
       const enrolledSchemes = csList
@@ -1633,6 +1703,8 @@ export async function listBankCustomers(req, res) {
         approvalStatus: effApproval,
         isApproved: effStatus === 'A' || (c.is_approved === true && effStatus !== 'P' && effStatus !== 'I' && effStatus !== 'R'),
         pendingUpdate: c.pending_update || null,
+        customerPhotoUrl: await getPhotoUrl('customer_photo', c.customer_photo_url),
+        shopPhotoUrl: await getPhotoUrl('shop_photo', c.shop_photo_url),
         rejectionReason: c.rejection_reason || null,
         deactivationReason: c.deactivation_reason || null,
         createdAt: c.audit_trail?.created_at || c._id.getTimestamp(),
@@ -1643,7 +1715,7 @@ export async function listBankCustomers(req, res) {
         totalBalance,
         stats,
       }
-    }).sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
+    }))).sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
 
     const formattedAgents = bankAgents
       .map((ag) => ({
@@ -1802,6 +1874,8 @@ export async function approveCustomerUpdate(req, res) {
     if (pu.phone) customer.phone = pu.phone
     if (pu.email !== undefined) customer.email = pu.email
     if (pu.address !== undefined) customer.address = pu.address
+    if (pu.customer_photo_url !== undefined) customer.customer_photo_url = pu.customer_photo_url
+    if (pu.shop_photo_url !== undefined) customer.shop_photo_url = pu.shop_photo_url
 
     // Handle enrolled schemes if requested with individual monthly targets
     if (Array.isArray(pu.enrolledSchemeIds) && pu.enrolledSchemeIds.length > 0) {
@@ -1929,7 +2003,10 @@ export async function updateBankCustomer(req, res) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
     }
 
-    const { name, shopName, phone, email, address, enrolledSchemeIds, schemeTargets, agentId } = req.body ?? {}
+    const { name, shopName, phone, email, address, enrolledSchemeIds, schemeTargets, agentId, customerPhotoUrl, shopPhotoUrl } = req.body ?? {}
+    if (!isPhotoKeyOrEmpty('customer_photo', customerPhotoUrl) || !isPhotoKeyOrEmpty('shop_photo', shopPhotoUrl)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Photos must be uploaded images.' })
+    }
 
     const oldDetails = {
       name: customer.name,
@@ -1938,6 +2015,8 @@ export async function updateBankCustomer(req, res) {
       email: customer.email,
       address: customer.address,
       agent_id: String(customer.agent_id),
+      customer_photo_url: customer.customer_photo_url ?? null,
+      shop_photo_url: customer.shop_photo_url ?? null,
     }
 
     if (name && name.trim()) customer.name = name.trim()
@@ -1945,6 +2024,8 @@ export async function updateBankCustomer(req, res) {
     if (phone && phone.trim()) customer.phone = phone.trim()
     if (email !== undefined) customer.email = email.trim()
     if (address !== undefined) customer.address = address.trim()
+    if (customerPhotoUrl !== undefined) customer.customer_photo_url = customerPhotoUrl || null
+    if (shopPhotoUrl !== undefined) customer.shop_photo_url = shopPhotoUrl || null
 
     // Agent Reallocation if agentId is passed
     if (agentId && mongoose.isValidObjectId(agentId) && String(agentId) !== String(customer.agent_id)) {
@@ -2021,6 +2102,8 @@ export async function updateBankCustomer(req, res) {
         email: customer.email,
         address: customer.address,
         agent_id: String(customer.agent_id),
+        customer_photo_url: customer.customer_photo_url ?? null,
+        shop_photo_url: customer.shop_photo_url ?? null,
         enrolledSchemeIds,
       },
       updated_by: req.auth.sub,

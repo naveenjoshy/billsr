@@ -1,0 +1,170 @@
+/* Default sizing matches .admin-form-field inputs (34px tall, 13px text). Host pages override below. */
+.phone-input {
+  display: flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  width: 100%;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  min-height: 34px;
+  overflow: hidden;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.phone-input:focus-within {
+  border-color: #6366f1;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
+}
+
+.phone-input[data-invalid] {
+  border-color: #dc2626;
+}
+
+.phone-input-prefix {
+  display: flex;
+  align-items: center;
+  padding: 4px 8px;
+  background: #e2e8f0;
+  border-right: 1px solid #e2e8f0;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+  user-select: none;
+}
+
+/* Stronger selector than host rules such as `.admin-form-field input` so the inner field never gets its own border or box. */
+.phone-input .phone-input-field,
+.phone-input .phone-input-field:focus {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  outline: none;
+  box-shadow: none;
+}
+
+.phone-input .phone-input-field:disabled {
+  opacity: 0.6;
+}
+
+/* Host: modal form fields (.am-modal-field, 14px text, 8px 12px padding, 6px radius) */
+.am-modal-field .phone-input {
+  border-color: #cbd5e1;
+  border-radius: 6px;
+  min-height: 0;
+  font-size: 14px;
+}
+
+.am-modal-field .phone-input .phone-input-field,
+.am-modal-field .phone-input .phone-input-field:focus {
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.am-modal-field .phone-input-prefix {
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+/* Host: customer edit form (.bcp-form-input, 13px text, 8px 12px padding, 8px radius) */
+.bcp-form-group .phone-input {
+  border-color: #cbd5e1;
+  border-radius: 8px;
+  min-height: 0;
+  font-size: 13px;
+}
+
+.bcp-form-group .phone-input .phone-input-field,
+.bcp-form-group .phone-input .phone-input-field:focus {
+  padding: 8px 12px;
+  line-height: 1.2;
+}
+
+.bcp-form-group .phone-input-prefix {
+  padding: 8px 12px;
+}
+
+/* Host: onboarding (.onboard-input-box is the 42px bordered field; PhoneInput sits inside it) */
+.onboard-input-box .phone-input {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  font-size: 14px;
+}
+
+.onboard-input-box .phone-input:focus-within {
+  box-shadow: none;
+}
+
+.onboard-input-box .phone-input-prefix {
+  background: transparent;
+  border-right: 0;
+  padding: 0;
+  margin-right: 4px;
+  color: #475569;
+  font-size: 14px;
+}
+
+.onboard-input-box .phone-input .phone-input-field,
+.onboard-input-box .phone-input .phone-input-field:focus {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.phone-input-field::placeholder {
+  color: #94a3b8;
+}
+
+[data-theme='dark'] .phone-input,
+.dark .phone-input {
+  background: #0b1120;
+  border-color: #1e293b;
+  color: #f8fafc;
+}
+
+[data-theme='dark'] .phone-input-prefix,
+.dark .phone-input-prefix {
+  background: #1e293b;
+  border-right-color: #334155;
+  color: #cbd5e1;
+}
+
+[data-theme='dark'] .phone-input:focus-within,
+.dark .phone-input:focus-within {
+  border-color: #6366f1;
+}
+
+[data-theme='dark'] .phone-input[data-invalid],
+.dark .phone-input[data-invalid] {
+  border-color: #ef4444;
+}
+
+[data-theme='dark'] .onboard-input-box .phone-input,
+.dark .onboard-input-box .phone-input {
+  background: transparent;
+  border: 0;
+}
+
+[data-theme='dark'] .onboard-input-box .phone-input-prefix,
+.dark .onboard-input-box .phone-input-prefix {
+  background: transparent;
+  color: #94a3b8;
+}

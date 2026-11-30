@@ -3,6 +3,9 @@ import { QRCodeCanvas } from 'qrcode.react'
 import { getAgentHome, onboardCustomer } from '../services/agentService'
 import { useToast } from '../context/ToastContext'
 import { encodeCustomerQr } from '../utils/qrPayload'
+import { toStoredPhone, validatePhone } from '../utils/validators'
+import PhoneInput from '../components/PhoneInput'
+import { uploadPhoto, validateImageFile } from '../services/uploadService'
 import './AgentCustomerOnboardingPage.css'
 
 import imgMap from '../assets/onboard/2e994.png'
@@ -43,8 +46,12 @@ export default function AgentCustomerOnboardingPage({
   const [systemCustId] = useState(() => `CUST-DEV-${Math.floor(1000 + Math.random() * 9000)}`)
 
   // Photos state
+  // Preview URLs for display; *PhotoKey holds the stored S3 key sent on submit.
   const [ownerPhoto, setOwnerPhoto] = useState(imgPortraitPlaceholder)
   const [shopPhoto, setShopPhoto] = useState(imgFrontagePlaceholder)
+  const [ownerPhotoKey, setOwnerPhotoKey] = useState(null)
+  const [shopPhotoKey, setShopPhotoKey] = useState(null)
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false)
 
   // Backend Live Schemes
   const [schemes, setSchemes] = useState([])
@@ -121,15 +128,31 @@ export default function AgentCustomerOnboardingPage({
   }
 
   // Photo change handlers
-  const handlePhotoUpload = (type, e) => {
+  const handlePhotoUpload = async (type, e) => {
     const file = e.target.files?.[0]
-    if (file) {
-      const url = URL.createObjectURL(file)
+    e.target.value = ''
+    if (!file) return
+    const error = validateImageFile(file)
+    if (error) {
+      toast.error(error, 'Invalid Image')
+      return
+    }
+    const purpose = type === 'owner' ? 'customer_photo' : 'shop_photo'
+    const previewUrl = URL.createObjectURL(file)
+    setIsUploadingPhoto(true)
+    try {
+      const key = await uploadPhoto(purpose, file)
       if (type === 'owner') {
-        setOwnerPhoto(url)
-        } else {
-        setShopPhoto(url)
+        setOwnerPhoto(previewUrl)
+        setOwnerPhotoKey(key)
+      } else {
+        setShopPhoto(previewUrl)
+        setShopPhotoKey(key)
       }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Photo upload failed', 'Upload Error')
+    } finally {
+      setIsUploadingPhoto(false)
     }
   }
 
@@ -138,7 +161,8 @@ export default function AgentCustomerOnboardingPage({
     if (e) e.preventDefault()
     const nextErrors = {}
     if (!fullName.trim()) nextErrors.fullName = 'Customer Name is required.'
-    if (!phone.trim()) nextErrors.phone = 'Contact Phone is required.'
+    const phoneErr = validatePhone(phone, 'Contact Phone')
+    if (phoneErr) nextErrors.phone = phoneErr
     if (!shopName.trim()) nextErrors.shopName = 'Business / Shop Name is required.'
 
     if (Object.keys(nextErrors).length > 0) {
@@ -163,11 +187,16 @@ export default function AgentCustomerOnboardingPage({
       return
     }
 
+    if (isUploadingPhoto) {
+      toast.error('Please wait for the photo upload to finish.', 'Upload In Progress')
+      return
+    }
+
     setIsSubmitting(true)
     try {
       const res = await onboardCustomer({
         name: fullName,
-        phone,
+        phone: toStoredPhone(phone),
         email,
         shopName,
         schemeIds: selectedSchemeIds,
@@ -176,8 +205,8 @@ export default function AgentCustomerOnboardingPage({
         monthlyTarget: totalMonthlyTarget,
         latitude,
         longitude,
-        customerPhotoUrl: ownerPhoto !== imgPortraitPlaceholder ? ownerPhoto : null,
-        shopPhotoUrl: shopPhoto !== imgFrontagePlaceholder ? shopPhoto : null,
+        customerPhotoUrl: ownerPhotoKey,
+        shopPhotoUrl: shopPhotoKey,
         initialDeposit: 500,
       })
 
@@ -412,18 +441,13 @@ export default function AgentCustomerOnboardingPage({
                   Contact Phone <span className="onboard-required-star" aria-hidden="true">*</span>
                 </label>
                 <div className={`onboard-input-box ${fieldErrors.phone ? 'has-error' : ''}`}>
-                  <input
-                    id="onboard-phone"
-                    type="tel"
+                  <PhoneInput
                     value={phone}
-                    onChange={(e) => {
-                      setPhone(e.target.value)
+                    onChange={(digits) => {
+                      setPhone(digits)
                       if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: '' }))
                     }}
-                    placeholder="+91 XXXXX XXXXX"
-                    required
-                    aria-required="true"
-                    aria-invalid={Boolean(fieldErrors.phone)}
+                    invalid={Boolean(fieldErrors.phone)}
                   />
                 </div>
                 {fieldErrors.phone && <span className="onboard-field-error">{fieldErrors.phone}</span>}
@@ -616,7 +640,7 @@ export default function AgentCustomerOnboardingPage({
               <label className="onboard-media-slot">
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/gif,image/webp"
                   capture="user"
                   style={{ display: 'none' }}
                   onChange={(e) => handlePhotoUpload('owner', e)}
@@ -629,7 +653,7 @@ export default function AgentCustomerOnboardingPage({
               <label className="onboard-media-slot">
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/gif,image/webp"
                   capture="environment"
                   style={{ display: 'none' }}
                   onChange={(e) => handlePhotoUpload('shop', e)}

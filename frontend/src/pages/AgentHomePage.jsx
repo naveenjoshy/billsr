@@ -37,6 +37,8 @@ import AgentHeader from '../components/AgentHeader'
 import QrScannerModal from '../components/QrScannerModal'
 import { decodeCustomerQr } from '../utils/qrPayload'
 import { googleMapsDirectionsUrl } from '../utils/maps'
+import { normalizePhoneDigits, PHONE_DIGITS, PHONE_PREFIX } from '../utils/validators'
+import PhoneInput from '../components/PhoneInput'
 
 const money = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {
@@ -356,7 +358,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
 
   const handleModalShareWhatsapp = () => {
     if (!selectedTx) return
-    const cleanPhone = ereceiptPhone ? ereceiptPhone.replace(/[^0-9]/g, '') : ''
+    const cleanPhone = ereceiptPhone.length === PHONE_DIGITS ? `91${ereceiptPhone}` : ''
     const url = cleanPhone
       ? `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(selectedTxMessagePreview)}`
       : `https://api.whatsapp.com/send?text=${encodeURIComponent(selectedTxMessagePreview)}`
@@ -366,7 +368,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
   const handleModalSendSms = () => {
     if (!selectedTx) return
     const bName = homeData?.agent?.bankName || 'Devikulam Bank'
-    const cleanPhone = ereceiptPhone ? ereceiptPhone.replace(/[^0-9+]/g, '') : ''
+    const cleanPhone = ereceiptPhone.length === PHONE_DIGITS ? `${PHONE_PREFIX}${ereceiptPhone}` : ''
     const shortSms = `${bName} [DUPLICATE]: ${selectedTx.type === 'D' ? 'Deposit' : 'Payout'} of ${money(selectedTx.amount)} confirmed. Slip #${selectedTx.receiptNo}. Customer: ${selectedTx.customer}.`
     if (navigator.clipboard) {
       navigator.clipboard.writeText(shortSms)
@@ -541,14 +543,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                       Recipient Mobile Number:
                     </label>
                     <div className="agent-ereceipt-input-row">
-                      <input
-                        id="ereceipt-phone-input"
-                        type="tel"
-                        className="agent-ereceipt-input"
-                        value={ereceiptPhone}
-                        onChange={(e) => setEreceiptPhone(e.target.value)}
-                        placeholder="+91 98765-43210"
-                      />
+                      <PhoneInput id="ereceipt-phone-input" value={ereceiptPhone} onChange={setEreceiptPhone} disabled />
                     </div>
                   </div>
 
@@ -637,18 +632,24 @@ export default function AgentHomePage({ user, onLoggedOut }) {
             <>
               {!showCancelForm ? (
                 <div className="agent-popup-actions">
-                  <button
-                    type="button"
-                    className="agent-btn-request-cancel"
-                    onClick={() => setShowCancelForm(true)}
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="12" cy="12" r="10" />
-                      <line x1="15" y1="9" x2="9" y2="15" />
-                      <line x1="9" y1="9" x2="15" y2="15" />
-                    </svg>
-                    <span>Request Cancellation</span>
-                  </button>
+                  {selectedTx.handedOver ? (
+                    <p className="agent-cancellation-notice-sub">
+                      Included in a handover, so it cannot be requested for cancellation.
+                    </p>
+                  ) : (
+                    <button
+                      type="button"
+                      className="agent-btn-request-cancel"
+                      onClick={() => setShowCancelForm(true)}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="12" cy="12" r="10" />
+                        <line x1="15" y1="9" x2="9" y2="15" />
+                        <line x1="9" y1="9" x2="15" y2="15" />
+                      </svg>
+                      <span>Request Cancellation</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="agent-btn-close-popup"
@@ -1214,7 +1215,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                             onClick={() => {
                               setSelectedTx(item)
                               const cust = homeData?.customers?.find((c) => c._id === item.customerId)
-                              setEreceiptPhone(item.phone || cust?.phone || '+91 98765-43210')
+                              setEreceiptPhone(normalizePhoneDigits(item.phone || cust?.phone || ''))
                               setShowEreceiptSection(false)
                               setShowCancelForm(false)
                               setCancelReason('')

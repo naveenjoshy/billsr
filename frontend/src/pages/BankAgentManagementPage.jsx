@@ -5,8 +5,11 @@ import ReallocateCustomers from '../components/ReallocateCustomers'
 import SuspendAgent from '../components/SuspendAgent'
 import BankShell from '../components/BankShell'
 import BankPagination from '../components/BankPagination'
+import PhoneInput from '../components/PhoneInput'
 import { dateText, initials, money } from '../components/bankShellUtils'
-import { getBankAgents, updateAgentLimit } from '../services/bankService'
+import { getBankAgents, updateAgent, updateAgentLimit } from '../services/bankService'
+import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
+import { toStoredPhone, validatePhone } from '../utils/validators'
 import { useToast } from '../context/ToastContext'
 import './BankAgentManagementPage.css'
 
@@ -70,6 +73,18 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
   const [adjustDaysInput, setAdjustDaysInput] = useState('')
   const [adjustSaving, setAdjustSaving] = useState(false)
   const [adjustError, setAdjustError] = useState('')
+  const [editingAgent, setEditingAgent] = useState(null)
+  const [editAddress, setEditAddress] = useState('')
+  const [editPhone, setEditPhone] = useState('')
+  const [editIdType, setEditIdType] = useState('')
+  const [editIdNumber, setEditIdNumber] = useState('')
+  const [editPhotoKey, setEditPhotoKey] = useState(undefined)
+  const [editIdKey, setEditIdKey] = useState(undefined)
+  const [uploadingEditPhoto, setUploadingEditPhoto] = useState(false)
+  const [editSaving, setEditSaving] = useState(false)
+  const [editError, setEditError] = useState('')
+  const [editLimitInput, setEditLimitInput] = useState('')
+  const [editDaysInput, setEditDaysInput] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -179,6 +194,97 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
     setAdjustLimitInput(String(agentToAdjust.limit || 3000))
     setAdjustDaysInput(String(agentToAdjust.holdingDays || 2))
     setAdjustError('')
+  }
+
+  // Open Edit Agent Modal
+  const handleOpenEdit = (agentToEdit) => {
+    if (!agentToEdit) return
+    setEditingAgent(agentToEdit)
+    setEditAddress(agentToEdit.address || '')
+    setEditPhone(String(agentToEdit.phone || '').replace(/^\+91/, ''))
+    setEditIdType(agentToEdit.idType || '')
+    setEditIdNumber(agentToEdit.idNumber || '')
+    setEditPhotoKey(undefined)
+    setEditIdKey(undefined)
+    setEditLimitInput(String(agentToEdit.limit || 3000))
+    setEditDaysInput(String(agentToEdit.holdingDays || 2))
+    setEditError('')
+  }
+
+  const handleEditUpload = async (e, purpose, setKey) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const fileErr = validateImageFile(file)
+    if (fileErr) {
+      setEditError(fileErr)
+      return
+    }
+    setEditError('')
+    setUploadingEditPhoto(true)
+    try {
+      setKey(await uploadPhoto(purpose, file))
+    } catch (err) {
+      setEditError(err.message || 'Upload failed')
+    } finally {
+      setUploadingEditPhoto(false)
+    }
+  }
+
+  // Save Agent Edit (partial update; only changed fields are sent)
+  const handleSaveEdit = async (e) => {
+    e.preventDefault()
+    if (!editingAgent) return
+    const phoneErr = validatePhone(editPhone, 'Phone')
+    if (phoneErr) {
+      setEditError(phoneErr)
+      return
+    }
+    const numLimit = Number(editLimitInput)
+    const numDays = Number(editDaysInput)
+    if (Number.isNaN(numLimit) || numLimit < 0) {
+      setEditError('Please provide a valid cash holding limit')
+      return
+    }
+    if (Number.isNaN(numDays) || numDays < 1) {
+      setEditError('Holding days must be at least 1')
+      return
+    }
+    const payload = {
+      address: editAddress.trim(),
+      phone_no: toStoredPhone(editPhone),
+      agent_id_type: editIdType.trim(),
+      agent_id_number: editIdNumber.trim(),
+    }
+    if (editPhotoKey !== undefined) payload.agent_photo_url = editPhotoKey
+    if (editIdKey !== undefined) payload.agent_id_url = editIdKey
+    const limitChanged =
+      numLimit !== Number(editingAgent.limit || 3000) ||
+      numDays !== Number(editingAgent.holdingDays || 2)
+
+    setEditSaving(true)
+    setEditError('')
+    try {
+      await updateAgent(editingAgent._id, payload)
+      if (limitChanged) {
+        try {
+          await updateAgentLimit(editingAgent._id, { limit: numLimit, holdingDays: numDays })
+        } catch (err) {
+          // Profile already saved; keep modal open so the limit can be retried.
+          await load()
+          throw new Error(`Profile saved, but limit update failed: ${err.message || 'unknown error'}`)
+        }
+      }
+      const msg = `${editingAgent.name} updated successfully`
+      setNotice(msg)
+      toast.success(msg, 'Agent Updated')
+      setEditingAgent(null)
+      await load()
+    } catch (err) {
+      setEditError(err.message || 'Unable to update agent')
+    } finally {
+      setEditSaving(false)
+    }
   }
 
   // Save Limit Adjustment
@@ -915,6 +1021,15 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                     </svg>
                     Adjust Custom Limit for {selected.name.split(' ')[0]}
                   </button>
+
+                  {/* Button 6: Edit Agent Profile */}
+                  <button
+                    type="button"
+                    className="telemetry-btn-adjust"
+                    onClick={() => handleOpenEdit(selected)}
+                  >
+                    Edit Agent
+                  </button>
                 </div>
 
                 {/* Audit & System Event Log Launch Button */}
@@ -1079,6 +1194,141 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                   disabled={adjustSaving}
                 >
                   {adjustSaving ? 'Saving…' : 'Save Parameters'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {editingAgent && (
+        <div className="am-modal-overlay" role="dialog" aria-modal="true">
+          <div className="am-modal-card">
+            <div className="am-modal-header">
+              <h3>Edit Agent: {editingAgent.name}</h3>
+              <button
+                type="button"
+                className="am-modal-close"
+                onClick={() => setEditingAgent(null)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="am-modal-form">
+              {editError && <p className="am-modal-error">{editError}</p>}
+
+              <div className="am-modal-field">
+                <label htmlFor="edit-address">Address</label>
+                <input
+                  id="edit-address"
+                  type="text"
+                  value={editAddress}
+                  onChange={(e) => setEditAddress(e.target.value)}
+                />
+              </div>
+
+              <div className="am-modal-field">
+                <label htmlFor="edit-phone">Phone</label>
+                <PhoneInput
+                  id="edit-phone"
+                  value={editPhone}
+                  onChange={setEditPhone}
+                />
+              </div>
+
+              <div className="am-modal-field">
+                <label htmlFor="edit-id-type">ID Type</label>
+                <input
+                  id="edit-id-type"
+                  type="text"
+                  value={editIdType}
+                  onChange={(e) => setEditIdType(e.target.value)}
+                />
+              </div>
+
+              <div className="am-modal-field">
+                <label htmlFor="edit-id-number">ID Number</label>
+                <input
+                  id="edit-id-number"
+                  type="text"
+                  value={editIdNumber}
+                  onChange={(e) => setEditIdNumber(e.target.value)}
+                />
+              </div>
+
+              <div className="am-modal-field">
+                <label htmlFor="edit-photo">Agent Photo</label>
+                <input
+                  id="edit-photo"
+                  type="file"
+                  accept={ALLOWED_IMAGE_TYPES.join(',')}
+                  disabled={uploadingEditPhoto}
+                  onChange={(e) => handleEditUpload(e, 'agent_photo', setEditPhotoKey)}
+                />
+                <span className="am-modal-hint">
+                  {editPhotoKey === undefined ? 'Unchanged' : editPhotoKey ? 'New photo uploaded' : 'Will be cleared'}
+                </span>
+              </div>
+
+              <div className="am-modal-field">
+                <label htmlFor="edit-id-doc">ID Document</label>
+                <input
+                  id="edit-id-doc"
+                  type="file"
+                  accept={ALLOWED_IMAGE_TYPES.join(',')}
+                  disabled={uploadingEditPhoto}
+                  onChange={(e) => handleEditUpload(e, 'agent_id', setEditIdKey)}
+                />
+                <span className="am-modal-hint">
+                  {editIdKey === undefined ? 'Unchanged' : editIdKey ? 'New ID document uploaded' : 'Will be cleared'}
+                </span>
+              </div>
+
+              <div className="am-modal-field">
+                <label htmlFor="edit-limit">Cash Holding Limit (₹)</label>
+                <input
+                  id="edit-limit"
+                  type="number"
+                  min="0"
+                  value={editLimitInput}
+                  onChange={(e) => setEditLimitInput(e.target.value)}
+                  required
+                />
+                <span className="am-modal-hint">
+                  Maximum cash the agent may hold at any time.
+                </span>
+              </div>
+
+              <div className="am-modal-field">
+                <label htmlFor="edit-days">Unsettled Holding Window (Days)</label>
+                <input
+                  id="edit-days"
+                  type="number"
+                  min="1"
+                  max="30"
+                  value={editDaysInput}
+                  onChange={(e) => setEditDaysInput(e.target.value)}
+                  required
+                />
+                <span className="am-modal-hint">
+                  Mandatory vault hand-off period in days.
+                </span>
+              </div>
+
+              <div className="am-modal-actions">
+                <button
+                  type="button"
+                  className="am-modal-btn-cancel"
+                  onClick={() => setEditingAgent(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="am-modal-btn-save"
+                  disabled={editSaving || uploadingEditPhoto}
+                >
+                  {editSaving ? 'Saving…' : uploadingEditPhoto ? 'Uploading…' : 'Save Changes'}
                 </button>
               </div>
             </form>

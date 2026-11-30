@@ -1,4 +1,6 @@
-export const PHONE = /^\+?[0-9][0-9 ()-]{6,19}$/
+export const PHONE_PREFIX = '+91'
+export const PHONE_DIGITS = 10
+const PHONE_COUNTRY_CODE = '91'
 export const HTTP_URL = /^https?:\/\/\S+$/i
 export const USER_ID = /^[A-Za-z._-]+$/
 export const NAME = /^[A-Za-z\s.'-]+$/
@@ -35,6 +37,26 @@ export function validateUserID(userID) {
   if (!USER_ID.test(trimmed)) {
     return 'User ID may only contain letters, dot, dash, and underscore'
   }
+  return null
+}
+
+// Keeps only the local 10 digits. A pasted country code is dropped ("+91 98765 43210" -> "9876543210"),
+// and the same function parses stored values ("+919876543210") back into the input.
+export function normalizePhoneDigits(raw) {
+  let digits = String(raw ?? '').replace(/\D/g, '')
+  if (digits.length === PHONE_COUNTRY_CODE.length + PHONE_DIGITS && digits.startsWith(PHONE_COUNTRY_CODE)) {
+    digits = digits.slice(PHONE_COUNTRY_CODE.length)
+  }
+  return digits.slice(0, PHONE_DIGITS)
+}
+
+// Storage format: "+91" followed by the 10 local digits. Empty stays empty.
+export const toStoredPhone = (digits) => (digits ? PHONE_PREFIX + digits : '')
+
+export function validatePhone(digits, label = 'Phone') {
+  const trimmed = String(digits || '').trim()
+  if (!trimmed) return `${label} is required`
+  if (!/^\d{10}$/.test(trimmed)) return `${label} must be exactly 10 digits`
   return null
 }
 

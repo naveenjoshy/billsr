@@ -8,6 +8,7 @@ import authRoutes from './routes/auth.routes.js'
 import adminRoutes from './routes/admin.routes.js'
 import bankRoutes from './routes/bank.routes.js'
 import agentRoutes from './routes/agent.routes.js'
+import uploadRoutes from './routes/upload.routes.js'
 import fs from 'node:fs';
 import connectDB from './config/db.js';
 import { HTTP_STATUS } from './constants/httpConstants.js';
@@ -44,6 +45,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/bank', bankRoutes);
 app.use('/api/agent', agentRoutes);
+app.use('/api/uploads', uploadRoutes);
 
 // ==========================================
 // ROUTE REGISTRATION POINT

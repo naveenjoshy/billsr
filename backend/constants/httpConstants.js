@@ -50,6 +50,8 @@ export const MESSAGES = Object.freeze({
     AGENT_NOT_FOUND: 'Agent not found',
     AGENT_LIMIT_UPDATE_SUCCESS: 'Agent limit updated successfully',
     AGENT_LIMIT_UPDATE_FAILED: 'Failed to update agent limit',
+    AGENT_UPDATE_SUCCESS: 'Agent updated successfully',
+    AGENT_UPDATE_FAILED: 'Failed to update agent',
     ONBOARD_FAILED: 'Unable to onboard bank',
     EMAIL_IN_USE: 'Email is already in use',
     USER_ID_IN_USE: 'User ID is already in use',

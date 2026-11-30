@@ -6,10 +6,12 @@ import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'
 import { Customer } from '../models/Customer.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
+import { Handover } from '../models/Handover.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { toLatLng } from '../utils/geo.js'
+import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const num = (value) => (value == null ? 0 : Number(value.toString()))
@@ -185,6 +187,7 @@ export async function getAgentHome(req, res) {
               ? 'Cancelled'
               : 'Pending',
       cancellationReason: t.cancellation_info?.cancellation_reason || null,
+      handedOver: t.handover_status === 'handed_over',
       openingBalance:
         t.balance_snapshot?.old_balance != null
           ? Number(t.balance_snapshot.old_balance)
@@ -254,7 +257,7 @@ export async function getAgentHome(req, res) {
     agent: {
       name: user?.name ?? null,
       userID: user?.userID ?? '',
-      photoUrl: agent.agent_photo_url ?? null,
+      photoUrl: await getPhotoUrl('agent_photo', agent.agent_photo_url),
       bankName: bank?.bank_name ?? '',
       last_handover_date: agent.last_handover_date ?? null,
     },
@@ -608,6 +611,10 @@ export async function onboardCustomer(req, res) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid initial deposit is required.' })
   }
 
+  if (!isPhotoKeyOrEmpty('customer_photo', customerPhotoUrl) || !isPhotoKeyOrEmpty('shop_photo', shopPhotoUrl)) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Photos must be uploaded images.' })
+  }
+
   // 2. Resolve selected schemes and their individual monthly targets before any writes
   let targetSchemeIds = []
   if (Array.isArray(schemeIds) && schemeIds.length > 0) {
@@ -644,8 +651,8 @@ export async function onboardCustomer(req, res) {
       type: 'Point',
       coordinates: [lng, lat],
     },
-    customer_photo_url: customerPhotoUrl,
-    shop_photo_url: shopPhotoUrl,
+    customer_photo_url: customerPhotoUrl || null,
+    shop_photo_url: shopPhotoUrl || null,
     audit_trail: {
       created_by: req.auth.sub,
       modified_by: req.auth.sub,
@@ -757,6 +764,10 @@ export async function requestTransactionCancellation(req, res) {
 
     if (transaction.transaction_status === 'P') {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Cancellation request is already pending review.' })
+    }
+
+    if (transaction.handover_status === 'handed_over') {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transactions included in a handover cannot be requested for cancellation.' })
     }
 
     const previousStatus = transaction.transaction_status
@@ -923,6 +934,7 @@ export async function getAgentTransactionDetail(req, res) {
         isCompleted: statusCode === 'A',
         isCancelled: statusCode === 'C',
         isPendingCancel: statusCode === 'P',
+        handedOver: t.handover_status === 'handed_over',
       },
     })
   } catch (error) {
@@ -1185,7 +1197,7 @@ export async function getAgentCustomersList(req, res) {
       }
     })
 
-    const formattedCustomers = customers.map((c) => {
+    const formattedCustomers = await Promise.all(customers.map(async (c) => {
       const cid = String(c._id)
       const csList = custSchemeGroup.get(cid) || []
       const enrolledSchemes = csList
@@ -1248,9 +1260,11 @@ export async function getAgentCustomersList(req, res) {
         approvalStatus: c.pending_update != null ? 'PENDING_UPDATE' : (c.approval_status || 'APPROVED'),
         isApproved: c.status === 'A' || (c.is_approved === true && c.status !== 'P' && c.status !== 'I' && c.status !== 'R'),
         pendingUpdate: c.pending_update || null,
+        customerPhotoUrl: await getPhotoUrl('customer_photo', c.customer_photo_url),
+        shopPhotoUrl: await getPhotoUrl('shop_photo', c.shop_photo_url),
         stats,
       }
-    })
+    }))
 
     res.json({
       customers: formattedCustomers,
@@ -1284,7 +1298,10 @@ export async function updateAgentCustomer(req, res) {
 
     const agentUser = await User.findById(req.auth.sub).select('name userID').lean()
 
-    const { name, shopName, phone, email, address, enrolledSchemeIds, schemeTargets } = req.body ?? {}
+    const { name, shopName, phone, email, address, enrolledSchemeIds, schemeTargets, customerPhotoUrl, shopPhotoUrl } = req.body ?? {}
+    if (!isPhotoKeyOrEmpty('customer_photo', customerPhotoUrl) || !isPhotoKeyOrEmpty('shop_photo', shopPhotoUrl)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Photos must be uploaded images.' })
+    }
 
     const pendingUpdateData = {
       name: name && name.trim() ? name.trim() : customer.name,
@@ -1294,6 +1311,8 @@ export async function updateAgentCustomer(req, res) {
       address: address !== undefined ? address.trim() : customer.address,
       enrolledSchemeIds: Array.isArray(enrolledSchemeIds) ? enrolledSchemeIds : [],
       schemeTargets: typeof schemeTargets === 'object' && schemeTargets !== null ? schemeTargets : {},
+      ...(customerPhotoUrl !== undefined && { customer_photo_url: customerPhotoUrl || null }),
+      ...(shopPhotoUrl !== undefined && { shop_photo_url: shopPhotoUrl || null }),
       requested_at: new Date(),
       requested_by: req.auth.sub,
       requested_by_name: agentUser?.name || null,
@@ -1558,6 +1577,64 @@ export async function getCustomerTransactionReport(req, res) {
 
 // ─── Handover Summary ───────────────────────────────────────────────────────
 
+const HANDOVER_HISTORY_LIMIT = 20
+
+/**
+ * Transactions not yet covered by a confirmed handover and collected on or before `to`.
+ * Legacy rows created before handover_status existed have no field, so match "not handed_over".
+ */
+async function findPendingHandoverTransactions(agentId, to, session = null) {
+  return Transaction.find({
+    agent_id: agentId,
+    transaction_status: { $ne: 'C' },
+    handover_status: { $ne: 'handed_over' },
+    collect_date: { $lte: to },
+  })
+    .select('transact_type transact_mode transact_amt')
+    .session(session)
+    .lean()
+}
+
+/** Sums D/W amounts by mode into handover totals. */
+function summarizeHandoverTransactions(txRows) {
+  let collectedCash = 0, collectedTransfer = 0
+  let payoutCash = 0, payoutTransfer = 0
+
+  for (const tx of txRows) {
+    const amt = Number(tx.transact_amt)
+    if (tx.transact_type === 'D') {
+      if (tx.transact_mode === 'C') collectedCash += amt
+      else collectedTransfer += amt
+    } else if (tx.transact_type === 'W') {
+      if (tx.transact_mode === 'C') payoutCash += amt
+      else payoutTransfer += amt
+    }
+  }
+
+  return {
+    transactionCount: txRows.length,
+    collected: { cash: collectedCash, transfer: collectedTransfer, total: collectedCash + collectedTransfer },
+    payouts: { cash: payoutCash, transfer: payoutTransfer, total: payoutCash + payoutTransfer },
+    cashInHand: Math.max(collectedCash - payoutCash, 0),
+  }
+}
+
+/**
+ * Confirmed handovers whose window overlaps [from, to]. The exact same toDate is excluded
+ * so repeat confirms stay idempotent.
+ */
+async function findOverlappingHandovers(agentId, from, to, session = null) {
+  return Handover.find({
+    agent_id: agentId,
+    from_date: { $lte: to },
+    to_date: { $gte: from, $ne: to },
+  })
+    .select('from_date to_date')
+    .sort({ to_date: 1 })
+    .session(session)
+    .lean()
+}
+
 /**
  * GET /api/agent/handover/summary?fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD
  * Returns aggregated transaction totals for the requested date window plus
@@ -1585,34 +1662,17 @@ export async function getHandoverSummary(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid date range.' })
     }
 
-    const [user, bank, txRows] = await Promise.all([
+    const [user, bank, pendingRows, overlaps, history] = await Promise.all([
       User.findById(req.auth.sub).select('name userID').lean(),
       Bank.findById(agent.bank_id).select('bank_name').lean(),
-      Transaction.find({
-        agent_id: agent._id,
-        transaction_status: { $ne: 'C' },
-        collect_date: { $gte: from, $lte: to },
-      })
-        .select('transact_type transact_mode transact_amt')
+      findPendingHandoverTransactions(agent._id, to),
+      findOverlappingHandovers(agent._id, from, to),
+      Handover.find({ agent_id: agent._id })
+        .sort({ to_date: -1 })
+        .limit(HANDOVER_HISTORY_LIMIT)
+        .select('from_date to_date collected payouts cash_in_hand transaction_count confirmed_at')
         .lean(),
     ])
-
-    // Aggregate totals
-    let collectedCash = 0, collectedTransfer = 0
-    let payoutCash = 0, payoutTransfer = 0
-
-    for (const tx of txRows) {
-      const amt = Number(tx.transact_amt)
-      if (tx.transact_type === 'D') {
-        if (tx.transact_mode === 'C') collectedCash += amt
-        else collectedTransfer += amt
-      } else if (tx.transact_type === 'W') {
-        if (tx.transact_mode === 'C') payoutCash += amt
-        else payoutTransfer += amt
-      }
-    }
-
-    const cashInHand = Math.max(collectedCash - payoutCash, 0)
 
     return res.status(HTTP_STATUS.OK).json({
       fromDate,
@@ -1621,18 +1681,9 @@ export async function getHandoverSummary(req, res) {
       agentName: user?.name ?? null,
       agentCode: user?.userID ?? '',
       bankName: bank?.bank_name ?? '',
-      collected: {
-        cash: collectedCash,
-        transfer: collectedTransfer,
-        total: collectedCash + collectedTransfer,
-      },
-      payouts: {
-        cash: payoutCash,
-        transfer: payoutTransfer,
-        total: payoutCash + payoutTransfer,
-      },
-      cashInHand,
-      transactionCount: txRows.length,
+      ...summarizeHandoverTransactions(pendingRows),
+      overlaps,
+      history,
     })
   } catch (error) {
     console.error('getHandoverSummary error:', error)
@@ -1641,31 +1692,82 @@ export async function getHandoverSummary(req, res) {
 }
 
 /**
- * POST /api/agent/handover/confirm
- * Marks the handover as complete — sets agent.last_handover_date to toDate.
+ * POST /api/agent/handover/confirm  { fromDate, toDate } (YYYY-MM-DD)
+ * Stores an immutable snapshot of the window's totals as a Handover record and
+ * sets agent.last_handover_date to toDate. Repeat confirms for the same toDate
+ * return the existing record instead of creating a duplicate.
  */
 export async function confirmHandover(req, res) {
   try {
     const agent = await Agent.findOne({ user_id: req.auth.sub })
     if (!agent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
 
-    const { toDate } = req.body
-    if (!toDate || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid toDate (YYYY-MM-DD) is required.' })
+    const { fromDate, toDate } = req.body
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate ?? '') || !/^\d{4}-\d{2}-\d{2}$/.test(toDate ?? '')) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid fromDate and toDate (YYYY-MM-DD) are required.' })
     }
 
+    const [fy, fm, fd] = fromDate.split('-').map(Number)
     const [ty, tm, td] = toDate.split('-').map(Number)
+    const from = new Date(fy, fm - 1, fd, 0, 0, 0, 0)
     const handoverDate = new Date(ty, tm - 1, td, 23, 59, 59, 999)
-    if (isNaN(handoverDate.getTime())) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid toDate.' })
+    if (isNaN(from.getTime()) || isNaN(handoverDate.getTime()) || from > handoverDate) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid date range.' })
     }
 
-    agent.last_handover_date = handoverDate
-    agent.audit_trail.modified_at = new Date()
-    agent.audit_trail.modified_by = req.auth.sub
-    await agent.save()
+    // Serialize confirms per agent so overlap check and snapshot+marking run as one unit.
+    const result = await withTxLock(`handover_${agent._id}`, async () => {
+      const existing = await Handover.findOne({ agent_id: agent._id, to_date: handoverDate }).lean()
+      if (existing) return { handover: existing, created: false }
 
-    return res.status(HTTP_STATUS.OK).json({ message: 'Handover confirmed.', lastHandoverDate: handoverDate })
+      // Overlapping windows would count the same transactions in two handovers.
+      const overlaps = await findOverlappingHandovers(agent._id, from, handoverDate)
+      if (overlaps.length > 0) return { overlaps }
+
+      // Snapshot exactly the rows being marked, so totals and marking cannot diverge.
+      const rows = await findPendingHandoverTransactions(agent._id, handoverDate)
+      const totals = summarizeHandoverTransactions(rows)
+      const now = new Date()
+
+      // Unique {agent_id, to_date} index rejects a duplicate; the caller maps that to the existing record.
+      const [handover] = await Handover.create([{
+        agent_id: agent._id,
+        bank_id: agent.bank_id,
+        from_date: from,
+        to_date: handoverDate,
+        collected: totals.collected,
+        payouts: totals.payouts,
+        cash_in_hand: totals.cashInHand,
+        transaction_count: totals.transactionCount,
+        confirmed_by: req.auth.sub,
+        confirmed_at: now,
+      }])
+
+      await Transaction.updateMany(
+        { _id: { $in: rows.map((r) => r._id) }, handover_status: 'pending' },
+        { $set: { handover_status: 'handed_over', handover_id: handover._id } }
+      )
+
+      agent.last_handover_date = handoverDate
+      agent.audit_trail.modified_at = now
+      agent.audit_trail.modified_by = req.auth.sub
+      await agent.save()
+
+      return { handover: handover.toObject(), created: true }
+    })
+
+    if (result.overlaps) {
+      return res.status(HTTP_STATUS.CONFLICT).json({
+        message: 'This date range overlaps an existing handover.',
+        overlaps: result.overlaps,
+      })
+    }
+
+    return res.status(HTTP_STATUS.OK).json({
+      message: result.created ? 'Handover confirmed.' : 'Handover already confirmed.',
+      lastHandoverDate: handoverDate,
+      handover: result.handover,
+    })
   } catch (error) {
     console.error('confirmHandover error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to confirm handover.' })

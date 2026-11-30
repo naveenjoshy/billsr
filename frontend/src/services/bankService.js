@@ -56,6 +56,8 @@ export const getBankAgents = (query = {}) => {
 
 export const addAgent = (payload) => post('/api/bank/agents', payload)
 
+export const updateAgent = (id, payload) => put(`/api/bank/agents/${id}`, payload)
+
 export const updateAgentLimit = (id, payload) => put(`/api/bank/agents/${id}/limit`, payload)
 
 export const setAgentStatus = (id, suspend, reason = '') =>

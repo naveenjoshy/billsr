@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { onboardBank } from '../services/adminService'
 import { checkUserIdAvailability } from '../services/authService'
-import { PHONE, validateEmail, validateName, validateUserID } from '../utils/validators'
+import { toStoredPhone, validateEmail, validateName, validatePhone, validateUserID } from '../utils/validators'
+import PhoneInput from './PhoneInput'
 
 const emptyForm = {
   user: { userID: '', name: '', email: '', password: '' },
@@ -34,7 +35,8 @@ function validate({ user, bank }) {
 
   need('bank', bank, 'bank_name', 'Bank name')
   need('bank', bank, 'address', 'Address')
-  need('bank', bank, 'phone', 'Phone')
+  const phoneErr = validatePhone(bank.phone, 'Phone')
+  if (phoneErr) errors['bank.phone'] = phoneErr
   need('bank', bank, 'license_expiry', 'License expiry')
 
   if (bank.name_ceo.trim()) {
@@ -43,9 +45,6 @@ function validate({ user, bank }) {
   }
 
   if (user.password.length < 8) errors['user.password'] = 'Password must be at least 8 characters'
-  if (bank.phone.trim() && !PHONE.test(bank.phone.trim())) {
-    errors['bank.phone'] = 'Phone must be 7–20 digits (may start with +)'
-  }
   if (bank.account_status === 'Grace' && !bank.grace_period_end) {
     errors['bank.grace_period_end'] = 'Grace period end is required'
   }
@@ -107,8 +106,7 @@ export default function OnboardBank({ onClose, onCreated }) {
     }
   }, [form.user.userID])
 
-  const setField = (section, key) => (event) => {
-    const { value } = event.target
+  const setValue = (section, key, value) => {
     if (section === 'user' && key === 'userID') {
       setUserIdAvailable(null)
     }
@@ -137,6 +135,8 @@ export default function OnboardBank({ onClose, onCreated }) {
     }
   }
 
+  const setField = (section, key) => (event) => setValue(section, key, event.target.value)
+
   const handleBlur = (section, key) => () => {
     const errorKey = `${section}.${key}`
     const val = String(form[section]?.[key] ?? '').trim()
@@ -148,19 +148,28 @@ export default function OnboardBank({ onClose, onCreated }) {
     }
   }
 
-  const field = (section, key, label, props = {}) => {
+  const field = (section, key, label, { phone, ...props } = {}) => {
     const errorKey = `${section}.${key}`
     const isUserID = section === 'user' && key === 'userID'
     return (
       <label className="admin-form-field">
         <span>{label}</span>
-        <input
-          aria-invalid={Boolean(errors[errorKey])}
-          value={form[section][key]}
-          onChange={setField(section, key)}
-          onBlur={handleBlur(section, key)}
-          {...props}
-        />
+        {phone ? (
+          <PhoneInput
+            value={form[section][key]}
+            onChange={(digits) => setValue(section, key, digits)}
+            onBlur={handleBlur(section, key)}
+            invalid={Boolean(errors[errorKey])}
+          />
+        ) : (
+          <input
+            aria-invalid={Boolean(errors[errorKey])}
+            value={form[section][key]}
+            onChange={setField(section, key)}
+            onBlur={handleBlur(section, key)}
+            {...props}
+          />
+        )}
         {errors[errorKey] ? (
           <small role="alert">{errors[errorKey]}</small>
         ) : isUserID && checkingUserID ? (
@@ -186,6 +195,7 @@ export default function OnboardBank({ onClose, onCreated }) {
     if (Object.keys(found).length) return
 
     const { grace_period_end: graceEnd, ...bank } = form.bank
+    bank.phone = toStoredPhone(bank.phone)
     setSubmitting(true)
     try {
       const checkRes = await checkUserIdAvailability(form.user.userID.trim()).catch(() => null)
@@ -232,7 +242,7 @@ export default function OnboardBank({ onClose, onCreated }) {
           <legend>Bank details</legend>
           {field('bank', 'bank_name', 'Bank name', { maxLength: 160 })}
           {field('bank', 'address', 'Address', { maxLength: 300 })}
-          {field('bank', 'phone', 'Phone', { type: 'tel', maxLength: 20 })}
+          {field('bank', 'phone', 'Phone', { phone: true })}
           {field('bank', 'name_ceo', 'CEO name', { maxLength: 120 })}
           {field('bank', 'designation', 'Designation', { maxLength: 120 })}
           {field('bank', 'license_expiry', 'License expiry', { type: 'date' })}

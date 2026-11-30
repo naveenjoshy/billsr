@@ -16,8 +16,9 @@ function onRefreshFailed(err) {
 export async function request(path, options = {}) {
   let response
   try {
+    // FormData bodies set their own multipart boundary; forcing JSON would break uploads.
     const headers = {
-      'Content-Type': 'application/json',
+      ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
       ...(options.headers || {}),
     }
     response = await fetch(path, {

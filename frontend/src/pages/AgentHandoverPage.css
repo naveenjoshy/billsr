@@ -3,6 +3,18 @@
    Thermal-print-ready Cash Handover Report — 58 mm ESC/POS
    ============================================================ */
 
+/* ── Overlap warning (screen only) ─────────────────────────── */
+.ahp-overlap-warning {
+  margin: 12px 16px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--ahp-red);
+  border-radius: var(--ahp-radius-sm);
+  color: var(--ahp-red);
+  background: var(--ahp-card-bg);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
 /* ── Custom properties ─────────────────────────────────────── */
 .ahp-root {
   --ahp-bg: #f4f6fa;
@@ -345,6 +357,34 @@
 /* ============================================================
    PRINT STYLES — 58 mm thermal
    ============================================================ */
+.ahp-history {
+  padding: 16px;
+}
+
+.ahp-history-item {
+  padding: 10px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  font-size: 0.875rem;
+}
+
+.ahp-history-period {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.ahp-history-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  opacity: 0.85;
+}
+
+.ahp-history-ts {
+  margin-top: 4px;
+  font-size: 0.75rem;
+  opacity: 0.6;
+}
+
 @media print {
   body * {
     visibility: hidden;

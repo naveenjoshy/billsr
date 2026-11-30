@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { validateAddAgent } from '../middleware/add-agent.validator.js'
+import { validateAddAgent, validateUpdateAgent } from '../middleware/add-agent.validator.js'
 import {
   approveTransaction,
   cancelTransaction,
@@ -16,6 +16,7 @@ import {
   reallocateAgentCustomers,
   rejectCancellation,
   setAgentSuspension,
+  updateAgent,
   updateAgentLimit,
   updateScheme,
   getPendingCustomerApprovalsCount,
@@ -38,6 +39,7 @@ router.get('/dashboard', getDashboard)
 router.get('/audit-events', getAuditEvents)
 router.get('/agents', listAgents)
 router.post('/agents', validateAddAgent, createAgent)
+router.put('/agents/:id', validateUpdateAgent, updateAgent)
 router.put('/agents/:id/limit', updateAgentLimit)
 router.put('/agents/:id/status', setAgentSuspension)
 router.post('/agents/:id/suspension', setAgentSuspension)

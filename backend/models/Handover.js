@@ -1,0 +1,26 @@
+import mongoose from 'mongoose'
+
+// Immutable snapshot of a confirmed agent cash handover for one date window.
+const HandoverSchema = new mongoose.Schema({
+  agent_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Agent', required: true },
+  bank_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Bank', required: true },
+  from_date: { type: Date, required: true },
+  to_date: { type: Date, required: true },
+  collected: {
+    cash: { type: Number, required: true, default: 0 },
+    transfer: { type: Number, required: true, default: 0 },
+  },
+  payouts: {
+    cash: { type: Number, required: true, default: 0 },
+    transfer: { type: Number, required: true, default: 0 },
+  },
+  cash_in_hand: { type: Number, required: true, default: 0 },
+  transaction_count: { type: Number, required: true, default: 0 },
+  confirmed_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  confirmed_at: { type: Date, required: true, default: Date.now },
+})
+
+// One handover record per agent per to_date; repeat confirms return the existing record.
+HandoverSchema.index({ agent_id: 1, to_date: 1 }, { unique: true })
+
+export const Handover = mongoose.model('Handover', HandoverSchema)

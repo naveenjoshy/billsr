@@ -15,6 +15,9 @@ import {
 } from '../services/bankService'
 import { useToast } from '../context/ToastContext'
 import { googleMapsDirectionsUrl } from '../utils/maps'
+import { normalizePhoneDigits, toStoredPhone, validatePhone } from '../utils/validators'
+import PhoneInput from '../components/PhoneInput'
+import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
 import './BankCustomersPage.css'
 
 const STATUS_FILTERS = [
@@ -97,6 +100,9 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
   const [editEnrolledSchemeIds, setEditEnrolledSchemeIds] = useState([])
   const [editSchemeTargets, setEditSchemeTargets] = useState({})
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false)
+  const [editCustomerPhotoKey, setEditCustomerPhotoKey] = useState(null)
+  const [editShopPhotoKey, setEditShopPhotoKey] = useState(null)
+  const [uploadingEditPhoto, setUploadingEditPhoto] = useState('')
 
   // Reallocate Customer Modal State
   const [reallocatingCustomer, setReallocatingCustomer] = useState(null)
@@ -289,10 +295,12 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
     setEditingCustomer(cust)
     setEditName(cust.name || '')
     setEditShopName(cust.shopName || '')
-    setEditPhone(cust.phone || '')
+    setEditPhone(normalizePhoneDigits(cust.phone || ''))
     setEditEmail(cust.email || '')
     setEditAddress(cust.address || '')
     setEditAgentId(cust.assignedAgent?._id || '')
+    setEditCustomerPhotoKey(null)
+    setEditShopPhotoKey(null)
     const enrolledIds = cust.enrolledSchemeIds || []
     setEditEnrolledSchemeIds(enrolledIds)
     const targets = {}
@@ -317,6 +325,27 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
     )
   }
 
+  const handleEditPhotoChange = (field, purpose) => async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const fileErr = validateImageFile(file)
+    if (fileErr) {
+      toast.error(fileErr, 'Validation Error')
+      return
+    }
+    setUploadingEditPhoto(field)
+    try {
+      const key = await uploadPhoto(purpose, file)
+      if (field === 'customer') setEditCustomerPhotoKey(key)
+      else setEditShopPhotoKey(key)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Photo upload failed.', 'Upload Error')
+    } finally {
+      setUploadingEditPhoto('')
+    }
+  }
+
   const handleSaveEdit = async (e) => {
     e.preventDefault()
     if (!editingCustomer) return
@@ -324,12 +353,17 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
       toast.error('Customer name is required', 'Validation Error')
       return
     }
-    if (!editPhone.trim()) {
-      toast.error('Customer phone number is required', 'Validation Error')
+    const phoneErr = validatePhone(editPhone, 'Contact Phone')
+    if (phoneErr) {
+      toast.error(phoneErr, 'Validation Error')
       return
     }
     if (editEnrolledSchemeIds.length === 0) {
       toast.error('At least one scheme must be enrolled for transactions.', 'Validation Error')
+      return
+    }
+    if (uploadingEditPhoto) {
+      toast.error('Please wait for the photo upload to finish.', 'Validation Error')
       return
     }
 
@@ -338,12 +372,14 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
       await updateBankCustomer(editingCustomer._id, {
         name: editName.trim(),
         shopName: editShopName.trim(),
-        phone: editPhone.trim(),
+        phone: toStoredPhone(editPhone),
         email: editEmail.trim(),
         address: editAddress.trim(),
         agentId: editAgentId || undefined,
         enrolledSchemeIds: editEnrolledSchemeIds,
         schemeTargets: editSchemeTargets,
+        ...(editCustomerPhotoKey && { customerPhotoUrl: editCustomerPhotoKey }),
+        ...(editShopPhotoKey && { shopPhotoUrl: editShopPhotoKey }),
       })
       toast.success(`Master details for "${editName}" updated successfully.`, 'Customer Updated')
       setEditingCustomer(null)
@@ -1250,14 +1286,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
               <div className="bcp-form-row">
                 <div className="bcp-form-group">
                   <label htmlFor="edit-phone">Mobile Phone Number *</label>
-                  <input
-                    id="edit-phone"
-                    type="tel"
-                    required
-                    className="bcp-form-input"
-                    value={editPhone}
-                    onChange={(e) => setEditPhone(e.target.value)}
-                  />
+                  <PhoneInput id="edit-phone" value={editPhone} onChange={setEditPhone} />
                 </div>
                 <div className="bcp-form-group">
                   <label htmlFor="edit-email">Email Address</label>
@@ -1280,6 +1309,53 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
                   value={editAddress}
                   onChange={(e) => setEditAddress(e.target.value)}
                 />
+              </div>
+
+              <div className="bcp-form-row">
+                <div className="bcp-form-group">
+                  <label htmlFor="edit-customer-photo">Owner Photo (optional, JPG/PNG/GIF/WEBP, max 2 MB)</label>
+                  {editingCustomer.customerPhotoUrl && !editCustomerPhotoKey && (
+                    <img src={editingCustomer.customerPhotoUrl} alt="Current owner" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} />
+                  )}
+                  <input
+                    id="edit-customer-photo"
+                    type="file"
+                    accept={ALLOWED_IMAGE_TYPES.join(',')}
+                    disabled={isSubmittingEdit || uploadingEditPhoto === 'customer'}
+                    onChange={handleEditPhotoChange('customer', 'customer_photo')}
+                  />
+                  <small style={{ color: '#64748b' }}>
+                    {uploadingEditPhoto === 'customer'
+                      ? 'Uploading…'
+                      : editCustomerPhotoKey
+                        ? 'New photo uploaded — will replace the current one on save'
+                        : editingCustomer.customerPhotoUrl
+                          ? 'Current photo shown above'
+                          : 'No photo yet'}
+                  </small>
+                </div>
+                <div className="bcp-form-group">
+                  <label htmlFor="edit-shop-photo">Shop Photo (optional, JPG/PNG/GIF/WEBP, max 2 MB)</label>
+                  {editingCustomer.shopPhotoUrl && !editShopPhotoKey && (
+                    <img src={editingCustomer.shopPhotoUrl} alt="Current shop" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} />
+                  )}
+                  <input
+                    id="edit-shop-photo"
+                    type="file"
+                    accept={ALLOWED_IMAGE_TYPES.join(',')}
+                    disabled={isSubmittingEdit || uploadingEditPhoto === 'shop'}
+                    onChange={handleEditPhotoChange('shop', 'shop_photo')}
+                  />
+                  <small style={{ color: '#64748b' }}>
+                    {uploadingEditPhoto === 'shop'
+                      ? 'Uploading…'
+                      : editShopPhotoKey
+                        ? 'New photo uploaded — will replace the current one on save'
+                        : editingCustomer.shopPhotoUrl
+                          ? 'Current photo shown above'
+                          : 'No photo yet'}
+                  </small>
+                </div>
               </div>
 
               <div className="bcp-form-group">
