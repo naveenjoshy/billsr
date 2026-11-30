@@ -10,6 +10,7 @@ import './AgentCustomersPage.css'
 // Navigation & Header Components
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
+import CustomerQrPassCard from '../components/CustomerQrPassCard'
 import txMerchantStoreIcon from '../assets/agent/tx-merchant-store.svg'
 import txShareWhatsappIcon from '../assets/agent/tx-share-whatsapp.svg'
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
@@ -49,6 +50,7 @@ export default function AgentCustomersPage({
 
   // Report Modal State
   const [reportingCustomer, setReportingCustomer] = useState(null)
+  const [qrCustomer, setQrCustomer] = useState(null)
   const [reportRange, setReportRange] = useState('today') // today, week, month, year, custom
   const [reportStartDate, setReportStartDate] = useState(() => {
     const d = new Date()
@@ -407,7 +409,14 @@ export default function AgentCustomersPage({
                       <div className="customer-avatar">{initial}</div>
                       <div className="customer-info-box">
                         <div className="customer-name-row">
-                          <h2 className="customer-name">{cust.name}</h2>
+                          <button
+                            type="button"
+                            className="customer-name-btn"
+                            onClick={() => setQrCustomer(cust)}
+                            title="View & reprint customer QR pass"
+                          >
+                            {cust.name}
+                          </button>
                           <span className="customer-acct-pill">{cust.accountNo}</span>
                         </div>
                         {cust.shopName && (
@@ -969,6 +978,45 @@ export default function AgentCustomersPage({
                   <span>Share WhatsApp</span>
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* ============================================================
+            CUSTOMER QR PASS REPRINT MODAL
+            ============================================================ */}
+        {qrCustomer && (
+          <div className="agent-cust-modal-backdrop" onClick={() => setQrCustomer(null)}>
+            <div
+              className="agent-cust-modal-card"
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="qr-reprint-title"
+            >
+              <div className="modal-header">
+                <div>
+                  <h3 id="qr-reprint-title" className="modal-title">Customer QR Pass</h3>
+                  <span className="modal-subtitle">
+                    Reprint thermal sticker or share on WhatsApp
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="modal-close-btn"
+                  onClick={() => setQrCustomer(null)}
+                  aria-label="Close QR pass"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <CustomerQrPassCard
+                customer={qrCustomer}
+                bankName={agent?.bankName || user?.bankName}
+                canvasId={`reprint-qr-canvas-${qrCustomer._id}`}
+                toast={toast}
+              />
             </div>
           </div>
         )}

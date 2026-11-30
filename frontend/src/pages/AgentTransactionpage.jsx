@@ -82,6 +82,12 @@ export default function AgentTransactionPage({
             } else if (res.schemes?.length > 0) {
               setSelectedSchemeId(res.schemes[0]._id)
             }
+          } else {
+            setSelectedCustomerId('')
+            toast.error(
+              'Scanned customer was not found in your assigned route.',
+              'Customer Not Found',
+            )
           }
         }
       })
@@ -96,7 +102,7 @@ export default function AgentTransactionPage({
     return () => {
       isMounted = false
     }
-  }, [initialCustomerId])
+  }, [initialCustomerId, toast])
 
   // Close search dropdown on outside click
   useEffect(() => {

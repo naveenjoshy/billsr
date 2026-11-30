@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
+import { QRCodeCanvas } from 'qrcode.react'
 import { getAgentHome, onboardCustomer } from '../services/agentService'
 import { useToast } from '../context/ToastContext'
+import { encodeCustomerQr } from '../utils/qrPayload'
 import './AgentCustomerOnboardingPage.css'
 
 import imgMap from '../assets/onboard/2e994.png'
@@ -11,6 +13,8 @@ import iconRefreshGps from '../assets/onboard/35ac1.svg'
 import iconQrPreview from '../assets/onboard/5f05e.svg'
 import iconPrintPass from '../assets/onboard/9c3d3.svg'
 import iconLocationPin from '../assets/onboard/26833.svg'
+import succPrinterIcon from '../assets/agent/succ-printer.svg'
+import txShareWhatsappIcon from '../assets/agent/tx-share-whatsapp.svg'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
 
@@ -46,6 +50,7 @@ export default function AgentCustomerOnboardingPage({
   // Backend Live Schemes
   const [schemes, setSchemes] = useState([])
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [onboardedCustomer, setOnboardedCustomer] = useState(null)
 
   useEffect(() => {
     let isMounted = true
@@ -181,14 +186,11 @@ export default function AgentCustomerOnboardingPage({
       })
 
       toast.success(
-        `Merchant ${res.customer?.name} onboarded! Opening slip #${res.customer?.receiptNo || 'REC'} printed.`,
+        `Merchant ${res.customer?.name} onboarded! QR Pass ready to print or share.`,
         'Customer Activated',
         3500,
       )
-
-      setTimeout(() => {
-        if (onNavigateHome) onNavigateHome()
-      }, 1500)
+      setOnboardedCustomer(res.customer)
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : 'Unable to onboard customer. Check connection.',
@@ -208,6 +210,163 @@ export default function AgentCustomerOnboardingPage({
   const schemeNameDisplay = selectedSchemesObjs.length > 0
     ? selectedSchemesObjs.map((s) => s.name).join(', ')
     : 'No scheme selected'
+
+  const handlePrintCustomerQr = () => {
+    window.print()
+    toast.info('Thermal QR pass dispatched to printer.', 'Thermal Printer', 2400)
+  }
+
+  const handleShareCustomerWhatsapp = async () => {
+    if (!onboardedCustomer) return
+    const qrValue = encodeCustomerQr(onboardedCustomer._id)
+    const cleanPhone = onboardedCustomer.phone
+      ? String(onboardedCustomer.phone).replace(/[^0-9]/g, '')
+      : ''
+    const shareText =
+      `*Welcome to ${user?.bankName || 'Billsr Daily Collection'}!*\n` +
+      `*Shop:* ${onboardedCustomer.shopName || onboardedCustomer.name}\n` +
+      `*Customer:* ${onboardedCustomer.name}\n` +
+      `*Customer ID:* ${onboardedCustomer._id}\n` +
+      `*Schemes:* ${onboardedCustomer.enrolledSchemes || 'Daily Collection'}\n` +
+      `*Opening Slip:* #${onboardedCustomer.receiptNo || 'REC'}\n` +
+      `*QR Pass Code:* ${qrValue}`
+
+    const canvas = document.getElementById('onboard-qr-canvas')
+    if (canvas && navigator.share && navigator.canShare) {
+      try {
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+        if (blob) {
+          const file = new File(
+            [blob],
+            `qr-pass-${String(onboardedCustomer._id).slice(-6)}.png`,
+            { type: 'image/png' },
+          )
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              files: [file],
+              title: `${onboardedCustomer.shopName || onboardedCustomer.name} QR Pass`,
+              text: shareText,
+            })
+            return
+          }
+        }
+      } catch (err) {
+        if (err?.name === 'AbortError') return
+      }
+    }
+
+    const url = cleanPhone
+      ? `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(shareText)}`
+      : `https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`
+    window.open(url, '_blank')
+    toast.info(
+      `Sharing customer QR pass via WhatsApp to ${onboardedCustomer.phone || 'customer'}...`,
+      'WhatsApp Dispatch',
+      2200,
+    )
+  }
+
+  if (onboardedCustomer) {
+    const qrValue = encodeCustomerQr(onboardedCustomer._id)
+    return (
+      <div className="onboard-shell">
+        <div className="onboard-container">
+          <AgentHeader
+            title="Customer QR Pass"
+            subtitle="Print thermal sticker or share on WhatsApp"
+            onBack={() => (onNavigateHome ? onNavigateHome() : setOnboardedCustomer(null))}
+          />
+
+          <main className="onboard-main onboard-pass-main">
+            <div className="onboard-pass-slip print-area" id="thermal-customer-qr-pass">
+              <div className="onboard-pass-header">
+                <strong>{user?.bankName || 'BILLSR COLLECTION PASS'}</strong>
+                <span>CUSTOMER QR IDENTITY</span>
+              </div>
+
+              <div className="onboard-pass-qr-wrap">
+                <QRCodeCanvas
+                  id="onboard-qr-canvas"
+                  value={qrValue}
+                  size={176}
+                  level="M"
+                  includeMargin
+                />
+              </div>
+
+              <div className="onboard-pass-details">
+                <div className="onboard-pass-shop">
+                  {onboardedCustomer.shopName || onboardedCustomer.name}
+                </div>
+                <div className="onboard-pass-row">
+                  <span>Customer</span>
+                  <strong>{onboardedCustomer.name}</strong>
+                </div>
+                <div className="onboard-pass-row">
+                  <span>Phone</span>
+                  <strong>{onboardedCustomer.phone || '—'}</strong>
+                </div>
+                <div className="onboard-pass-row">
+                  <span>Pass ID</span>
+                  <strong>{String(onboardedCustomer._id).slice(-8).toUpperCase()}</strong>
+                </div>
+                <div className="onboard-pass-row">
+                  <span>Receipt</span>
+                  <strong>#{onboardedCustomer.receiptNo || 'REC'}</strong>
+                </div>
+                {onboardedCustomer.enrolledSchemes && (
+                  <div className="onboard-pass-schemes">
+                    Schemes: {onboardedCustomer.enrolledSchemes}
+                  </div>
+                )}
+              </div>
+
+              <div className="onboard-pass-footer">
+                Scan this QR during daily collection
+              </div>
+            </div>
+
+            <div className="onboard-pass-actions">
+              <button
+                type="button"
+                className="onboard-pass-btn is-print"
+                onClick={handlePrintCustomerQr}
+              >
+                <img src={succPrinterIcon} alt="" width="16" height="16" />
+                <span>Print Thermal QR</span>
+              </button>
+
+              <button
+                type="button"
+                className="onboard-pass-btn is-whatsapp"
+                onClick={handleShareCustomerWhatsapp}
+              >
+                <img src={txShareWhatsappIcon} alt="" width="16" height="16" />
+                <span>Share WhatsApp</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="onboard-pass-done-btn"
+              onClick={() => (onNavigateHome ? onNavigateHome() : setOnboardedCustomer(null))}
+            >
+              Done — Back to Agent Home
+            </button>
+          </main>
+
+          <AgentBottomNav
+            activeTab="onboard"
+            onNavigateHome={onNavigateHome}
+            onNavigateTransact={onNavigateTransact || onNavigateHome}
+            onNavigateCustomers={onNavigateCustomers || onNavigateHome}
+            onNavigateOnboard={() => setOnboardedCustomer(null)}
+            onNavigateLedger={onNavigateLedger || onNavigateHome}
+          />
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="onboard-shell" data-node-id="4:2542">

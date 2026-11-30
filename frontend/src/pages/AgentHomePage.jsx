@@ -34,6 +34,8 @@ import AgentCustomersPage from './AgentCustomersPage'
 import AgentHandoverPage from './AgentHandoverPage'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
+import QrScannerModal from '../components/QrScannerModal'
+import { decodeCustomerQr } from '../utils/qrPayload'
 
 const money = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {
@@ -61,6 +63,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
   // Transact Screen Pre-selection State
   const [transactType, setTransactType] = useState('D')
   const [selectedCustomerId, setSelectedCustomerId] = useState('')
+  const [isQrScannerOpen, setIsQrScannerOpen] = useState(false)
 
   // Section 4 View State (Today's Transactions LIFO vs Route Queue)
   const [sectionView, setSectionView] = useState('transactions')
@@ -297,10 +300,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       setTransactType('W')
       setActiveTab('transact')
     } else if (actionKey === 'qr') {
-      setSelectedCustomerId('')
-      setTransactType('D')
-      setActiveTab('transact')
-      toast.info('QR Code terminal active: select customer to complete collection', 'Scanner Ready', 2200)
+      setIsQrScannerOpen(true)
     } else if (actionKey === 'print') {
       const latestTx = todayTransactions[0] || homeData?.lastTransaction
       if (latestTx) {
@@ -357,6 +357,22 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       `_Duplicate copy generated via Billsr CBS_`
     )
   }, [selectedTx, homeData?.agent, user])
+
+  const handleQrDecoded = useCallback(
+    (rawText) => {
+      const customerId = decodeCustomerQr(rawText)
+      if (!customerId) {
+        toast.error('Unrecognized QR code. Scan a valid Billsr customer pass.', 'Invalid QR')
+        return
+      }
+      setIsQrScannerOpen(false)
+      setSelectedCustomerId(customerId)
+      setTransactType('D')
+      setActiveTab('transact')
+      toast.success('Customer QR verified. Opening transaction terminal...', 'QR Scanned', 2000)
+    },
+    [toast],
+  )
 
   const handleModalShareWhatsapp = () => {
     if (!selectedTx) return
@@ -1382,6 +1398,13 @@ export default function AgentHomePage({ user, onLoggedOut }) {
 
       {/* Transaction Details & Cancellation Action Popup Menu */}
       {renderTransactionModal()}
+
+      {/* Camera QR Scanner Modal */}
+      <QrScannerModal
+        isOpen={isQrScannerOpen}
+        onClose={() => setIsQrScannerOpen(false)}
+        onScanSuccess={handleQrDecoded}
+      />
     </div>
   )
 }

@@ -1,0 +1,131 @@
+.qr-pass-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.qr-pass-slip {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px dashed #cbd5e1;
+  border-radius: 14px;
+  padding: 16px;
+  text-align: center;
+}
+
+.qr-pass-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  border-bottom: 1px dashed #cbd5e1;
+  padding-bottom: 10px;
+}
+
+.qr-pass-header span {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: #475569;
+}
+
+.qr-pass-qr-box {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0 8px;
+}
+
+.qr-pass-details {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  font-size: 12px;
+  border-top: 1px dashed #cbd5e1;
+  padding-top: 10px;
+}
+
+.qr-pass-shop {
+  text-align: center;
+  font-weight: 700;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+
+.qr-pass-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qr-pass-row span {
+  color: #64748b;
+}
+
+.qr-pass-schemes {
+  font-size: 11px;
+  color: #334155;
+  margin-top: 4px;
+  text-align: center;
+}
+
+.qr-pass-footer {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed #cbd5e1;
+  font-size: 11px;
+  color: #475569;
+}
+
+.qr-pass-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.qr-pass-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: none;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.qr-pass-btn.is-print {
+  background: #0f172a;
+  color: #ffffff;
+}
+
+.qr-pass-btn.is-whatsapp {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .qr-pass-print-target,
+  .qr-pass-print-target * {
+    visibility: visible !important;
+  }
+
+  .qr-pass-print-target {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 58mm !important;
+    max-width: 58mm !important;
+    padding: 4px !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
