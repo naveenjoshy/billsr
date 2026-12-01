@@ -23,168 +23,8 @@
 }
 
 /* --- Fixed Header --- */
-.agent-header {
-  position: fixed;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(430px, 100%);
-  height: 64px;
-  background: rgba(248, 249, 255, 0.92);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.04);
-  z-index: 30;
-  border-bottom: 1px solid rgba(226, 232, 240, 0.6);
-}
-
-.agent-header-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 64px;
-  padding: 0 12px;
-}
-
-.agent-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.agent-brand-mark {
-  background-color: #182232;
-  border-radius: 4px;
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.agent-brand-letter {
-  color: #ff633b;
-  font-family: "Plus Jakarta Sans", Inter, sans-serif;
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.agent-brand-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.15;
-}
-
-.agent-brand-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.agent-brand-name {
-  color: #182232;
-  font-family: "Plus Jakarta Sans", Inter, sans-serif;
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.4px;
-}
-
-.agent-role-pill {
-  background-color: rgba(255, 218, 210, 0.5);
-  color: #b22c06;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.44px;
-  text-transform: uppercase;
-  border-radius: 2px;
-  padding: 1px 4px;
-  line-height: 14px;
-}
-
-.agent-brand-sub {
-  color: #94a3b8;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.44px;
-}
 
 /* --- Profile Trigger & Dropdown Menu --- */
-.agent-profile-section {
-  position: relative;
-}
-
-.agent-profile-btn {
-  background: none;
-  border: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 8px;
-  transition: background-color 0.15s ease;
-}
-
-.agent-profile-btn:hover {
-  background-color: rgba(0, 0, 0, 0.04);
-}
-
-.agent-profile-name {
-  color: #0f172a;
-  font-family: "Plus Jakarta Sans", Inter, sans-serif;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.08px;
-  white-space: nowrap;
-}
-
-.agent-avatar-wrap {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.agent-avatar {
-  background-color: #2d3748;
-  color: #ffffff;
-  border-radius: 12px;
-  width: 38px;
-  height: 38px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: "Plus Jakarta Sans", Inter, sans-serif;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.agent-online-dot {
-  position: absolute;
-  bottom: -1px;
-  right: -1px;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background-color: #059669;
-  box-shadow: 0 0 0 2px #ffffff;
-}
-
-.agent-dropdown-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  width: 240px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15);
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  z-index: 40;
-  animation: agentMenuFade 0.15s ease-out;
-}
 
 @keyframes agentMenuFade {
   from {
@@ -195,66 +35,6 @@
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-.agent-dropdown-head {
-  padding: 8px 10px;
-  border-bottom: 1px solid #f1f5f9;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.agent-dropdown-head strong {
-  font-size: 13px;
-  color: #0f172a;
-}
-
-.agent-dropdown-head span {
-  font-size: 11px;
-  color: #64748b;
-  overflow-wrap: anywhere;
-}
-
-.agent-dropdown-head small {
-  font-size: 10px;
-  color: #94a3b8;
-  margin-top: 2px;
-}
-
-.agent-dropdown-item {
-  background: none;
-  border: 0;
-  border-radius: 4px;
-  padding: 8px 10px;
-  font-size: 13px;
-  color: #334155;
-  text-align: left;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  transition: background-color 0.15s ease;
-}
-
-.agent-dropdown-item:hover {
-  background-color: #f1f5f9;
-}
-
-.agent-theme-state {
-  font-size: 11px;
-  color: #94a3b8;
-}
-
-.agent-logout-btn {
-  color: #b91c1c;
-  font-weight: 500;
-  margin-top: 2px;
-}
-
-.agent-logout-btn:hover {
-  background-color: #fef2f2 !important;
-  color: #dc2626 !important;
 }
 
 /* --- Scrollable Main Area --- */
@@ -520,7 +300,6 @@
 
 .bg-orange { background-color: #ff633b; }
 .bg-emerald { background-color: #059669; }
-.bg-rust { background-color: #b22c06; }
 .bg-slate { background-color: #2d3748; }
 .bg-navy { background-color: #182232; }
 
@@ -945,51 +724,6 @@
   color: #0f172a;
 }
 
-.agent-modal-form {
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.agent-form-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.agent-form-field label {
-  font-size: 12px;
-  font-weight: 600;
-  color: #475569;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.agent-form-field select,
-.agent-form-field input {
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid #cbd5e1;
-  font-size: 14px;
-  color: #0f172a;
-  background-color: #ffffff;
-  outline: none;
-  transition: border-color 0.15s ease;
-}
-
-.agent-form-field select:focus,
-.agent-form-field input:focus {
-  border-color: #ff633b;
-  box-shadow: 0 0 0 2px rgba(255, 99, 59, 0.15);
-}
-
-.agent-modal-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 8px;
-}
-
 .agent-btn-cancel {
   flex: 1;
   padding: 10px;
@@ -1045,88 +779,8 @@
 }
 
 /* --- Transact Modal Type Switcher --- */
-.agent-transact-type-toggle {
-  display: flex;
-  background-color: #f1f5f9;
-  padding: 4px;
-  border-radius: 10px;
-  gap: 6px;
-  border: 1px solid #e2e8f0;
-}
-
-.agent-type-btn {
-  flex: 1;
-  border: 0;
-  background: transparent;
-  padding: 8px 12px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #64748b;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  transition: all 0.15s ease;
-}
-
-.agent-type-btn img.type-icon {
-  display: block;
-}
-
-.agent-type-btn.active-deposit {
-  background-color: #059669;
-  color: #ffffff;
-  box-shadow: 0 2px 4px rgba(5, 150, 105, 0.25);
-}
-
-.agent-type-btn.active-payout {
-  background-color: #b22c06;
-  color: #ffffff;
-  box-shadow: 0 2px 4px rgba(178, 44, 6, 0.25);
-}
 
 /* --- Transaction Mode Selector (Cash / Transfer) --- */
-.agent-transact-mode-toggle {
-  display: flex;
-  gap: 8px;
-}
-
-.agent-mode-btn {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border-radius: 8px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #475569;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.agent-mode-btn:hover:not(:disabled) {
-  background: #f8fafc;
-  border-color: #94a3b8;
-  color: #0f172a;
-}
-
-.agent-mode-btn.active {
-  background: #0f172a;
-  border-color: #0f172a;
-  color: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-}
-
-.agent-mode-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
 
 [data-theme='dark'] .agent-modal-card,
 .dark .agent-modal-card {
@@ -1155,69 +809,11 @@
   color: #ffffff;
 }
 
-[data-theme='dark'] .agent-form-field label,
-.dark .agent-form-field label {
-  color: #94a3b8;
-}
-
-[data-theme='dark'] .agent-form-field select,
-[data-theme='dark'] .agent-form-field input,
-.dark .agent-form-field select,
-.dark .agent-form-field input {
-  background-color: #141f33;
-  border-color: #334155;
-  color: #f8fafc;
-}
-
 [data-theme='dark'] .agent-btn-cancel,
 .dark .agent-btn-cancel {
   background: #1e293b;
   border-color: #334155;
   color: #cbd5e1;
-}
-
-[data-theme='dark'] .agent-transact-type-toggle,
-.dark .agent-transact-type-toggle {
-  background-color: #141f33;
-  border-color: #1e293b;
-}
-
-[data-theme='dark'] .agent-type-btn,
-.dark .agent-type-btn {
-  color: #94a3b8;
-}
-
-[data-theme='dark'] .agent-type-btn.active-deposit,
-.dark .agent-type-btn.active-deposit {
-  background-color: #059669;
-  color: #ffffff;
-}
-
-[data-theme='dark'] .agent-type-btn.active-payout,
-.dark .agent-type-btn.active-payout {
-  background-color: #b22c06;
-  color: #ffffff;
-}
-
-[data-theme='dark'] .agent-mode-btn,
-.dark .agent-mode-btn {
-  background: #141f33;
-  border-color: #334155;
-  color: #94a3b8;
-}
-
-[data-theme='dark'] .agent-mode-btn:hover:not(:disabled),
-.dark .agent-mode-btn:hover:not(:disabled) {
-  background: #1e293b;
-  border-color: #475569;
-  color: #f8fafc;
-}
-
-[data-theme='dark'] .agent-mode-btn.active,
-.dark .agent-mode-btn.active {
-  background: #ff633b;
-  border-color: #ff633b;
-  color: #ffffff;
 }
 
 [data-theme='dark'] .tag-cancelled,
@@ -1250,23 +846,6 @@
 .dark .agent-container {
   background-color: #090d16;
   color: #f1f5f9;
-}
-
-[data-theme='dark'] .agent-header,
-.dark .agent-header {
-  background: rgba(15, 23, 42, 0.92);
-  border-bottom: 1px solid #1e293b;
-  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.3);
-}
-
-[data-theme='dark'] .agent-brand-name,
-.dark .agent-brand-name {
-  color: #f8fafc;
-}
-
-[data-theme='dark'] .agent-profile-name,
-.dark .agent-profile-name {
-  color: #f8fafc;
 }
 
 [data-theme='dark'] .agent-card,
@@ -1348,33 +927,6 @@
   background-color: #1e293b !important;
 }
 
-[data-theme='dark'] .agent-dropdown-menu,
-.dark .agent-dropdown-menu {
-  background: #0f172a;
-  border: 1px solid #1e293b;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
-}
-
-[data-theme='dark'] .agent-dropdown-head,
-.dark .agent-dropdown-head {
-  border-bottom: 1px solid #1e293b;
-}
-
-[data-theme='dark'] .agent-dropdown-head strong,
-.dark .agent-dropdown-head strong {
-  color: #f8fafc;
-}
-
-[data-theme='dark'] .agent-dropdown-item,
-.dark .agent-dropdown-item {
-  color: #e2e8f0;
-}
-
-[data-theme='dark'] .agent-dropdown-item:hover,
-.dark .agent-dropdown-item:hover {
-  background-color: #141f33;
-}
-
 [data-theme='dark'] .agent-refresh-btn,
 .dark .agent-refresh-btn {
   background-color: #141f33;
@@ -1434,10 +986,6 @@
 
 .bg-orange-light {
   background-color: #fed7aa;
-}
-
-.bg-amber-light {
-  background-color: #fef3c7;
 }
 
 .bg-red-light {
@@ -1762,11 +1310,6 @@
 [data-theme='dark'] .bg-orange-light,
 .dark .bg-orange-light {
   background-color: rgba(249, 115, 22, 0.3) !important;
-}
-
-[data-theme='dark'] .bg-amber-light,
-.dark .bg-amber-light {
-  background-color: rgba(217, 119, 6, 0.2) !important;
 }
 
 [data-theme='dark'] .bg-red-light,

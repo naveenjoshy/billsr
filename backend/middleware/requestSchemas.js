@@ -117,7 +117,6 @@ export const agentSchemas = {
     type: { type: 'string' },
     mode: { type: 'string' },
     transactTime: { type: 'string' },
-    transact_time: { type: 'string' },
     transactionTime: { type: 'string' },
     time: { type: 'string' },
   }),

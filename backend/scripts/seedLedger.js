@@ -334,8 +334,6 @@ async function seed() {
       await Transaction.create({
         ...t,
         bank_id: bank._id,
-        transact_time: t.collect_date,
-        transaction_time: t.collect_date,
       })
     }
 

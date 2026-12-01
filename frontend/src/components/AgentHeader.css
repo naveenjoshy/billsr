@@ -32,26 +32,6 @@
   min-width: 0;
 }
 
-.agent-unified-back-btn {
-  background: transparent;
-  border: 1px solid rgba(226, 232, 240, 0.8);
-  border-radius: 8px;
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #182232;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  flex-shrink: 0;
-}
-
-.agent-unified-back-btn:hover {
-  background-color: rgba(0, 0, 0, 0.05);
-  transform: translateX(-1px);
-}
-
 .agent-unified-brand {
   display: flex;
   align-items: center;
@@ -296,17 +276,6 @@
   background: rgba(15, 23, 42, 0.94);
   border-bottom: 1px solid #1e293b;
   box-shadow: 0 1px 8px rgba(0, 0, 0, 0.3);
-}
-
-[data-theme='dark'] .agent-unified-back-btn,
-.dark .agent-unified-back-btn {
-  border-color: #1e293b;
-  color: #f8fafc;
-}
-
-[data-theme='dark'] .agent-unified-back-btn:hover,
-.dark .agent-unified-back-btn:hover {
-  background-color: rgba(255, 255, 255, 0.08);
 }
 
 [data-theme='dark'] .agent-unified-brand-name,

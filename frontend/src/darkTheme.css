@@ -31,13 +31,6 @@
   border-right: 1px solid #1e293b;
 }
 
-[data-theme='dark'] .bank-subbar,
-.dark .bank-subbar {
-  background-color: #0b1120;
-  border-bottom: 1px solid #1e293b;
-  color: #94a3b8;
-}
-
 [data-theme='dark'] .ledger-subbar,
 [data-theme='dark'] .schemes-subbar,
 .dark .ledger-subbar,
@@ -92,30 +85,20 @@
 /* --- Cards, Panels & Metrics --- */
 [data-theme='dark'] .bank-kpi,
 [data-theme='dark'] .bank-card,
-[data-theme='dark'] .bank-panel,
 [data-theme='dark'] .am-table-card,
-[data-theme='dark'] .am-telemetry-aside,
 [data-theme='dark'] .metric-card,
 [data-theme='dark'] .ledger-filter-toolbar,
 [data-theme='dark'] .ledger-table-card,
 [data-theme='dark'] .schemes-table-card,
 [data-theme='dark'] .schemes-table-header-bar,
-[data-theme='dark'] .schemes-form-card,
-[data-theme='dark'] .audit-modal-content,
-[data-theme='dark'] .audit-filter-panel,
 .dark .bank-kpi,
 .dark .bank-card,
-.dark .bank-panel,
 .dark .am-table-card,
-.dark .am-telemetry-aside,
 .dark .metric-card,
 .dark .ledger-filter-toolbar,
 .dark .ledger-table-card,
 .dark .schemes-table-card,
-.dark .schemes-table-header-bar,
-.dark .schemes-form-card,
-.dark .audit-modal-content,
-.dark .audit-filter-panel {
+.dark .schemes-table-header-bar {
   background-color: #0f172a;
   border-color: #1e293b;
   color: #f1f5f9;
@@ -131,9 +114,7 @@
 }
 
 [data-theme='dark'] .telemetry-stat-card,
-[data-theme='dark'] .audit-stat-card,
-.dark .telemetry-stat-card,
-.dark .audit-stat-card {
+.dark .telemetry-stat-card {
   background-color: #141f33;
   border-color: #1e293b;
   color: #f8fafc;
@@ -193,12 +174,8 @@
 }
 
 [data-theme='dark'] .am-agent-name,
-[data-theme='dark'] .cell-customer-name,
-[data-theme='dark'] .cell-receipt-code,
 [data-theme='dark'] .scheme-title,
 .dark .am-agent-name,
-.dark .cell-customer-name,
-.dark .cell-receipt-code,
 .dark .scheme-title {
   color: #ffffff;
 }
@@ -253,28 +230,18 @@
 
 [data-theme='dark'] .am-search-input,
 [data-theme='dark'] .ledger-search-input,
-[data-theme='dark'] .am-branch-select,
 .dark .am-search-input,
-.dark .ledger-search-input,
-.dark .am-branch-select {
+.dark .ledger-search-input {
   background-color: #141f33;
   border-color: #1e293b;
   color: #f8fafc;
 }
 
-[data-theme='dark'] .am-filter-pill,
 [data-theme='dark'] .filter-chip,
-.dark .am-filter-pill,
 .dark .filter-chip {
   background-color: #141f33;
   border-color: #1e293b;
   color: #cbd5e1;
-}
-
-[data-theme='dark'] .am-filter-pill.is-active,
-.dark .am-filter-pill.is-active {
-  background-color: #0d9488;
-  color: #ffffff;
 }
 
 [data-theme='dark'] .table-card-header,
@@ -283,32 +250,9 @@
   color: #94a3b8;
 }
 
-[data-theme='dark'] .am-page-btn,
-.dark .am-page-btn {
-  background-color: #141f33;
-  border-color: #334155;
-  color: #f1f5f9;
-}
-
-[data-theme='dark'] .am-page-btn:hover:not(:disabled),
-.dark .am-page-btn:hover:not(:disabled) {
-  background-color: #1e293b;
-}
-
-[data-theme='dark'] .am-page-btn.is-active,
-.dark .am-page-btn.is-active {
-  background-color: #0d9488;
-  border-color: #0d9488;
-  color: #ffffff;
-}
-
 /* --- Modals & Overlays --- */
 [data-theme='dark'] .am-modal-content,
-[data-theme='dark'] .review-modal-content,
-[data-theme='dark'] .am-forensic-modal,
-.dark .am-modal-content,
-.dark .review-modal-content,
-.dark .am-forensic-modal {
+.dark .am-modal-content {
   background-color: #0f172a;
   border: 1px solid #334155;
   color: #f8fafc;
@@ -316,9 +260,7 @@
 }
 
 [data-theme='dark'] .am-modal-header,
-[data-theme='dark'] .review-modal-header,
-.dark .am-modal-header,
-.dark .review-modal-header {
+.dark .am-modal-header {
   background-color: #0f172a;
   border-color: #1e293b;
 }
@@ -342,17 +284,10 @@
 }
 
 [data-theme='dark'] .am-suspend-agent-strip,
-[data-theme='dark'] .am-reallocate-vendor-item,
-.dark .am-suspend-agent-strip,
-.dark .am-reallocate-vendor-item {
+.dark .am-suspend-agent-strip {
   background-color: #141f33;
   border-color: #1e293b;
   color: #f8fafc;
-}
-
-[data-theme='dark'] .am-reallocate-vendor-item:hover,
-.dark .am-reallocate-vendor-item:hover {
-  background-color: #17243c;
 }
 
 [data-theme='dark'] .am-suspend-avatar,
@@ -464,52 +399,11 @@
   color: #f8fafc;
 }
 
-[data-theme='dark'] .bank-topbar-date,
-.dark .bank-topbar-date {
-  background-color: #141f33;
-  border-color: #334155;
-  color: #f8fafc;
-}
-
-[data-theme='dark'] .bank-date-label,
-.dark .bank-date-label {
-  color: #94a3b8;
-}
-
-[data-theme='dark'] .bank-date-input,
-.dark .bank-date-input {
-  background: transparent;
-  color: #f8fafc;
-}
-
 [data-theme='dark'] .bank-chip,
 .dark .bank-chip {
   background-color: #141f33;
   border-color: #334155;
   color: #f8fafc;
-}
-
-[data-theme='dark'] .bank-license-active,
-.dark .bank-license-active {
-  background-color: rgba(245, 158, 11, 0.15);
-  color: #fde047;
-  border: 1px solid rgba(245, 158, 11, 0.3);
-}
-
-[data-theme='dark'] .bank-license-expiring,
-[data-theme='dark'] .bank-license-grace,
-.dark .bank-license-expiring,
-.dark .bank-license-grace {
-  background-color: rgba(234, 88, 12, 0.15);
-  color: #fb923c;
-  border: 1px solid rgba(234, 88, 12, 0.3);
-}
-
-[data-theme='dark'] .bank-license-suspended,
-.dark .bank-license-suspended {
-  background-color: rgba(239, 68, 68, 0.15);
-  color: #f87171;
-  border: 1px solid rgba(239, 68, 68, 0.3);
 }
 
 [data-theme='dark'] .um-trigger-text strong,
@@ -541,11 +435,6 @@
   color: #ffffff;
 }
 
-[data-theme='dark'] .bank-card-sub,
-.dark .bank-card-sub {
-  color: #94a3b8;
-}
-
 [data-theme='dark'] .bank-search,
 .dark .bank-search {
   background-color: #141f33;
@@ -572,52 +461,9 @@
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
 
-[data-theme='dark'] .bank-risk-row.is-near,
-.dark .bank-risk-row.is-near {
-  background-color: #141f33;
-  border: 1px solid #1e293b;
-}
-
-[data-theme='dark'] .bank-risk-row.is-over,
-.dark .bank-risk-row.is-over {
-  background-color: rgba(239, 68, 68, 0.15);
-  border: 1px solid rgba(239, 68, 68, 0.3);
-}
-
-[data-theme='dark'] .bank-risk-agent strong,
-.dark .bank-risk-agent strong {
-  color: #ffffff;
-}
-
-[data-theme='dark'] .bank-risk-agent small,
-.dark .bank-risk-agent small {
-  color: #94a3b8;
-}
-
-[data-theme='dark'] .bank-risk-held,
-.dark .bank-risk-held {
-  color: #f59e0b;
-}
-
-[data-theme='dark'] .is-over .bank-risk-held,
-.dark .is-over .bank-risk-held {
-  color: #ef4444;
-}
-
-[data-theme='dark'] .bank-risk-bar,
-.dark .bank-risk-bar {
-  background-color: #1e293b;
-}
-
 [data-theme='dark'] .bank-empty,
 .dark .bank-empty {
   color: #94a3b8;
-}
-
-[data-theme='dark'] .bank-avatar-fallback,
-.dark .bank-avatar-fallback {
-  background-color: #334155;
-  color: #f8fafc;
 }
 
 [data-theme='dark'] .bank-kpi-label,
@@ -640,53 +486,11 @@
   color: #64748b;
 }
 
-[data-theme='dark'] .bank-kpi-alert,
-.dark .bank-kpi-alert {
-  background-color: rgba(239, 68, 68, 0.15);
-  color: #f87171;
-  border: 1px solid rgba(239, 68, 68, 0.3);
-}
-
 [data-theme='dark'] .bank-scheme,
 .dark .bank-scheme {
   background-color: rgba(139, 92, 246, 0.2);
   color: #c4b5fd;
   border: 1px solid rgba(139, 92, 246, 0.3);
-}
-
-[data-theme='dark'] .bank-type-d,
-.dark .bank-type-d {
-  background-color: rgba(16, 185, 129, 0.2);
-  color: #6ee7b7;
-  border: 1px solid rgba(16, 185, 129, 0.3);
-}
-
-[data-theme='dark'] .bank-type-w,
-.dark .bank-type-w {
-  background-color: rgba(239, 68, 68, 0.2);
-  color: #fca5a5;
-  border: 1px solid rgba(239, 68, 68, 0.3);
-}
-
-[data-theme='dark'] .bank-status-confirmed,
-.dark .bank-status-confirmed {
-  background-color: rgba(16, 185, 129, 0.18);
-  color: #6ee7b7;
-  border: 1px solid rgba(16, 185, 129, 0.3);
-}
-
-[data-theme='dark'] .bank-status-pending,
-.dark .bank-status-pending {
-  background-color: rgba(245, 158, 11, 0.18);
-  color: #fde047;
-  border: 1px solid rgba(245, 158, 11, 0.3);
-}
-
-[data-theme='dark'] .bank-status-cancelled,
-.dark .bank-status-cancelled {
-  background-color: rgba(239, 68, 68, 0.18);
-  color: #fca5a5;
-  border: 1px solid rgba(239, 68, 68, 0.3);
 }
 
 [data-theme='dark'] .bank-table td,
@@ -700,7 +504,6 @@
   color: #64748b;
 }
 
-
 /* --- Agent Management & Risk Controls Comprehensive Dark Mode --- */
 [data-theme='dark'] .am-page,
 .dark .am-page {
@@ -713,15 +516,8 @@
   color: #f8fafc !important;
 }
 
-[data-theme='dark'] .am-desc,
-.dark .am-desc {
-  color: #94a3b8;
-}
-
 [data-theme='dark'] .am-search-box,
-[data-theme='dark'] .am-branch-dropdown,
-.dark .am-search-box,
-.dark .am-branch-dropdown {
+.dark .am-search-box {
   background-color: #141f33 !important;
   border-color: #1e293b !important;
   box-shadow: none;
@@ -778,11 +574,6 @@
   color: #f59e0b;
 }
 
-[data-theme='dark'] .am-kpi-sub.text-muted,
-.dark .am-kpi-sub.text-muted {
-  color: #64748b;
-}
-
 [data-theme='dark'] .am-kpi-icon-box.box-gray,
 .dark .am-kpi-icon-box.box-gray {
   background-color: #1e293b;
@@ -812,11 +603,6 @@
 .dark .am-table-head {
   background-color: #0f172a !important;
   border-bottom-color: #1e293b !important;
-}
-
-[data-theme='dark'] .am-table-title,
-.dark .am-table-title {
-  color: #f8fafc !important;
 }
 
 [data-theme='dark'] .am-record-count-badge,
@@ -911,11 +697,6 @@
   color: #60a5fa !important;
 }
 
-[data-theme='dark'] .am-money-limit,
-.dark .am-money-limit {
-  color: #94a3b8 !important;
-}
-
 [data-theme='dark'] .duration-pill.pill-settled,
 .dark .duration-pill.pill-settled {
   background-color: rgba(6, 95, 70, 0.25) !important;
@@ -966,61 +747,6 @@
   color: #94a3b8;
 }
 
-[data-theme='dark'] .telemetry-custody-card.custody-safe,
-.dark .telemetry-custody-card.custody-safe {
-  background-color: rgba(22, 101, 52, 0.18) !important;
-  border: 1px solid rgba(74, 222, 128, 0.28) !important;
-}
-
-[data-theme='dark'] .custody-safe .custody-header,
-.dark .custody-safe .custody-header {
-  color: #4ade80 !important;
-}
-
-[data-theme='dark'] .custody-safe .custody-big-val,
-.dark .custody-safe .custody-big-val {
-  color: #86efac !important;
-}
-
-[data-theme='dark'] .custody-safe .custody-desc,
-.dark .custody-safe .custody-desc {
-  color: #bbf7d0 !important;
-}
-
-[data-theme='dark'] .custody-safe .custody-track,
-.dark .custody-safe .custody-track {
-  background-color: #1e293b !important;
-}
-
-[data-theme='dark'] .telemetry-custody-card.custody-breach,
-[data-theme='dark'] .telemetry-custody-card.custody-warning,
-.dark .telemetry-custody-card.custody-breach,
-.dark .telemetry-custody-card.custody-warning {
-  background-color: rgba(194, 65, 12, 0.18) !important;
-  border: 1px solid rgba(251, 146, 60, 0.28) !important;
-}
-
-[data-theme='dark'] .custody-breach .custody-header,
-[data-theme='dark'] .custody-warning .custody-header,
-.dark .custody-breach .custody-header,
-.dark .custody-warning .custody-header {
-  color: #fb923c !important;
-}
-
-[data-theme='dark'] .custody-breach .custody-big-val,
-[data-theme='dark'] .custody-warning .custody-big-val,
-.dark .custody-breach .custody-big-val,
-.dark .custody-warning .custody-big-val {
-  color: #fed7aa !important;
-}
-
-[data-theme='dark'] .custody-breach .custody-desc,
-[data-theme='dark'] .custody-warning .custody-desc,
-.dark .custody-breach .custody-desc,
-.dark .custody-warning .custody-desc {
-  color: #ffedd5 !important;
-}
-
 [data-theme='dark'] .telemetry-subheading,
 .dark .telemetry-subheading {
   color: #94a3b8;
@@ -1045,11 +771,6 @@
 [data-theme='dark'] .telemetry-section,
 .dark .telemetry-section {
   border-top-color: #1e293b !important;
-}
-
-[data-theme='dark'] .health-label,
-.dark .health-label {
-  color: #cbd5e1 !important;
 }
 
 [data-theme='dark'] .telemetry-btn-reallocate,
@@ -1306,11 +1027,6 @@
   color: #f8fafc !important;
 }
 
-[data-theme='dark'] .admin-notifications,
-.dark .admin-notifications {
-  border-right-color: #1e293b !important;
-}
-
 [data-theme='dark'] .admin-user strong,
 .dark .admin-user strong {
   color: #f8fafc !important;
@@ -1432,28 +1148,6 @@
 [data-theme='dark'] .admin-icon-button:hover,
 .dark .admin-row-action:hover,
 .dark .admin-icon-button:hover {
-  background-color: #1e293b !important;
-  color: #ffffff !important;
-}
-
-[data-theme='dark'] .admin-table-footer,
-.dark .admin-table-footer {
-  color: #64748b !important;
-}
-
-[data-theme='dark'] .admin-pagination button,
-.dark .admin-pagination button {
-  color: #cbd5e1 !important;
-}
-
-[data-theme='dark'] .admin-pagination button:hover,
-.dark .admin-pagination button:hover {
-  background-color: #141f33 !important;
-  color: #ffffff !important;
-}
-
-[data-theme='dark'] .admin-pagination button.is-current,
-.dark .admin-pagination button.is-current {
   background-color: #1e293b !important;
   color: #ffffff !important;
 }
@@ -1661,8 +1355,4 @@
   background-color: #1e293b !important;
   color: #ffffff !important;
 }
-
-
-
-
 

@@ -301,7 +301,7 @@ export async function listAdminAgents(req, res) {
         bankId: String(a.bank_id?._id || a.bank_id || ''),
         bankName: a.bank_id?.bank_name || 'Bank',
         phone: a.phone_no,
-        status: a.status,
+        status: a.user_id?.is_active === false ? 'Suspended' : 'Active',
       }))
       .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
 
@@ -464,7 +464,7 @@ export async function getGlobalAuditLogs(req, res) {
         .populate('updated_by', 'name userID role')
         .lean(),
       Transaction.find(txQuery)
-        .sort({ transact_time: -1, collect_date: -1, _id: -1 })
+        .sort({ collect_date: -1, _id: -1 })
         .limit(150)
         .populate('bank_id', 'bank_name')
         .populate({ path: 'agent_id', populate: { path: 'user_id', select: 'userID name' } })
@@ -606,7 +606,7 @@ export async function getGlobalAuditLogs(req, res) {
         eventType = 'warning'
       }
 
-      const txTimeVal = tx.transact_time || tx.collect_date
+      const txTimeVal = tx.collect_date
       return {
         id: `tx-${tx._id}`,
         description: desc,

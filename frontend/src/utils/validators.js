@@ -1,7 +1,6 @@
 export const PHONE_PREFIX = '+91'
 export const PHONE_DIGITS = 10
 const PHONE_COUNTRY_CODE = '91'
-export const HTTP_URL = /^https?:\/\/\S+$/i
 export const USER_ID = /^[A-Za-z._-]+$/
 export const NAME = /^[A-Za-z\s.'-]+$/
 

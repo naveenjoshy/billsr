@@ -19,7 +19,9 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const num = (value) => (value == null ? 0 : Number(value.toString()))
 const roundMoney = (value) => Math.round(Number(value) * 100) / 100
 
-// Per-(customer, scheme) in-process mutex to serialize balance read-check-write
+// Per-(customer, scheme) in-process mutex to serialize balance read-check-write.
+// IMPORTANT: Single-process only. Do NOT run multiple backend replicas/PM2 cluster instances
+// until this is migrated to MongoDB replica-set transactions (session.withTransaction).
 const txLocks = new Map()
 async function withTxLock(key, fn) {
   const prev = txLocks.get(key) || Promise.resolve()
@@ -102,13 +104,13 @@ export async function getAgentHome(req, res) {
       .select('transact_type transact_amt')
       .lean(),
     Transaction.find({ agent_id: agent._id, collect_date: { $gte: startOfDay, $lte: endOfDay } })
-      .sort({ transact_time: -1, collect_date: -1, _id: -1 })
+      .sort({ collect_date: -1, _id: -1 })
       .limit(100)
       .populate('customer_id', 'name shop_name address phone location')
       .populate('scheme_id', 'scheme_name')
       .lean(),
     Transaction.findOne({ agent_id: agent._id })
-      .sort({ transact_time: -1, collect_date: -1, _id: -1 })
+      .sort({ collect_date: -1, _id: -1 })
       .populate('customer_id', 'name shop_name address phone location')
       .populate('scheme_id', 'scheme_name')
       .lean(),
@@ -134,11 +136,28 @@ export async function getAgentHome(req, res) {
       .lean(),
   ])
 
-  // Get active customer schemes and latest balances for assigned customers
+  // Get active customer schemes and latest balances per (customer, scheme)
   const customerIds = assignedCustomers.map((c) => c._id)
   const [customerSchemes, latestTxs] = await Promise.all([
     CustomerScheme.find({ customer_id: { $in: customerIds } }).populate('scheme_id').lean(),
-    Transaction.find({ customer_id: { $in: customerIds } }).sort({ transact_time: -1, collect_date: -1, _id: -1 }).lean(),
+    customerIds.length > 0
+      ? Transaction.aggregate([
+          {
+            $match: {
+              customer_id: { $in: customerIds },
+              transaction_status: { $ne: 'C' },
+              'balance_snapshot.new_balance': { $ne: null },
+            },
+          },
+          { $sort: { collect_date: -1, _id: -1 } },
+          {
+            $group: {
+              _id: { customer_id: '$customer_id', scheme_id: '$scheme_id' },
+              new_balance: { $first: '$balance_snapshot.new_balance' },
+            },
+          },
+        ]).allowDiskUse(true)
+      : Promise.resolve([]),
   ])
 
   // Group customer schemes by customer_id
@@ -152,15 +171,16 @@ export async function getAgentHome(req, res) {
   // Balance per customer + scheme
   const custSchemeBalanceMap = new Map()
   const custBalanceMap = new Map()
-  latestTxs.forEach((tx) => {
-    const cid = String(tx.customer_id)
-    const sid = String(tx.scheme_id)
+  latestTxs.forEach((row) => {
+    const cid = String(row._id.customer_id)
+    const sid = String(row._id.scheme_id)
     const key = `${cid}_${sid}`
-    if (!custSchemeBalanceMap.has(key) && tx.balance_snapshot?.new_balance != null) {
-      custSchemeBalanceMap.set(key, Number(tx.balance_snapshot.new_balance))
+    const bal = num(row.new_balance)
+    if (!custSchemeBalanceMap.has(key)) {
+      custSchemeBalanceMap.set(key, bal)
     }
-    if (!custBalanceMap.has(cid) && tx.balance_snapshot?.new_balance != null) {
-      custBalanceMap.set(cid, Number(tx.balance_snapshot.new_balance))
+    if (!custBalanceMap.has(cid)) {
+      custBalanceMap.set(cid, bal)
     }
   })
 
@@ -200,9 +220,9 @@ export async function getAgentHome(req, res) {
           ? Number(t.balance_snapshot.new_balance)
           : undefined,
       balance_snapshot: t.balance_snapshot || null,
-      at: t.transact_time || t.collect_date,
-      transactTime: t.transact_time || t.collect_date,
-      transactionTime: t.transaction_time || t.transact_time || t.collect_date,
+      at: t.collect_date,
+      transactTime: t.collect_date,
+      transactionTime: t.collect_date,
       isCompleted: t.transaction_status === 'A',
     }
   }
@@ -388,6 +408,27 @@ export async function createAgentTransaction(req, res) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid positive amount is required.' })
   }
 
+  // Allow up to 1-day backdating for offline entries; reject future dates and already-handed-over dates.
+  const rawClientTime = req.body?.transactTime ?? req.body?.transactionTime ?? req.body?.time
+  const now = new Date()
+  let txTime = now
+  if (rawClientTime != null && rawClientTime !== '') {
+    const parsed = new Date(rawClientTime)
+    if (isNaN(parsed.getTime())) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid transaction date.' })
+    }
+    if (parsed.getTime() > now.getTime() + 5 * 60 * 1000) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transaction date cannot be in the future.' })
+    }
+    if (parsed.getTime() < now.getTime() - DAY_MS) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transactions can only be backdated up to 1 day.' })
+    }
+    if (agent.last_handover_date && parsed.getTime() <= new Date(agent.last_handover_date).getTime()) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transaction date falls within an already confirmed handover period.' })
+    }
+    txTime = parsed
+  }
+
   // Verify customer belongs to this agent
   const customer = await Customer.findOne({ _id: customerId, agent_id: agent._id })
   if (!customer) {
@@ -453,7 +494,7 @@ export async function createAgentTransaction(req, res) {
       scheme_id: finalSchemeId,
       transaction_status: { $ne: 'C' },
     })
-      .sort({ transact_time: -1, collect_date: -1, _id: -1 })
+      .sort({ collect_date: -1, _id: -1 })
       .lean()
 
     let openingBal = null
@@ -487,14 +528,8 @@ export async function createAgentTransaction(req, res) {
       type === 'D'
         ? roundMoney(openingBal + transactAmount)
         : Math.max(roundMoney(openingBal - transactAmount), 0)
-    const receiptSuffix = crypto.randomBytes(3).toString('hex').toUpperCase()
-    const receiptNo = `REC-${new Date().getFullYear()}-${receiptSuffix}`
-
-    const clientTime = req.body?.transactTime || req.body?.transact_time || req.body?.transactionTime || req.body?.time
-    const txTime = clientTime && !isNaN(new Date(clientTime).getTime()) ? new Date(clientTime) : new Date()
-
-    const transaction = await Transaction.create({
-      receipt_no: receiptNo,
+    const makeReceiptNo = () => `REC-${txTime.getFullYear()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`
+    const txPayload = {
       bank_id: agent.bank_id,
       customer_id: customerId,
       agent_id: agent._id,
@@ -508,9 +543,18 @@ export async function createAgentTransaction(req, res) {
         new_balance: newBalance,
       },
       collect_date: txTime,
-      transact_time: txTime,
-      transaction_time: txTime,
-    })
+    }
+
+    let transaction
+    try {
+      transaction = await Transaction.create({ ...txPayload, receipt_no: makeReceiptNo() })
+    } catch (err) {
+      if (err?.code === 11000 && (err?.keyPattern?.receipt_no || String(err?.message || '').includes('receipt_no'))) {
+        transaction = await Transaction.create({ ...txPayload, receipt_no: makeReceiptNo() })
+      } else {
+        throw err
+      }
+    }
 
     return { transaction, openingBal, newBalance }
   })
@@ -542,9 +586,9 @@ export async function createAgentTransaction(req, res) {
       openingBalance: openingBal,
       newBalance: newBalance,
       status: populated.transaction_status,
-      at: populated.transact_time || populated.collect_date,
-      transactTime: populated.transact_time || populated.collect_date,
-      transactionTime: populated.transaction_time || populated.transact_time || populated.collect_date,
+      at: populated.collect_date,
+      transactTime: populated.collect_date,
+      transactionTime: populated.collect_date,
     },
   })
 }
@@ -929,9 +973,9 @@ export async function getAgentTransactionDetail(req, res) {
             ? Number(t.balance_snapshot.new_balance)
             : undefined,
         balance_snapshot: t.balance_snapshot || null,
-        at: t.transact_time || t.collect_date,
-        transactTime: t.transact_time || t.collect_date,
-        transactionTime: t.transaction_time || t.transact_time || t.collect_date,
+        at: t.collect_date,
+        transactTime: t.collect_date,
+        transactionTime: t.collect_date,
         isCompleted: statusCode === 'A',
         isCancelled: statusCode === 'C',
         isPendingCancel: statusCode === 'P',
@@ -983,7 +1027,7 @@ export async function getAgentLedger(req, res) {
       agent_id: agent._id,
       collect_date: { $gte: startOfDay, $lte: endOfDay },
     })
-      .sort({ transact_time: -1, collect_date: -1, _id: -1 })
+      .sort({ collect_date: -1, _id: -1 })
       .populate('customer_id', 'name shop_name address phone location')
       .populate('scheme_id', 'scheme_name')
       .lean()
@@ -1063,9 +1107,9 @@ export async function getAgentLedger(req, res) {
             ? Number(t.balance_snapshot.new_balance)
             : undefined,
         balance_snapshot: t.balance_snapshot || null,
-        at: t.transact_time || t.collect_date,
-        transactTime: t.transact_time || t.collect_date,
-        transactionTime: t.transaction_time || t.transact_time || t.collect_date,
+        at: t.collect_date,
+        transactTime: t.collect_date,
+        transactionTime: t.collect_date,
         isCompleted: t.transaction_status === 'A',
       }
     })
@@ -1148,7 +1192,7 @@ export async function getAgentCustomersList(req, res) {
     const [customerSchemes, allCustomerTxs] = await Promise.all([
       CustomerScheme.find({ customer_id: { $in: customerIds } }).populate('scheme_id').lean(),
       Transaction.find({ customer_id: { $in: customerIds }, transaction_status: { $ne: 'C' } })
-        .sort({ transact_time: -1, collect_date: -1, _id: -1 })
+        .sort({ collect_date: -1, _id: -1 })
         .lean(),
     ])
 
@@ -1179,13 +1223,13 @@ export async function getAgentCustomersList(req, res) {
           monthCollections: 0,
           monthTxCount: 0,
           txCount: 0,
-          lastTxDate: tx.transact_time || tx.collect_date,
+          lastTxDate: tx.collect_date,
         })
       }
       const st = custStatsMap.get(cid)
       st.txCount += 1
       const amt = Number(tx.transact_amt) || 0
-      const txDate = tx.transact_time || tx.collect_date
+      const txDate = tx.collect_date
       const isThisMonth = txDate ? new Date(txDate) >= monthStart : false
       if (tx.transact_type === 'D') {
         st.totalDeposits += amt
@@ -1455,7 +1499,7 @@ export async function getCustomerTransactionReport(req, res) {
       transaction_status: { $ne: 'C' },
       ...schemeFilter,
     })
-      .sort({ transact_time: -1, collect_date: -1, _id: -1 })
+      .sort({ collect_date: -1, _id: -1 })
       .lean()
 
     let openingBalance = 0
@@ -1472,7 +1516,7 @@ export async function getCustomerTransactionReport(req, res) {
       collect_date: { $gte: start, $lte: end },
       ...schemeFilter,
     })
-      .sort({ collect_date: 1, transact_time: 1, _id: 1 })
+      .sort({ collect_date: 1, _id: 1 })
       .populate('scheme_id', 'scheme_name')
       .lean()
 
@@ -1518,7 +1562,7 @@ export async function getCustomerTransactionReport(req, res) {
         }
       }
 
-      const txDate = t.transact_time || t.collect_date
+      const txDate = t.collect_date
       const d = txDate ? new Date(txDate) : new Date()
 
       return {
@@ -1628,7 +1672,7 @@ function toLocalIsoDate(dateValue) {
 }
 
 /** Sums D/W amounts by mode into handover totals and daily cash-in-hand breakdown. */
-function summarizeHandoverTransactions(txRows) {
+export function summarizeHandoverTransactions(txRows) {
   let collectedCash = 0, collectedTransfer = 0
   let payoutCash = 0, payoutTransfer = 0
   const byDay = new Map()
@@ -1766,6 +1810,7 @@ export async function confirmHandover(req, res) {
     const [fy, fm, fd] = fromDate.split('-').map(Number)
     const [ty, tm, td] = toDate.split('-').map(Number)
     const from = new Date(fy, fm - 1, fd, 0, 0, 0, 0)
+    const toDayStart = new Date(ty, tm - 1, td, 0, 0, 0, 0)
     const handoverDate = new Date(ty, tm - 1, td, 23, 59, 59, 999)
     if (isNaN(from.getTime()) || isNaN(handoverDate.getTime()) || from > handoverDate) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid date range.' })
@@ -1773,15 +1818,51 @@ export async function confirmHandover(req, res) {
 
     // Serialize confirms per agent so overlap check and snapshot+marking run as one unit.
     const result = await withTxLock(`handover_${agent._id}`, async () => {
-      const existing = await Handover.findOne({ agent_id: agent._id, to_date: handoverDate }).lean()
-      if (existing) return { handover: existing, created: false }
+      const existing = await Handover.findOne({
+        agent_id: agent._id,
+        $or: [
+          { requested_to_date: { $gte: toDayStart, $lte: handoverDate } },
+          { requested_to_date: { $exists: false }, to_date: { $gte: toDayStart, $lte: handoverDate } },
+        ],
+      }).lean()
+      if (existing) {
+        // Re-run marking and agent pointer update idempotently in case a prior request crashed mid-confirm.
+        await Transaction.updateMany(
+          {
+            agent_id: agent._id,
+            transaction_status: { $ne: 'C' },
+            handover_status: { $ne: 'handed_over' },
+            collect_date: { $lte: existing.to_date },
+            ...(existing.confirmed_at ? { created_at: { $lte: existing.confirmed_at } } : {}),
+          },
+          { $set: { handover_status: 'handed_over', handover_id: existing._id } },
+        )
+        const confirmedToDate = existing.requested_to_date || existing.to_date
+        if (!agent.last_handover_date || new Date(agent.last_handover_date) < new Date(confirmedToDate)) {
+          agent.last_handover_date = confirmedToDate
+          agent.audit_trail.modified_at = new Date()
+          agent.audit_trail.modified_by = req.auth.sub
+          await agent.save()
+        }
+        return { handover: existing, created: false }
+      }
+
+      // Snapshot all unmarked rows up to handoverDate, then record the actual min/max dates covered.
+      const rows = await findPendingHandoverTransactions(agent._id, handoverDate)
+      let minTime = Infinity
+      let maxTime = -Infinity
+      for (const r of rows) {
+        const t = new Date(r.collect_date).getTime()
+        if (t < minTime) minTime = t
+        if (t > maxTime) maxTime = t
+      }
+      const actualFrom = rows.length > 0 ? new Date(minTime) : from
+      const actualTo = rows.length > 0 ? new Date(maxTime) : handoverDate
 
       // Overlapping windows would count the same transactions in two handovers.
-      const overlaps = await findOverlappingHandovers(agent._id, from, handoverDate)
+      const overlaps = await findOverlappingHandovers(agent._id, actualFrom, actualTo)
       if (overlaps.length > 0) return { overlaps }
 
-      // Snapshot exactly the rows being marked, so totals and marking cannot diverge.
-      const rows = await findPendingHandoverTransactions(agent._id, handoverDate)
       const totals = summarizeHandoverTransactions(rows)
       const now = new Date()
 
@@ -1789,8 +1870,9 @@ export async function confirmHandover(req, res) {
       const [handover] = await Handover.create([{
         agent_id: agent._id,
         bank_id: agent.bank_id,
-        from_date: from,
-        to_date: handoverDate,
+        from_date: actualFrom,
+        to_date: actualTo,
+        requested_to_date: handoverDate,
         collected: totals.collected,
         payouts: totals.payouts,
         cash_in_hand: totals.cashInHand,
@@ -1821,7 +1903,7 @@ export async function confirmHandover(req, res) {
 
     return res.status(HTTP_STATUS.OK).json({
       message: result.created ? 'Handover confirmed.' : 'Handover already confirmed.',
-      lastHandoverDate: handoverDate,
+      lastHandoverDate: result.handover?.requested_to_date ?? result.handover?.to_date ?? handoverDate,
       handover: result.handover,
     })
   } catch (error) {

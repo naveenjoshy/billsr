@@ -145,44 +145,6 @@
   gap: 10px;
 }
 
-.bank-topbar-date {
-  align-items: center;
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  display: flex;
-  gap: 8px;
-  padding: 4px 10px;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-
-.bank-topbar-date:focus-within {
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
-}
-
-.bank-date-label {
-  align-items: center;
-  color: #475569;
-  display: flex;
-  font-size: 12px;
-  font-weight: 600;
-  gap: 6px;
-  cursor: pointer;
-  -webkit-user-select: none;
-}
-
-.bank-date-input {
-  background: transparent;
-  border: none;
-  color: #0f172a;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  outline: none;
-  cursor: pointer;
-}
-
 .bank-chip {
   background: #f1f5f9;
   border: 1px solid #e2e8f0;
@@ -197,34 +159,6 @@
   font-size: 11px;
   font-weight: 500;
   padding: 5px 10px;
-}
-
-.bank-license-active {
-  background: #fefce8;
-  color: #854d0e;
-}
-
-.bank-license-expiring,
-.bank-license-grace {
-  background: #fff7ed;
-  color: #c2410c;
-}
-
-.bank-license-suspended {
-  background: #fef2f2;
-  color: #b91c1c;
-}
-
-.bank-user {
-  display: flex;
-  flex-direction: column;
-  font-size: 12px;
-  text-align: right;
-}
-
-.bank-user span {
-  color: #64748b;
-  font-size: 10px;
 }
 
 .bank-main {
@@ -325,33 +259,6 @@
   font-size: 13px;
 }
 
-.bank-date-status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  display: inline-block;
-}
-
-.bank-date-status-dot.is-live {
-  background: #10b981;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
-}
-
-.bank-date-status-dot.is-archived {
-  background: #94a3b8;
-}
-
-.bank-date-status-label {
-  background: #f1f5f9;
-  border-radius: 4px;
-  color: #475569;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  padding: 2px 6px;
-  text-transform: uppercase;
-}
-
 .bank-date-display-text {
   color: #64748b;
   font-size: 13px;
@@ -450,15 +357,6 @@
   color: #dc2626;
 }
 
-.bank-kpi-alert {
-  background: #fef2f2;
-  border-radius: 4px;
-  color: #b91c1c;
-  font-size: 11px;
-  margin: 0;
-  padding: 8px;
-}
-
 .bank-kpi-foot-row {
   align-items: center;
   display: flex;
@@ -481,19 +379,6 @@
   padding: 1px 7px;
 }
 
-.bank-health-active {
-  color: #059669;
-}
-
-.bank-health-expiring,
-.bank-health-grace {
-  color: #d97706;
-}
-
-.bank-health-suspended {
-  color: #dc2626;
-}
-
 .bank-card {
   background: #fff;
   border-radius: 8px;
@@ -507,12 +392,6 @@
   font-size: 18px;
   gap: 8px;
   margin: 0;
-}
-
-.bank-card-sub {
-  color: #64748b;
-  font-size: 12px;
-  margin: 4px 0 14px;
 }
 
 .bank-card-head {
@@ -556,13 +435,6 @@
   min-height: 34px;
   padding: 0 12px;
   width: min(320px, 100%);
-}
-
-.bank-head-controls {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 
 .bank-btn-refresh {
@@ -694,12 +566,6 @@
   color: #ffffff;
 }
 
-[data-theme='dark'] .bank-date-status-label,
-.dark .bank-date-status-label {
-  background: #1e293b;
-  color: #94a3b8;
-}
-
 [data-theme='dark'] .bank-date-display-text,
 .dark .bank-date-display-text {
   color: #94a3b8;
@@ -708,90 +574,6 @@
 [data-theme='dark'] .bank-date-display-text strong,
 .dark .bank-date-display-text strong {
   color: #f1f5f9;
-}
-
-.bank-risk-row {
-  border-radius: 6px;
-  display: grid;
-  gap: 6px;
-  margin-bottom: 10px;
-  padding: 12px;
-}
-
-.bank-risk-row.is-over {
-  background: #fef2f2;
-}
-
-.bank-risk-row.is-near {
-  background: #f1f5f9;
-}
-
-.bank-risk-agent {
-  align-items: center;
-  display: flex;
-  gap: 10px;
-}
-
-.bank-risk-agent strong {
-  display: block;
-  font-size: 14px;
-}
-
-.bank-risk-agent small {
-  color: #64748b;
-  font-family: monospace;
-  font-size: 10px;
-}
-
-.bank-avatar {
-  border-radius: 4px;
-  height: 28px;
-  object-fit: cover;
-  width: 28px;
-}
-
-.bank-avatar-fallback {
-  align-items: center;
-  background: #cbd5e1;
-  color: #334155;
-  display: flex;
-  font-size: 10px;
-  font-weight: 700;
-  justify-content: center;
-}
-
-.bank-risk-meta {
-  color: #64748b;
-  display: flex;
-  font-family: monospace;
-  font-size: 10px;
-  justify-content: space-between;
-}
-
-.bank-risk-held {
-  color: #92400e;
-  font-weight: 700;
-}
-
-.is-over .bank-risk-held {
-  color: #dc2626;
-}
-
-.bank-risk-bar {
-  background: #dbeafe;
-  border-radius: 999px;
-  height: 6px;
-  overflow: hidden;
-}
-
-.bank-risk-bar span {
-  background: #d97706;
-  display: block;
-  height: 100%;
-}
-
-.is-over .bank-risk-bar span {
-  background: #dc2626;
 }
 
 .bank-table-scroll {
@@ -855,36 +637,11 @@
   padding: 3px 6px;
 }
 
-.bank-type-d {
-  background: #dcfce7;
-  color: #15803d;
-}
-
-.bank-type-w {
-  background: #fee2e2;
-  color: #b91c1c;
-}
-
 .bank-status {
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
   padding: 3px 10px;
-}
-
-.bank-status-pending {
-  background: #fef9c3;
-  color: #a16207;
-}
-
-.bank-status-confirmed {
-  background: #dcfce7;
-  color: #15803d;
-}
-
-.bank-status-cancelled {
-  background: #fee2e2;
-  color: #b91c1c;
 }
 
 .bank-approve {
@@ -1055,9 +812,5 @@
   .bank-kpis.is-four {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-  }
-
-  .bank-table-wrap {
-    overflow-x: auto;
   }
 }

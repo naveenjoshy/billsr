@@ -533,31 +533,11 @@
     display: block !important;
   }
 
-  body.printing-audit-log .audit-modal-content {
-    max-width: 100% !important;
-    width: 100% !important;
-    box-shadow: none !important;
-    border: none !important;
-    background: #ffffff !important;
-    color: #0f172a !important;
-  }
-
   body.printing-audit-log .am-modal-close,
   body.printing-audit-log .ael-controls-bar,
   body.printing-audit-log .ael-print-btn,
   body.printing-audit-log .am-modal-btn-cancel {
     display: none !important;
-  }
-
-  body.printing-audit-log .ael-events-list {
-    max-height: none !important;
-    overflow: visible !important;
-  }
-
-  body.printing-audit-log .ael-event-card {
-    page-break-inside: avoid !important;
-    border: 1px solid #cbd5e1 !important;
-    background: #ffffff !important;
   }
 }
 

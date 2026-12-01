@@ -166,26 +166,6 @@
   color: #fff;
 }
 
-.ahp-confirmed-badge {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  background: #dcfce7;
-  color: #15803d;
-  font-weight: 700;
-  font-size: 14px;
-  border-radius: var(--ahp-radius-sm);
-  padding: 12px;
-}
-
-[data-theme='dark'] .ahp-confirmed-badge,
-.dark .ahp-confirmed-badge {
-  background: #14532d;
-  color: #86efac;
-}
-
 /* ── Spinner ───────────────────────────────────────────────── */
 .ahp-spinner {
   display: inline-block;

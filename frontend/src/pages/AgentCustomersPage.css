@@ -146,15 +146,6 @@
   color: var(--cust-text-main);
 }
 
-.summary-badge {
-  font-size: 10px;
-  font-weight: 700;
-  background: rgba(5, 150, 105, 0.1);
-  color: var(--cust-emerald);
-  padding: 2px 8px;
-  border-radius: 12px;
-}
-
 .agent-customers-loading {
   display: flex;
   flex-direction: column;
@@ -252,12 +243,6 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
 }
 
-.customer-card-top {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-}
-
 .customer-avatar {
   width: 42px;
   height: 42px;
@@ -273,21 +258,6 @@
   box-shadow: 0 3px 6px rgba(255, 99, 59, 0.25);
 }
 
-.customer-info-box {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.customer-name-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .customer-name {
   font-size: 15px;
   font-weight: 800;
@@ -296,29 +266,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.customer-name-btn {
-  background: none;
-  border: none;
-  padding: 0;
-  margin: 0;
-  font: inherit;
-  font-size: 15px;
-  font-weight: 800;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-decoration: underline;
-  text-decoration-style: dotted;
-  text-underline-offset: 3px;
-}
-
-.customer-name-btn:hover {
-  color: #0f766e;
 }
 
 /* Simplified Customer List Card */
@@ -374,123 +321,10 @@
 }
 
 /* Customer Details Popup Modal */
-.cust-detail-modal {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.cust-detail-head-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.cust-detail-stats-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.cust-detail-stat-box {
-  background: var(--bg-subtle, #f8fafc);
-  border: 1px solid var(--border-subtle, #e2e8f0);
-  border-radius: 12px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.cust-detail-stat-label {
-  font-size: 11px;
-  color: #64748b;
-  font-weight: 600;
-}
-
-.cust-detail-stat-val {
-  font-size: 15px;
-  font-weight: 800;
-}
-
-.cust-detail-stat-sub {
-  font-size: 10px;
-  color: #64748b;
-}
-
-.cust-detail-schemes {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.cust-detail-scheme-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.cust-detail-scheme-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 12px;
-  border-radius: 10px;
-  background: var(--bg-subtle, #f8fafc);
-  border: 1px solid var(--border-subtle, #e2e8f0);
-  font-size: 12px;
-}
-
-.cust-detail-scheme-name {
-  font-weight: 700;
-}
-
-.cust-detail-scheme-nums {
-  display: flex;
-  gap: 10px;
-  font-size: 11px;
-  color: #475569;
-}
-
-.cust-detail-actions-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.cust-detail-actions-grid .customer-btn {
-  width: 100%;
-  justify-content: center;
-}
 
 .btn-qr-reprint {
   background: #0f172a;
   color: #ffffff;
-}
-
-[data-theme='dark'] .cust-detail-stat-box,
-[data-theme='dark'] .cust-detail-scheme-row,
-.dark .cust-detail-stat-box,
-.dark .cust-detail-scheme-row {
-  background: #1e293b;
-  border-color: #334155;
-}
-
-[data-theme='dark'] .cust-detail-scheme-nums,
-.dark .cust-detail-scheme-nums {
-  color: #cbd5e1;
-}
-
-.customer-acct-pill {
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--cust-text-muted);
-  background: var(--cust-bg);
-  border: 1px solid var(--cust-border);
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-family: monospace;
 }
 
 .customer-shop-name {
@@ -502,24 +336,7 @@
   text-overflow: ellipsis;
 }
 
-.customer-meta-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 2px;
-  font-size: 11px;
-  color: var(--cust-text-muted);
-}
-
 /* Enrolled Schemes Section */
-.customer-schemes-section {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  background: var(--cust-bg);
-  padding: 8px 10px;
-  border-radius: 8px;
-}
 
 .schemes-label {
   font-size: 10px;
@@ -529,58 +346,7 @@
   letter-spacing: 0.04em;
 }
 
-.schemes-chips-wrap {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.scheme-tag-chip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--cust-card-bg);
-  border: 1px solid var(--cust-border);
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-size: 11px;
-}
-
-.scheme-tag-name {
-  font-weight: 600;
-  color: var(--cust-text-main);
-}
-
-.scheme-tag-bal {
-  font-weight: 700;
-  color: var(--cust-emerald);
-}
-
 /* Stats Row */
-.customer-card-stats-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  padding-top: 4px;
-  border-top: 1px dashed var(--cust-border);
-}
-
-.stats-col {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.stats-label {
-  font-size: 10px;
-  color: var(--cust-text-muted);
-  font-weight: 600;
-}
-
-.stats-value {
-  font-size: 13px;
-  font-weight: 800;
-}
 
 .text-emerald {
   color: var(--cust-emerald);
@@ -590,21 +356,11 @@
   color: var(--cust-rust);
 }
 
-.text-slate {
-  color: var(--cust-text-main);
-}
-
 .text-orange {
   color: var(--cust-primary);
 }
 
 /* Card Actions */
-.customer-card-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  gap: 8px;
-  margin-top: 2px;
-}
 
 .customer-btn {
   display: flex;
@@ -819,13 +575,6 @@
 .modal-target-suffix {
   font-size: 10px;
   color: var(--cust-sub);
-}
-
-.scheme-tag-target {
-  font-size: 10px;
-  font-weight: 700;
-  color: #ff633b;
-  margin-left: 2px;
 }
 
 .modal-scheme-option.is-selected {
@@ -1309,51 +1058,6 @@
 /* --------------------------------------------------------------------------
    Fixed Bottom Navigation (5 buttons)
    -------------------------------------------------------------------------- */
-.agent-customers-nav {
-  position: fixed;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 100%;
-  max-width: 440px;
-  height: 64px;
-  background: var(--cust-card-bg);
-  border-top: 1px solid var(--cust-border);
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  align-items: center;
-  z-index: 40;
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-}
-
-.agent-customers-nav-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  background: transparent;
-  border: none;
-  color: var(--cust-text-muted);
-  font-size: 10px;
-  font-weight: 700;
-  cursor: pointer;
-  height: 100%;
-  transition: all 0.15s ease;
-}
-
-.agent-customers-nav-btn:hover {
-  color: var(--cust-text-main);
-}
-
-.agent-customers-nav-btn.is-active {
-  color: var(--cust-primary);
-}
-
-.agent-customers-nav-btn.is-active img {
-  filter: drop-shadow(0 2px 4px rgba(255, 99, 59, 0.4));
-}
 
 /* --------------------------------------------------------------------------
    ESC/POS Thermal Printing Media Queries (58mm continuous roll)
@@ -1451,10 +1155,8 @@
   }
 
   .agent-customers-shell,
-  .agent-customers-header,
   .agent-customers-main,
   .agent-cust-modal-backdrop:not(.is-qr-print-modal),
-  .agent-customers-nav,
   .statement-screen-view,
   .report-modal-footer,
   .report-filter-tabs {

@@ -547,15 +547,13 @@
   }
 }
 
-.form-inputs-pane .form-field,
-.schemes-form-card .form-field {
+.form-inputs-pane .form-field {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.form-inputs-pane .form-field label,
-.schemes-form-card .form-field label {
+.form-inputs-pane .form-field label {
   font-size: 12px;
   font-weight: 600;
   color: #334155;
@@ -566,9 +564,7 @@
 }
 
 .form-inputs-pane .form-field input[type="text"],
-.form-inputs-pane .form-field select,
-.schemes-form-card .form-field input[type="text"],
-.schemes-form-card .form-field select {
+.form-inputs-pane .form-field select {
   border: 1px solid #cbd5e1;
   border-radius: 6px;
   padding: 8px 12px;
@@ -580,9 +576,7 @@
 }
 
 .form-inputs-pane .form-field input[type="text"]:focus,
-.form-inputs-pane .form-field select:focus,
-.schemes-form-card .form-field input[type="text"]:focus,
-.schemes-form-card .form-field select:focus {
+.form-inputs-pane .form-field select:focus {
   outline: none;
   border-color: #0f172a;
   box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.1);
@@ -1030,12 +1024,6 @@
   border-color: #94a3b8;
 }
 
-.slip-fidelity-badge {
-  font-size: 10px;
-  color: #059669;
-  font-weight: 600;
-}
-
 /* Modal Footer */
 .scheme-form-footer {
   background: #f8fafc;
@@ -1403,20 +1391,14 @@
 }
 
 [data-theme='dark'] .form-inputs-pane .form-field label,
-[data-theme='dark'] .schemes-form-card .form-field label,
-.dark .form-inputs-pane .form-field label,
-.dark .schemes-form-card .form-field label {
+.dark .form-inputs-pane .form-field label {
   color: #cbd5e1 !important;
 }
 
 [data-theme='dark'] .form-inputs-pane .form-field input[type="text"],
 [data-theme='dark'] .form-inputs-pane .form-field select,
-[data-theme='dark'] .schemes-form-card .form-field input[type="text"],
-[data-theme='dark'] .schemes-form-card .form-field select,
 .dark .form-inputs-pane .form-field input[type="text"],
-.dark .form-inputs-pane .form-field select,
-.dark .schemes-form-card .form-field input[type="text"],
-.dark .schemes-form-card .form-field select {
+.dark .form-inputs-pane .form-field select {
   background: #141f33 !important;
   border-color: #334155 !important;
   color: #f8fafc !important;
@@ -1424,12 +1406,8 @@
 
 [data-theme='dark'] .form-inputs-pane .form-field input[type="text"]:focus,
 [data-theme='dark'] .form-inputs-pane .form-field select:focus,
-[data-theme='dark'] .schemes-form-card .form-field input[type="text"]:focus,
-[data-theme='dark'] .schemes-form-card .form-field select:focus,
 .dark .form-inputs-pane .form-field input[type="text"]:focus,
-.dark .form-inputs-pane .form-field select:focus,
-.dark .schemes-form-card .form-field input[type="text"]:focus,
-.dark .schemes-form-card .form-field select:focus {
+.dark .form-inputs-pane .form-field select:focus {
   border-color: #6366f1 !important;
   box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25) !important;
 }

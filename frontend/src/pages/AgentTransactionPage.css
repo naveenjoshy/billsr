@@ -441,57 +441,6 @@
   line-height: 1.4;
 }
 
-.no-customer-quick-picks {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--tx-card-border);
-}
-
-.quick-picks-label {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--tx-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-}
-
-.quick-picks-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.quick-pick-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--tx-bg-canvas);
-  border: 1px solid var(--tx-card-border);
-  border-radius: 20px;
-  padding: 5px 10px;
-  font-size: 11.5px;
-  color: var(--tx-text-main);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.quick-pick-chip:hover {
-  background: rgba(255, 99, 59, 0.1);
-  border-color: var(--tx-primary);
-  color: var(--tx-primary);
-}
-
-.quick-pick-chip .chip-name {
-  font-weight: 600;
-}
-
-.quick-pick-chip .chip-shop {
-  color: var(--tx-text-muted);
-  font-size: 10.5px;
-}
-
 /* 1. Merchant Card (4:4876) */
 .merchant-card {
   display: flex;
@@ -788,24 +737,6 @@
   font-weight: 700;
 }
 
-.momentum-streak-badge {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  background: #ede9fe;
-  color: #6d28d9;
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 4px 8px;
-  border-radius: 20px;
-}
-
-[data-theme='dark'] .momentum-streak-badge,
-.dark .momentum-streak-badge {
-  background: #4c1d95;
-  color: #ede9fe;
-}
-
 .momentum-progress-track {
   width: 100%;
   height: 6px;
@@ -846,24 +777,6 @@
   letter-spacing: 0.5px;
   color: var(--tx-text-muted);
   margin: 0;
-}
-
-.amount-mode-tag {
-  font-size: 10px;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 4px;
-  text-transform: uppercase;
-}
-
-.amount-mode-tag.tag-deposit {
-  background: #dcfce7;
-  color: #166534;
-}
-
-.amount-mode-tag.tag-withdraw {
-  background: #fee2e2;
-  color: #991b1b;
 }
 
 /* Large currency input box */
@@ -917,21 +830,6 @@
 .projected-bal-left strong {
   font-weight: 700;
   font-size: 13px;
-}
-
-.amount-reset-btn {
-  background: none;
-  border: none;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: #ef4444;
-  cursor: pointer;
-  padding: 2px 6px;
-  border-radius: 4px;
-}
-
-.amount-reset-btn:hover {
-  background: #fee2e2;
 }
 
 /* 6. Action Controls: Collect & Print, Disburse & Voucher (4:5137) */

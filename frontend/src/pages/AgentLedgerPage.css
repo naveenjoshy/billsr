@@ -388,27 +388,6 @@
   gap: 8px;
 }
 
-.agent-ledger-mode-pill {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  font-weight: 900;
-}
-
-.agent-ledger-mode-pill.mode-cash {
-  background: rgba(255, 99, 59, 0.15);
-  color: #ff633b;
-}
-
-.agent-ledger-mode-pill.mode-transfer {
-  background: rgba(59, 130, 246, 0.15);
-  color: #2563eb;
-}
-
 .agent-ledger-mode-heading {
   font-size: 13px;
   font-weight: 800;
@@ -507,10 +486,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.agent-ledger-cancelled-icon {
-  font-size: 13px;
 }
 
 .agent-ledger-cancelled-heading {
@@ -1086,51 +1061,6 @@
 /* --------------------------------------------------------------------------
    Bottom Navigation
    -------------------------------------------------------------------------- */
-.agent-ledger-nav {
-  position: fixed;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 100%;
-  max-width: 480px;
-  height: 68px;
-  background: var(--ledger-card-bg);
-  border-top: 1px solid var(--ledger-card-border);
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  align-items: center;
-  z-index: 40;
-  padding: 0 6px;
-  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.05);
-}
-
-.agent-ledger-nav-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  background: transparent;
-  border: none;
-  color: var(--ledger-text-muted);
-  font-size: 10px;
-  font-weight: 700;
-  cursor: pointer;
-  padding: 8px 4px;
-  transition: all 0.15s ease;
-}
-
-.agent-ledger-nav-btn:hover {
-  color: var(--ledger-text-main);
-}
-
-.agent-ledger-nav-btn.is-active {
-  color: var(--ledger-primary);
-}
-
-.agent-ledger-nav-btn.is-active img {
-  filter: drop-shadow(0 2px 4px rgba(255, 99, 59, 0.4));
-}
 
 /* --------------------------------------------------------------------------
    ESC/POS Thermal Printing Media Queries (58mm continuous roll)
@@ -1163,8 +1093,6 @@
     display: none !important;
   }
 
-  .agent-ledger-nav,
-  .agent-ledger-header,
   .agent-ledger-topbar-card,
   .agent-ledger-kpis-grid,
   .agent-ledger-section-card,

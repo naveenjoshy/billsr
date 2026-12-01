@@ -1,0 +1,368 @@
+import { describe, it, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import mongoose from 'mongoose'
+import {
+  summarizeHandoverTransactions,
+  createAgentTransaction,
+  confirmHandover,
+} from '../controllers/agent.controller.js'
+import { cancelTransaction } from '../controllers/bank.controller.js'
+import { Agent } from '../models/Agent.js'
+import { Bank } from '../models/Bank.js'
+import { Customer } from '../models/Customer.js'
+import { CustomerScheme } from '../models/CustomerScheme.js'
+import { Handover } from '../models/Handover.js'
+import { Scheme } from '../models/Scheme.js'
+import { Transaction } from '../models/Transaction.js'
+
+function createMockRes() {
+  return {
+    statusCode: 200,
+    body: null,
+    status(code) {
+      this.statusCode = code
+      return this
+    },
+    json(payload) {
+      this.body = payload
+      return this
+    },
+  }
+}
+
+function makeChainableQuery(result) {
+  const query = {
+    sort() { return query },
+    select() { return query },
+    populate() { return query },
+    session() { return query },
+    lean: async () => result,
+  }
+  return query
+}
+
+describe('summarizeHandoverTransactions', () => {
+  it('computes collected, payouts, cashInHand, and sorted dailyBreakdown', () => {
+    const rows = [
+      { transact_type: 'D', transact_mode: 'C', transact_amt: 500, collect_date: new Date('2026-01-02T10:00:00') },
+      { transact_type: 'D', transact_mode: 'T', transact_amt: 200, collect_date: new Date('2026-01-02T11:00:00') },
+      { transact_type: 'W', transact_mode: 'C', transact_amt: 150, collect_date: new Date('2026-01-01T09:00:00') },
+      { transact_type: 'D', transact_mode: 'C', transact_amt: 300, collect_date: new Date('2026-01-01T08:00:00') },
+      { transact_type: 'W', transact_mode: 'T', transact_amt: 100, collect_date: new Date('2026-01-01T12:00:00') },
+    ]
+
+    const summary = summarizeHandoverTransactions(rows)
+
+    assert.equal(summary.transactionCount, 5)
+    assert.deepEqual(summary.collected, { cash: 800, transfer: 200, total: 1000 })
+    assert.deepEqual(summary.payouts, { cash: 150, transfer: 100, total: 250 })
+    assert.equal(summary.cashInHand, 650)
+    assert.deepEqual(summary.dailyBreakdown, [
+      { date: '2026-01-01', collectedCash: 300, payoutCash: 150, cashInHand: 150 },
+      { date: '2026-01-02', collectedCash: 500, payoutCash: 0, cashInHand: 500 },
+    ])
+  })
+
+  it('floors cashInHand at zero when cash payouts exceed cash collected', () => {
+    const rows = [
+      { transact_type: 'D', transact_mode: 'C', transact_amt: 100, collect_date: new Date('2026-01-01T08:00:00') },
+      { transact_type: 'W', transact_mode: 'C', transact_amt: 250, collect_date: new Date('2026-01-01T09:00:00') },
+    ]
+
+    const summary = summarizeHandoverTransactions(rows)
+    assert.equal(summary.cashInHand, 0)
+  })
+})
+
+describe('createAgentTransaction withdrawal limit check', () => {
+  afterEach((t) => t.mock.restoreAll())
+
+  const ids = {
+    userId: new mongoose.Types.ObjectId().toString(),
+    agentId: new mongoose.Types.ObjectId(),
+    bankId: new mongoose.Types.ObjectId(),
+    customerId: new mongoose.Types.ObjectId().toString(),
+    schemeId: new mongoose.Types.ObjectId().toString(),
+  }
+
+  function stubActiveContext(t, { permittedOperation = 'B', lastBalance = 500 } = {}) {
+    t.mock.method(Agent, 'findOne', async () => ({
+      _id: ids.agentId,
+      bank_id: ids.bankId,
+      user_id: ids.userId,
+    }))
+    t.mock.method(Customer, 'findOne', async () => ({
+      _id: ids.customerId,
+      name: 'Test Customer',
+      status: 'A',
+      is_approved: true,
+    }))
+    t.mock.method(CustomerScheme, 'find', () =>
+      makeChainableQuery([
+        {
+          scheme_id: { _id: ids.schemeId, scheme_name: 'Daily', permitted_operation: permittedOperation },
+          scheme_opening_amount: 0,
+        },
+      ]),
+    )
+    t.mock.method(Scheme, 'findOne', () =>
+      makeChainableQuery({
+        _id: ids.schemeId,
+        scheme_name: 'Daily',
+        permitted_operation: permittedOperation,
+        receipt_config: null,
+      }),
+    )
+    t.mock.method(Transaction, 'findOne', () =>
+      makeChainableQuery(
+        lastBalance == null ? null : { balance_snapshot: { new_balance: lastBalance } },
+      ),
+    )
+  }
+
+  it('rejects a withdrawal that exceeds the available ledger balance', async (t) => {
+    stubActiveContext(t, { lastBalance: 500 })
+    const createMock = t.mock.method(Transaction, 'create', async () => {
+      throw new Error('Transaction.create should not be called')
+    })
+
+    const req = {
+      auth: { sub: ids.userId },
+      body: { customerId: ids.customerId, schemeId: ids.schemeId, amount: 500.01, type: 'W', mode: 'C' },
+    }
+    const res = createMockRes()
+
+    await createAgentTransaction(req, res)
+
+    assert.equal(res.statusCode, 400)
+    assert.match(res.body.message, /exceeds available ledger balance/i)
+    assert.equal(createMock.mock.callCount(), 0)
+  })
+
+  it('rejects a withdrawal on a deposit-only scheme', async (t) => {
+    stubActiveContext(t, { permittedOperation: 'S', lastBalance: 1000 })
+    const createMock = t.mock.method(Transaction, 'create', async () => {
+      throw new Error('Transaction.create should not be called')
+    })
+
+    const req = {
+      auth: { sub: ids.userId },
+      body: { customerId: ids.customerId, schemeId: ids.schemeId, amount: 100, type: 'W', mode: 'C' },
+    }
+    const res = createMockRes()
+
+    await createAgentTransaction(req, res)
+
+    assert.equal(res.statusCode, 400)
+    assert.match(res.body.message, /Withdrawals are not permitted/i)
+    assert.equal(createMock.mock.callCount(), 0)
+  })
+
+  it('allows a withdrawal within balance and records the reduced balance', async (t) => {
+    stubActiveContext(t, { lastBalance: 500 })
+    const txId = new mongoose.Types.ObjectId()
+    const createMock = t.mock.method(Transaction, 'create', async (payload) => ({
+      _id: txId,
+      ...payload,
+    }))
+    t.mock.method(Transaction, 'findById', () =>
+      makeChainableQuery({
+        _id: txId,
+        receipt_no: 'REC-2026-ABCD1234',
+        customer_id: { name: 'Test Customer', shop_name: '', phone: '' },
+        scheme_id: { scheme_name: 'Daily', receipt_config: null },
+        transact_amt: 200,
+        transact_type: 'W',
+        transact_mode: 'C',
+        transaction_status: 'A',
+        collect_date: new Date(),
+      }),
+    )
+
+    const req = {
+      auth: { sub: ids.userId },
+      body: { customerId: ids.customerId, schemeId: ids.schemeId, amount: 200, type: 'W', mode: 'C' },
+    }
+    const res = createMockRes()
+
+    await createAgentTransaction(req, res)
+
+    assert.equal(res.statusCode, 201)
+    assert.equal(createMock.mock.callCount(), 1)
+    const createdPayload = createMock.mock.calls[0].arguments[0]
+    assert.deepEqual(createdPayload.balance_snapshot, { opening_bal: 500, new_balance: 300 })
+    assert.equal(res.body.transaction.newBalance, 300)
+  })
+
+  it('rejects future transaction dates and backdates older than 1 day', async (t) => {
+    stubActiveContext(t, { lastBalance: 500 })
+
+    const futureReq = {
+      auth: { sub: ids.userId },
+      body: {
+        customerId: ids.customerId,
+        schemeId: ids.schemeId,
+        amount: 100,
+        type: 'D',
+        mode: 'C',
+        transactTime: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      },
+    }
+    const futureRes = createMockRes()
+    await createAgentTransaction(futureReq, futureRes)
+    assert.equal(futureRes.statusCode, 400)
+    assert.match(futureRes.body.message, /future/i)
+
+    const tooOldReq = {
+      auth: { sub: ids.userId },
+      body: {
+        customerId: ids.customerId,
+        schemeId: ids.schemeId,
+        amount: 100,
+        type: 'D',
+        mode: 'C',
+        transactTime: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(),
+      },
+    }
+    const tooOldRes = createMockRes()
+    await createAgentTransaction(tooOldReq, tooOldRes)
+    assert.equal(tooOldRes.statusCode, 400)
+    assert.match(tooOldRes.body.message, /1 day/i)
+  })
+
+  it('allows a backdated transaction within 1 day', async (t) => {
+    stubActiveContext(t, { lastBalance: 500 })
+    const txId = new mongoose.Types.ObjectId()
+    const backdated = new Date(Date.now() - 12 * 60 * 60 * 1000)
+    const createMock = t.mock.method(Transaction, 'create', async (payload) => ({
+      _id: txId,
+      ...payload,
+    }))
+    t.mock.method(Transaction, 'findById', () =>
+      makeChainableQuery({
+        _id: txId,
+        receipt_no: 'REC-2026-ABCD1234',
+        customer_id: { name: 'Test Customer', shop_name: '', phone: '' },
+        scheme_id: { scheme_name: 'Daily', receipt_config: null },
+        transact_amt: 100,
+        transact_type: 'D',
+        transact_mode: 'C',
+        transaction_status: 'A',
+        collect_date: backdated,
+      }),
+    )
+
+    const req = {
+      auth: { sub: ids.userId },
+      body: {
+        customerId: ids.customerId,
+        schemeId: ids.schemeId,
+        amount: 100,
+        type: 'D',
+        mode: 'C',
+        transactTime: backdated.toISOString(),
+      },
+    }
+    const res = createMockRes()
+    await createAgentTransaction(req, res)
+
+    assert.equal(res.statusCode, 201)
+    assert.equal(createMock.mock.callCount(), 1)
+    assert.equal(createMock.mock.calls[0].arguments[0].collect_date.getTime(), backdated.getTime())
+  })
+})
+
+describe('confirmHandover idempotent re-run', () => {
+  afterEach((t) => t.mock.restoreAll())
+
+  it('re-runs transaction marking and updates agent pointer when partial-window handover already exists', async (t) => {
+    const userId = new mongoose.Types.ObjectId().toString()
+    const agentId = new mongoose.Types.ObjectId()
+    const handoverId = new mongoose.Types.ObjectId()
+    const existingToDate = new Date('2026-01-03T18:30:00.000Z')
+    const requestedToDate = new Date('2026-01-10T23:59:59.999Z')
+    const confirmedAt = new Date('2026-01-10T20:00:00.000Z')
+
+    let agentSaved = false
+    const agentDoc = {
+      _id: agentId,
+      bank_id: new mongoose.Types.ObjectId(),
+      user_id: userId,
+      last_handover_date: new Date('2026-01-01T23:59:59.999Z'),
+      audit_trail: {},
+      async save() {
+        agentSaved = true
+      },
+    }
+
+    t.mock.method(Agent, 'findOne', async () => agentDoc)
+    const findHandoverMock = t.mock.method(Handover, 'findOne', () =>
+      makeChainableQuery({
+        _id: handoverId,
+        agent_id: agentId,
+        to_date: existingToDate,
+        requested_to_date: requestedToDate,
+        confirmed_at: confirmedAt,
+      }),
+    )
+    const createHandoverMock = t.mock.method(Handover, 'create', async () => {
+      throw new Error('Handover.create should not be called on re-run')
+    })
+    const updateManyMock = t.mock.method(Transaction, 'updateMany', async () => ({ modifiedCount: 2 }))
+
+    const req = {
+      auth: { sub: userId },
+      body: { fromDate: '2026-01-02', toDate: '2026-01-10' },
+    }
+    const res = createMockRes()
+
+    await confirmHandover(req, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.body.message, 'Handover already confirmed.')
+    assert.equal(createHandoverMock.mock.callCount(), 0)
+    assert.equal(findHandoverMock.mock.calls[0].arguments[0].$or.length, 2)
+    assert.equal(updateManyMock.mock.callCount(), 1)
+
+    const [filter, update] = updateManyMock.mock.calls[0].arguments
+    assert.deepEqual(filter.agent_id, agentId)
+    assert.deepEqual(filter.handover_status, { $ne: 'handed_over' })
+    assert.deepEqual(filter.collect_date, { $lte: existingToDate })
+    assert.deepEqual(filter.created_at, { $lte: confirmedAt })
+    assert.deepEqual(update, { $set: { handover_status: 'handed_over', handover_id: handoverId } })
+
+    assert.equal(agentSaved, true)
+    assert.deepEqual(agentDoc.last_handover_date, requestedToDate)
+    assert.deepEqual(res.body.lastHandoverDate, requestedToDate)
+  })
+})
+
+describe('cancelTransaction handover guard', () => {
+  afterEach((t) => t.mock.restoreAll())
+
+  it('returns 409 when cancelling a handed-over row and filters out handed_over status', async (t) => {
+    const userId = new mongoose.Types.ObjectId().toString()
+    const bankId = new mongoose.Types.ObjectId()
+    const txId = new mongoose.Types.ObjectId().toString()
+
+    t.mock.method(Bank, 'findOne', () => makeChainableQuery({ _id: bankId, user_id: userId }))
+    const findOneAndUpdateMock = t.mock.method(Transaction, 'findOneAndUpdate', () =>
+      makeChainableQuery(null),
+    )
+
+    const req = {
+      auth: { sub: userId },
+      params: { id: txId },
+      body: { reason: 'Duplicate entry' },
+    }
+    const res = createMockRes()
+
+    await cancelTransaction(req, res)
+
+    assert.equal(res.statusCode, 409)
+    assert.equal(findOneAndUpdateMock.mock.callCount(), 1)
+    const [filter] = findOneAndUpdateMock.mock.calls[0].arguments
+    assert.equal(filter.transaction_status, 'P')
+    assert.deepEqual(filter.handover_status, { $ne: 'handed_over' })
+  })
+})

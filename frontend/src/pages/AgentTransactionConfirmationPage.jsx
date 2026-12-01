@@ -79,9 +79,8 @@ export default function AgentTransactionConfirmationPage({
 
   const receiptNo = transaction?.receiptNo || 'WD-2026-98412'
   const txTimestamp =
-    transaction?.transact_time ||
+    transaction?.collect_date ||
     transaction?.transactTime ||
-    transaction?.transaction_time ||
     transaction?.transactionTime ||
     transaction?.at
   const txDate = txTimestamp ? formatFullDate(txTimestamp) : formatFullDate(new Date())

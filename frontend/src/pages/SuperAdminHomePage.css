@@ -240,31 +240,6 @@
   height: 100%;
 }
 
-.admin-notifications {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-right: 1px solid #e2e8f0;
-  cursor: pointer;
-  display: flex;
-  height: 24px;
-  justify-content: center;
-  margin-right: 20px;
-  padding: 0 20px 0 0;
-  position: relative;
-}
-
-.admin-notifications i {
-  background: #b22c06;
-  border: 1px solid #fff;
-  border-radius: 50%;
-  height: 7px;
-  position: absolute;
-  right: 17px;
-  top: 0;
-  width: 7px;
-}
-
 .admin-user {
   display: flex;
   flex-direction: column;
@@ -383,14 +358,6 @@
   white-space: nowrap;
 }
 
-.admin-summary-expiring .admin-summary-label {
-  color: #d97706;
-}
-
-.admin-summary-suspended .admin-summary-label {
-  color: #dc2626;
-}
-
 .admin-summary-value {
   align-items: baseline;
   display: flex;
@@ -433,22 +400,6 @@
   margin: 2px 0 0;
   min-height: 14px;
   white-space: nowrap;
-}
-
-.admin-summary-banks .admin-summary-detail {
-  color: #0f172a;
-}
-
-.admin-summary-expiring .admin-summary-detail {
-  color: #d97706;
-}
-
-.admin-summary-grace .admin-summary-detail {
-  color: #4f46e5;
-}
-
-.admin-summary-suspended .admin-summary-detail {
-  color: #dc2626;
 }
 
 .admin-summary-detail img {
@@ -608,20 +559,6 @@
   width: 32px;
 }
 
-.admin-monogram-grace {
-  background: #fff7ed;
-  color: #d97706;
-}
-
-.admin-monogram-expiring {
-  background: #eff6ff;
-}
-
-.admin-monogram-suspended {
-  background: #fef2f2;
-  color: #dc2626;
-}
-
 .admin-bank-copy {
   display: flex;
   flex-direction: column;
@@ -676,22 +613,6 @@
 .admin-status-badge > span:last-child {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.admin-status-grace,
-.admin-status-expiring {
-  background: #fffbeb;
-  color: #d97706;
-}
-
-.admin-status-active {
-  background: #ecfdf5;
-  color: #059669;
-}
-
-.admin-status-suspended {
-  background: #fef2f2;
-  color: #dc2626;
 }
 
 .admin-status-dot {
@@ -1110,17 +1031,8 @@
     width: auto;
   }
 
-  .admin-table-wrap {
-    overflow-x: auto;
-  }
-
   .admin-global-search input {
     font-size: 11px;
-  }
-
-  .admin-notifications {
-    margin-right: 12px;
-    padding-right: 12px;
   }
 
   .admin-user strong {
@@ -1396,16 +1308,6 @@
   outline: 2px solid rgb(59 130 246 / 30%);
 }
 
-[data-theme='dark'] .admin-notifications,
-.dark .admin-notifications {
-  border-right-color: #1e293b;
-}
-
-[data-theme='dark'] .admin-notifications i,
-.dark .admin-notifications i {
-  border-color: #0f172a;
-}
-
 [data-theme='dark'] .admin-user strong,
 .dark .admin-user strong {
   color: #f8fafc;
@@ -1439,16 +1341,6 @@
   color: #94a3b8;
 }
 
-[data-theme='dark'] .admin-summary-expiring .admin-summary-label,
-.dark .admin-summary-expiring .admin-summary-label {
-  color: #f59e0b;
-}
-
-[data-theme='dark'] .admin-summary-suspended .admin-summary-label,
-.dark .admin-summary-suspended .admin-summary-label {
-  color: #ef4444;
-}
-
 [data-theme='dark'] .admin-summary-value strong,
 .dark .admin-summary-value strong {
   color: #ffffff;
@@ -1462,26 +1354,6 @@
 [data-theme='dark'] .admin-summary-detail,
 .dark .admin-summary-detail {
   color: #94a3b8;
-}
-
-[data-theme='dark'] .admin-summary-banks .admin-summary-detail,
-.dark .admin-summary-banks .admin-summary-detail {
-  color: #cbd5e1;
-}
-
-[data-theme='dark'] .admin-summary-expiring .admin-summary-detail,
-.dark .admin-summary-expiring .admin-summary-detail {
-  color: #f59e0b;
-}
-
-[data-theme='dark'] .admin-summary-grace .admin-summary-detail,
-.dark .admin-summary-grace .admin-summary-detail {
-  color: #818cf8;
-}
-
-[data-theme='dark'] .admin-summary-suspended .admin-summary-detail,
-.dark .admin-summary-suspended .admin-summary-detail {
-  color: #ef4444;
 }
 
 /* --- Registry Table Card & Toolbar --- */
@@ -1541,24 +1413,6 @@
   color: #93c5fd;
 }
 
-[data-theme='dark'] .admin-monogram-grace,
-.dark .admin-monogram-grace {
-  background: rgb(217 119 6 / 15%);
-  color: #fbbf24;
-}
-
-[data-theme='dark'] .admin-monogram-expiring,
-.dark .admin-monogram-expiring {
-  background: rgb(59 130 246 / 15%);
-  color: #60a5fa;
-}
-
-[data-theme='dark'] .admin-monogram-suspended,
-.dark .admin-monogram-suspended {
-  background: rgb(220 38 38 / 15%);
-  color: #f87171;
-}
-
 [data-theme='dark'] .admin-bank-copy strong,
 .dark .admin-bank-copy strong {
   color: #f8fafc;
@@ -1572,26 +1426,6 @@
 [data-theme='dark'] .admin-expiry-cell,
 .dark .admin-expiry-cell {
   color: #cbd5e1;
-}
-
-[data-theme='dark'] .admin-status-active,
-.dark .admin-status-active {
-  background: rgb(16 185 129 / 15%);
-  color: #34d399;
-}
-
-[data-theme='dark'] .admin-status-grace,
-[data-theme='dark'] .admin-status-expiring,
-.dark .admin-status-grace,
-.dark .admin-status-expiring {
-  background: rgb(245 158 11 / 15%);
-  color: #fbbf24;
-}
-
-[data-theme='dark'] .admin-status-suspended,
-.dark .admin-status-suspended {
-  background: rgb(239 68 68 / 15%);
-  color: #f87171;
 }
 
 [data-theme='dark'] .admin-row-action,

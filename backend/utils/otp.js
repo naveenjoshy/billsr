@@ -24,17 +24,13 @@ export function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizeEmail(email))
 }
 
-function getOtpSecret() {
-  return process.env.JWT_SECRET || 'dev_otp_secret_fallback'
-}
-
 export function generateOtpCode() {
   return String(crypto.randomInt(100000, 1000000))
 }
 
 export function hashOtpCode({ code, target, purpose }) {
   return crypto
-    .createHmac('sha256', getOtpSecret())
+    .createHmac('sha256', process.env.JWT_SECRET)
     .update(`email:${purpose}:${normalizeEmail(target)}:${String(code).trim()}`)
     .digest('hex')
 }
@@ -55,7 +51,7 @@ export function issueEmailVerificationToken({ email, purpose, requestedBy }) {
       purpose,
       sub: String(requestedBy),
     },
-    getOtpSecret(),
+    process.env.JWT_SECRET,
     { expiresIn: '15m' },
   )
 }
@@ -63,7 +59,7 @@ export function issueEmailVerificationToken({ email, purpose, requestedBy }) {
 export function verifyEmailVerificationToken(token, { email, purpose, requestedBy }) {
   if (typeof token !== 'string' || !token.trim()) return false
   try {
-    const payload = jwt.verify(token, getOtpSecret())
+    const payload = jwt.verify(token, process.env.JWT_SECRET)
     return (
       payload?.type === 'email_otp_verified' &&
       payload?.target === normalizeEmail(email) &&

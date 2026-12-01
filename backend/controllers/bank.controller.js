@@ -348,7 +348,7 @@ export async function listTransactions(req, res) {
     const [total, rows, todayStats, pendingStats, approvedCancellationsMTD, totalAgents, schemes, bankAgents] = await Promise.all([
       Transaction.countDocuments(filter),
       Transaction.find(filter)
-        .sort({ transact_time: -1, collect_date: -1, _id: -1 })
+        .sort({ collect_date: -1, _id: -1 })
         .skip((page - 1) * pageSize)
         .limit(pageSize)
         .populate('customer_id', 'name shop_name address phone')
@@ -462,8 +462,8 @@ export async function listTransactions(req, res) {
       status: row.transaction_status,
       mode: row.transact_mode,
       collectDate: row.collect_date,
-      transactTime: row.transact_time || row.collect_date,
-      transactionTime: row.transaction_time || row.transact_time || row.collect_date,
+      transactTime: row.collect_date,
+      transactionTime: row.collect_date,
       openingBal: num(row.balance_snapshot?.opening_bal),
       newBalance: num(row.balance_snapshot?.new_balance),
       cancellationReason: row.cancellation_info?.cancellation_reason ?? null,
@@ -544,13 +544,8 @@ export async function cancelTransaction(req, res) {
 
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : 'Approved cancellation by bank admin'
 
-    const handedOver = await Transaction.exists({ _id: req.params.id, bank_id: bank._id, handover_status: 'handed_over' })
-    if (handedOver) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transactions included in a handover cannot be cancelled.' })
-    }
-
     const updated = await Transaction.findOneAndUpdate(
-      { _id: req.params.id, bank_id: bank._id, transaction_status: 'P' },
+      { _id: req.params.id, bank_id: bank._id, transaction_status: 'P', handover_status: { $ne: 'handed_over' } },
       {
         $set: {
           transaction_status: 'C',
@@ -599,13 +594,8 @@ export async function rejectCancellation(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.TRANSACTION.INVALID_ID })
     }
 
-    const handedOver = await Transaction.exists({ _id: req.params.id, bank_id: bank._id, handover_status: 'handed_over' })
-    if (handedOver) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transactions included in a handover cannot be cancelled.' })
-    }
-
     const updated = await Transaction.findOneAndUpdate(
-      { _id: req.params.id, bank_id: bank._id, transaction_status: 'P' },
+      { _id: req.params.id, bank_id: bank._id, transaction_status: 'P', handover_status: { $ne: 'handed_over' } },
       {
         $set: {
           transaction_status: 'A',
@@ -734,7 +724,7 @@ export async function listAgents(req, res) {
           Transaction.countDocuments(base),
           Customer.countDocuments({ agent_id: agent._id }),
           Transaction.find({ agent_id: agent._id, bank_id: bank._id })
-            .sort({ transact_time: -1, collect_date: -1, _id: -1 })
+            .sort({ collect_date: -1, _id: -1 })
             .limit(4)
             .populate('customer_id', 'name')
             .lean(),
@@ -761,8 +751,8 @@ export async function listAgents(req, res) {
           agentCode: agent.user_id?.userID ?? String(agent._id).slice(-6).toUpperCase(),
           name: agent.user_id?.name ?? 'Unknown agent',
           email: agent.user_id?.email ?? null,
-          isActive: agent.user_id?.is_active !== false && agent.status !== 'Suspended',
-          status: agent.user_id?.is_active === false || agent.status === 'Suspended' ? 'suspended' : 'active',
+          isActive: agent.user_id?.is_active !== false,
+          status: agent.user_id?.is_active === false ? 'suspended' : 'active',
           phone: agent.phone_no,
           address: agent.address,
           branch: branchName,
@@ -1002,7 +992,7 @@ export async function setAgentSuspension(req, res) {
 
     const nextStatus = suspend ? 'Suspended' : 'Active'
     const previousActive = agent.user_id?.is_active !== false
-    const previousStatus = agent.status || (previousActive ? 'Active' : 'Suspended')
+    const previousStatus = previousActive ? 'Active' : 'Suspended'
 
     // Update User is_active
     if (agent.user_id?._id) {
@@ -1122,7 +1112,7 @@ export async function reallocateAgentCustomers(req, res) {
     }
 
     // Target agent must be active
-    const targetIsActive = targetAgent.user_id?.is_active !== false && targetAgent.status !== 'Suspended'
+    const targetIsActive = targetAgent.user_id?.is_active !== false
     if (!targetIsActive) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Cannot reallocate customers to a suspended agent' })
     }
@@ -1653,13 +1643,46 @@ export async function listBankCustomers(req, res) {
       else activeCount++
     })
 
-    // Fetch schemes and transaction summaries for current page customers
+    // Fetch schemes, latest per-(customer, scheme) balances, and per-customer summary totals
     const customerIds = customers.map((c) => c._id)
-    const [customerSchemes, recentTxs] = await Promise.all([
+    const [customerSchemes, latestSchemeBalances, customerTxStats] = await Promise.all([
       CustomerScheme.find({ customer_id: { $in: customerIds } }).populate('scheme_id').lean(),
-      Transaction.find({ customer_id: { $in: customerIds }, transaction_status: { $ne: 'C' } })
-        .sort({ collect_date: -1, _id: -1 })
-        .lean(),
+      customerIds.length > 0
+        ? Transaction.aggregate([
+            {
+              $match: {
+                customer_id: { $in: customerIds },
+                transaction_status: { $ne: 'C' },
+                'balance_snapshot.new_balance': { $ne: null },
+              },
+            },
+            { $sort: { collect_date: -1, _id: -1 } },
+            {
+              $group: {
+                _id: { customer_id: '$customer_id', scheme_id: '$scheme_id' },
+                new_balance: { $first: '$balance_snapshot.new_balance' },
+              },
+            },
+          ]).allowDiskUse(true)
+        : Promise.resolve([]),
+      customerIds.length > 0
+        ? Transaction.aggregate([
+            { $match: { customer_id: { $in: customerIds }, transaction_status: { $ne: 'C' } } },
+            {
+              $group: {
+                _id: '$customer_id',
+                totalDeposits: {
+                  $sum: { $cond: [{ $eq: ['$transact_type', 'D'] }, { $toDouble: '$transact_amt' }, 0] },
+                },
+                totalWithdrawals: {
+                  $sum: { $cond: [{ $eq: ['$transact_type', 'W'] }, { $toDouble: '$transact_amt' }, 0] },
+                },
+                txCount: { $sum: 1 },
+                lastTxDate: { $max: '$collect_date' },
+              },
+            },
+          ]).allowDiskUse(true)
+        : Promise.resolve([]),
     ])
 
     const schemeGroup = new Map()
@@ -1670,23 +1693,21 @@ export async function listBankCustomers(req, res) {
     })
 
     const schemeBalMap = new Map()
-    const txStatsMap = new Map()
-    recentTxs.forEach((tx) => {
-      const cid = String(tx.customer_id)
-      const sid = String(tx.scheme_id)
-      const key = `${cid}_${sid}`
-      if (!schemeBalMap.has(key) && tx.balance_snapshot?.new_balance != null) {
-        schemeBalMap.set(key, Number(tx.balance_snapshot.new_balance))
+    latestSchemeBalances.forEach((row) => {
+      const key = `${String(row._id.customer_id)}_${String(row._id.scheme_id)}`
+      if (!schemeBalMap.has(key) && row.new_balance != null) {
+        schemeBalMap.set(key, Number(row.new_balance))
       }
+    })
 
-      if (!txStatsMap.has(cid)) {
-        txStatsMap.set(cid, { totalDeposits: 0, totalWithdrawals: 0, txCount: 0, lastTxDate: tx.collect_date })
-      }
-      const st = txStatsMap.get(cid)
-      st.txCount += 1
-      const amt = Number(tx.transact_amt) || 0
-      if (tx.transact_type === 'D') st.totalDeposits += amt
-      else if (tx.transact_type === 'W') st.totalWithdrawals += amt
+    const txStatsMap = new Map()
+    customerTxStats.forEach((row) => {
+      txStatsMap.set(String(row._id), {
+        totalDeposits: row.totalDeposits || 0,
+        totalWithdrawals: row.totalWithdrawals || 0,
+        txCount: row.txCount || 0,
+        lastTxDate: row.lastTxDate || null,
+      })
     })
 
     const formattedCustomers = (await Promise.all(customers.map(async (c) => {
@@ -2346,7 +2367,7 @@ export async function getBankCustomerTransactionReport(req, res) {
       transaction_status: { $ne: 'C' },
       ...schemeFilter,
     })
-      .sort({ transact_time: -1, collect_date: -1, _id: -1 })
+      .sort({ collect_date: -1, _id: -1 })
       .lean()
 
     let openingBalance = 0
@@ -2363,7 +2384,7 @@ export async function getBankCustomerTransactionReport(req, res) {
       collect_date: { $gte: start, $lte: end },
       ...schemeFilter,
     })
-      .sort({ collect_date: 1, transact_time: 1, _id: 1 })
+      .sort({ collect_date: 1, _id: 1 })
       .populate('scheme_id', 'scheme_name')
       .populate({ path: 'agent_id', populate: { path: 'user_id', select: 'name userID' } })
       .lean()
@@ -2410,7 +2431,7 @@ export async function getBankCustomerTransactionReport(req, res) {
         }
       }
 
-      const txDate = t.transact_time || t.collect_date
+      const txDate = t.collect_date
       const d = txDate ? new Date(txDate) : new Date()
 
       return {

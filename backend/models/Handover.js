@@ -6,6 +6,7 @@ const HandoverSchema = new mongoose.Schema({
   bank_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Bank', required: true },
   from_date: { type: Date, required: true },
   to_date: { type: Date, required: true },
+  requested_to_date: { type: Date },
   collected: {
     cash: { type: Number, required: true, default: 0 },
     transfer: { type: Number, required: true, default: 0 },
@@ -22,5 +23,6 @@ const HandoverSchema = new mongoose.Schema({
 
 // One handover record per agent per to_date; repeat confirms return the existing record.
 HandoverSchema.index({ agent_id: 1, to_date: 1 }, { unique: true })
+HandoverSchema.index({ agent_id: 1, requested_to_date: 1 })
 
 export const Handover = mongoose.model('Handover', HandoverSchema)

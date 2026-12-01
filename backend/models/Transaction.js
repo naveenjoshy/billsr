@@ -21,8 +21,6 @@ const TransactionSchema = new mongoose.Schema({
     reviewed_at: { type: Date }
   },
   collect_date: { type: Date, required: true, default: Date.now },
-  transact_time: { type: Date, required: true, default: Date.now },
-  transaction_time: { type: Date, default: Date.now },
   // [pending]: not yet covered by a confirmed handover; [handed_over]: included in handover_id
   handover_status: { type: String, enum: ['pending', 'handed_over'], default: 'pending', required: true },
   handover_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Handover', default: null }

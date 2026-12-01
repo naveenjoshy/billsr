@@ -67,27 +67,12 @@
   text-transform: uppercase;
 }
 
-.onboard-id-val-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .onboard-id-code {
   font-family: 'JetBrains Mono', monospace;
   font-size: 13px;
   font-weight: 700;
   color: #eaf1ff;
   letter-spacing: 0.3px;
-}
-
-.onboard-auto-badge {
-  background: rgba(255, 99, 59, 0.2);
-  color: #ff633b;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 10px;
 }
 
 /* Form Section */
@@ -103,15 +88,6 @@
   font-size: 16px;
   font-weight: 700;
   color: #0f172a;
-}
-
-.onboard-section-pill {
-  background: #f1f5f9;
-  color: #475569;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 12px;
 }
 
 .onboard-field-group {
@@ -163,16 +139,6 @@
   width: 100%;
 }
 
-.onboard-input-icon {
-  width: 16px;
-  height: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #94a3b8;
-  flex-shrink: 0;
-}
-
 /* Collection Target */
 .onboard-target-box {
   display: flex;
@@ -191,46 +157,6 @@
   font-size: 14px;
   font-weight: 700;
   color: #ff633b;
-}
-
-.onboard-target-input-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.onboard-currency-symbol {
-  position: absolute;
-  left: 12px;
-  color: #94a3b8;
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.onboard-target-input {
-  width: 100%;
-  padding: 10px 48px 10px 28px;
-  background: #f1f5f9;
-  border-radius: 6px;
-  border: 1px solid transparent;
-  font-size: 18px;
-  font-weight: 700;
-  color: #0f172a;
-  outline: none;
-}
-
-.onboard-target-input:focus {
-  background: #ffffff;
-  border-color: #ff633b;
-}
-
-.onboard-currency-tag {
-  position: absolute;
-  right: 12px;
-  color: #94a3b8;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.44px;
 }
 
 .onboard-daily-calc {
@@ -310,7 +236,6 @@
   background-color: #e2e8f0;
 }
 
-.onboard-map-img,
 .onboard-map-frame {
   width: 100%;
   height: 100%;
@@ -350,25 +275,6 @@
   gap: 4px;
 }
 
-.onboard-map-pin-overlay {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.onboard-map-pin-radar {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: rgba(255, 99, 59, 0.25);
-  animation: radarPulse 1.8s ease-out infinite;
-  position: absolute;
-}
-
 @keyframes radarPulse {
   0% {
     transform: scale(0.6);
@@ -378,17 +284,6 @@
     transform: scale(2.2);
     opacity: 0;
   }
-}
-
-.onboard-map-pin-dot {
-  width: 14px;
-  height: 14px;
-  background: #ff633b;
-  border: 2.5px solid #ffffff;
-  border-radius: 50%;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-  position: relative;
-  z-index: 2;
 }
 
 .onboard-refresh-gps-btn {
@@ -516,15 +411,6 @@
   line-height: 14px;
 }
 
-.onboard-media-badge {
-  font-size: 10px;
-  font-weight: 700;
-  color: #059669;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-
 /* Thermal Sticker Simulated Visual */
 .onboard-ticket-card {
   background: #ffffff;
@@ -577,16 +463,6 @@
   color: #94a3b8;
 }
 
-.onboard-ticket-ready {
-  font-size: 10px;
-  font-weight: 700;
-  color: #059669;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 2px;
-}
-
 /* Bottom Action Button */
 .onboard-submit-btn {
   width: 100%;
@@ -628,27 +504,10 @@
   background-color: #0b1120;
 }
 
-[data-theme='dark'] .onboard-header,
-.dark .onboard-header {
-  background: rgba(11, 17, 32, 0.92);
-  border-bottom-color: #1e293b;
-}
-
 [data-theme='dark'] .onboard-card,
 .dark .onboard-card {
   background: #0f172a;
   border: 1px solid #1e293b;
-  color: #f8fafc;
-}
-
-[data-theme='dark'] .onboard-back-btn,
-.dark .onboard-back-btn {
-  background: #1e293b;
-  color: #f8fafc;
-}
-
-[data-theme='dark'] .onboard-brand-name,
-.dark .onboard-brand-name {
   color: #f8fafc;
 }
 
@@ -667,12 +526,6 @@
 [data-theme='dark'] .onboard-input-box select,
 .dark .onboard-input-box input,
 .dark .onboard-input-box select {
-  color: #f8fafc;
-}
-
-[data-theme='dark'] .onboard-target-input,
-.dark .onboard-target-input {
-  background: #141f33;
   color: #f8fafc;
 }
 
@@ -720,12 +573,6 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-
-.onboard-required-hint {
-  font-size: 11px;
-  font-weight: 500;
-  color: #ff633b;
 }
 
 .onboard-schemes-count {

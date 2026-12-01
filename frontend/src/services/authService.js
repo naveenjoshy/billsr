@@ -10,8 +10,6 @@ export async function loginUser(emailOrUsername, password) {
   return data.user
 }
 
-export const loginAgent = (username, password) => loginUser(username, password)
-
 export async function getCurrentUser() {
   let response
   try {

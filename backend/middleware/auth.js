@@ -1,8 +1,9 @@
 import jwt from 'jsonwebtoken'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
+import { User } from '../models/User.js'
 
 function authenticate({ allowPending }) {
-  return (req, res, next) => {
+  return async (req, res, next) => {
     const token =
       req.cookies?.accessToken ||
       req.cookies?.token ||
@@ -29,6 +30,20 @@ function authenticate({ allowPending }) {
         code: 'PASSWORD_CHANGE_REQUIRED',
       })
     }
+
+    try {
+      const user = await User.findById(req.auth.sub).select('is_active').lean()
+      if (!user || !user.is_active) {
+        return res
+          .status(HTTP_STATUS.UNAUTHORIZED)
+          .json({ message: MESSAGES.AUTH.UNAUTHORIZED_ACCESS })
+      }
+    } catch {
+      return res
+        .status(HTTP_STATUS.INTERNAL_SERVER_ERROR)
+        .json({ message: MESSAGES.GENERAL.SERVER_ERROR })
+    }
+
     next()
   }
 }

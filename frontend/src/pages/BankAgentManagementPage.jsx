@@ -272,7 +272,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
         } catch (err) {
           // Profile already saved; keep modal open so the limit can be retried.
           await load()
-          throw new Error(`Profile saved, but limit update failed: ${err.message || 'unknown error'}`)
+          throw new Error(`Profile saved, but limit update failed: ${err.message || 'unknown error'}`, { cause: err })
         }
       }
       const msg = `${editingAgent.name} updated successfully`
