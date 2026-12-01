@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useMemo } from 'react'
 import './AgentTransactionConfirmationPage.css'
 
 // Confirmation Figma Assets (Node 4:4389)
@@ -9,7 +9,6 @@ import succAgentBadgeIcon from '../assets/agent/succ-agent-badge.svg'
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
 import succDigitalReceiptIcon from '../assets/agent/succ-digital-receipt.svg'
 import succPhoneIcon from '../assets/agent/succ-phone.svg'
-import succResendIcon from '../assets/agent/succ-resend.svg'
 import succBigCheckIcon from '../assets/agent/succ-big-check.svg'
 import succScanQrIcon from '../assets/agent/succ-scan-qr.svg'
 import succDailyLedgerIcon from '../assets/agent/succ-daily-ledger.svg'
@@ -67,14 +66,7 @@ export default function AgentTransactionConfirmationPage({
   onNavigateLedger,
   onNavigateOnboard,
 }) {
-  const [recipientPhone, setRecipientPhone] = useState(() => {
-    return (
-      transaction?.phone ||
-      customer?.phone ||
-      '+91 98765-43210'
-    )
-  })
-  const [isEditingPhone, setIsEditingPhone] = useState(false)
+  const recipientPhone = transaction?.phone || customer?.phone || ''
 
   // Core transaction fields
   const isDeposit = (transaction?.type || 'D') === 'D'
@@ -468,30 +460,8 @@ export default function AgentTransactionConfirmationPage({
               <div className="succ-phone-row" data-node-id="4:4476">
                 <div className="succ-phone-left">
                   <img src={succPhoneIcon} alt="" width="12" height="15" />
-                  {isEditingPhone ? (
-                    <input
-                      type="tel"
-                      className="succ-phone-input"
-                      value={recipientPhone}
-                      onChange={(e) => setRecipientPhone(e.target.value)}
-                      onBlur={() => setIsEditingPhone(false)}
-                      autoFocus
-                    />
-                  ) : (
-                    <span className="succ-phone-text">{recipientPhone}</span>
-                  )}
+                  <span className="succ-phone-text">{recipientPhone || '—'}</span>
                 </div>
-
-                <button
-                  type="button"
-                  className="succ-phone-edit-btn"
-                  onClick={() => setIsEditingPhone((prev) => !prev)}
-                  title="Change destination phone number"
-                  data-node-id="4:4482"
-                >
-                  <img src={succResendIcon} alt="" width="11" height="8" />
-                  <span>{isEditingPhone ? 'Done' : 'Change'}</span>
-                </button>
               </div>
 
               {/* Live Preview of the message being sent */}
