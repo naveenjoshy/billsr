@@ -4,6 +4,7 @@ import { checkUserIdAvailability } from '../services/authService'
 import { toStoredPhone, validateEmail, validateName, validatePhone, validateUserID } from '../utils/validators'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
 import PhoneInput from './PhoneInput'
+import EmailOtpVerify from './EmailOtpVerify'
 import './AddAgent.css'
 
 const emptyForm = {
@@ -61,6 +62,7 @@ export default function AddAgent({ onClose, onCreated }) {
   const [checkingUserID, setCheckingUserID] = useState(false)
   const [userIdAvailable, setUserIdAvailable] = useState(null)
   const [uploading, setUploading] = useState({})
+  const [emailVerificationToken, setEmailVerificationToken] = useState('')
 
   useEffect(() => {
     const trimmed = form.user.userID.trim()
@@ -112,6 +114,9 @@ export default function AddAgent({ onClose, onCreated }) {
   const setValue = (section, key, value) => {
     if (section === 'user' && key === 'userID') {
       setUserIdAvailable(null)
+    }
+    if (section === 'user' && key === 'email' && emailVerificationToken) {
+      setEmailVerificationToken('')
     }
     const updated = {
       ...form,
@@ -243,6 +248,9 @@ export default function AddAgent({ onClose, onCreated }) {
     ) {
       found['user.userID'] = errors['user.userID']
     }
+    if (!found['user.email'] && !emailVerificationToken) {
+      found['user.email'] = 'Please verify the email address with OTP'
+    }
     setErrors(found)
     setFormError('')
     if (Object.keys(found).length) return
@@ -265,7 +273,11 @@ export default function AddAgent({ onClose, onCreated }) {
       agent.cash_holding_limit = Number(form.agent.cash_holding_limit)
       agent.cash_holding_days = Number(form.agent.cash_holding_days)
 
-      const { agent: created } = await addAgent({ user: form.user, agent })
+      const { agent: created } = await addAgent({
+        user: form.user,
+        agent,
+        emailVerificationToken,
+      })
       onCreated(created)
     } catch (error) {
       setErrors(error.fieldErrors ?? {})
@@ -292,6 +304,20 @@ export default function AddAgent({ onClose, onCreated }) {
           {field('user', 'userID', 'User ID', { autoComplete: 'off', maxLength: 40 })}
           {field('user', 'name', 'Name', { maxLength: 120 })}
           {field('user', 'email', 'Email', { type: 'email', autoComplete: 'off', maxLength: 254 })}
+          <EmailOtpVerify
+            email={form.user.email}
+            purpose="agent_onboard"
+            verificationToken={emailVerificationToken}
+            onVerified={(token) => {
+              setEmailVerificationToken(token)
+              setErrors((prev) => {
+                if (!prev['user.email']) return prev
+                const next = { ...prev }
+                delete next['user.email']
+                return next
+              })
+            }}
+          />
           {field('user', 'password', 'Temporary password', { type: 'password', autoComplete: 'new-password' })}
         </fieldset>
 

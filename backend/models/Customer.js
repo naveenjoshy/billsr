@@ -10,6 +10,8 @@ const CustomerSchema = new mongoose.Schema({
   customer_photo_url: { type: String },
   phone: { type: String, required: true },
   email: { type: String },
+  email_verified: { type: Boolean, default: false },
+  email_verified_at: { type: Date, default: null },
   shop_name: { type: String },
   location: {
     type: { type: String, enum: ['Point'], default: 'Point', required: true },

@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext'
 import { encodeCustomerQr } from '../utils/qrPayload'
 import { toStoredPhone, validatePhone } from '../utils/validators'
 import PhoneInput from '../components/PhoneInput'
+import EmailOtpVerify from '../components/EmailOtpVerify'
 import { uploadPhoto, validateImageFile } from '../services/uploadService'
 import './AgentCustomerOnboardingPage.css'
 
@@ -34,6 +35,7 @@ export default function AgentCustomerOnboardingPage({
   const [fullName, setFullName] = useState('')
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
+  const [emailVerificationToken, setEmailVerificationToken] = useState('')
   const [shopName, setShopName] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [selectedSchemeIds, setSelectedSchemeIds] = useState([])
@@ -197,7 +199,8 @@ export default function AgentCustomerOnboardingPage({
       const res = await onboardCustomer({
         name: fullName,
         phone: toStoredPhone(phone),
-        email,
+        email: email.trim(),
+        ...(email.trim() && emailVerificationToken && { emailVerificationToken }),
         shopName,
         schemeIds: selectedSchemeIds,
         schemeId: selectedSchemeIds[0],
@@ -463,10 +466,19 @@ export default function AgentCustomerOnboardingPage({
                     id="onboard-email"
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value)
+                      if (emailVerificationToken) setEmailVerificationToken('')
+                    }}
                     placeholder="customer@example.com"
                   />
                 </div>
+                <EmailOtpVerify
+                  email={email}
+                  purpose="customer_onboard"
+                  verificationToken={emailVerificationToken}
+                  onVerified={setEmailVerificationToken}
+                />
               </div>
 
               {/* Shop / Trade Name */}

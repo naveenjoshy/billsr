@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { logoutUser, updateProfile } from '../services/authService'
 import { validateEmail, validateName } from '../utils/validators'
 import { useTheme } from '../context/ThemeContext'
+import EmailOtpVerify from './EmailOtpVerify'
 import './UserMenu.css'
 
 function EditProfileModal({ user, onClose, onSaved }) {
@@ -9,6 +10,7 @@ function EditProfileModal({ user, onClose, onSaved }) {
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [emailVerificationToken, setEmailVerificationToken] = useState('')
   const emailChanged = form.email.trim().toLowerCase() !== (user.email ?? '').toLowerCase()
 
   const validateForm = (currentForm) => {
@@ -28,6 +30,9 @@ function EditProfileModal({ user, onClose, onSaved }) {
 
   const set = (key) => (event) => {
     const { value } = event.target
+    if (key === 'email' && emailVerificationToken) {
+      setEmailVerificationToken('')
+    }
     const updated = { ...form, [key]: value }
     setForm(updated)
 
@@ -61,6 +66,9 @@ function EditProfileModal({ user, onClose, onSaved }) {
   const submit = async (event) => {
     event.preventDefault()
     const found = validateForm(form)
+    if (emailChanged && !found['profile.email'] && !emailVerificationToken) {
+      found['profile.email'] = 'Please verify your new email address with OTP'
+    }
     setErrors(found)
     setFormError('')
     if (Object.keys(found).length) return
@@ -68,7 +76,10 @@ function EditProfileModal({ user, onClose, onSaved }) {
     setSaving(true)
     try {
       const payload = { name: form.name, email: form.email }
-      if (emailChanged) payload.currentPassword = form.currentPassword
+      if (emailChanged) {
+        payload.currentPassword = form.currentPassword
+        payload.emailVerificationToken = emailVerificationToken
+      }
       onSaved(await updateProfile(payload))
     } catch (error) {
       setErrors(error.fieldErrors ?? {})
@@ -102,6 +113,22 @@ function EditProfileModal({ user, onClose, onSaved }) {
         </label>
         {field('name', 'Name', { maxLength: 120 })}
         {field('email', 'Email', { type: 'email', maxLength: 254, autoComplete: 'off' })}
+        {emailChanged && (
+          <EmailOtpVerify
+            email={form.email}
+            purpose="user_email_change"
+            verificationToken={emailVerificationToken}
+            onVerified={(token) => {
+              setEmailVerificationToken(token)
+              setErrors((prev) => {
+                if (!prev['profile.email']) return prev
+                const next = { ...prev }
+                delete next['profile.email']
+                return next
+              })
+            }}
+          />
+        )}
         {emailChanged &&
           field('currentPassword', 'Current password (required to change email)', {
             type: 'password',

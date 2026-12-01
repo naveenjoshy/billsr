@@ -48,7 +48,7 @@ export function validateOnboardBank(req, res, next) {
   const errors = { ...user.errors, ...bank.errors }
 
   for (const key of Object.keys(body)) {
-    if (key !== 'user' && key !== 'bank') errors[key] = 'Unexpected field'
+    if (key !== 'user' && key !== 'bank' && key !== 'emailVerificationToken') errors[key] = 'Unexpected field'
   }
   validatePassword(password, errors)
 
@@ -67,6 +67,10 @@ export function validateOnboardBank(req, res, next) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.GENERAL.VALIDATION_ERROR, errors })
   }
 
-  req.onboarding = { user: { ...user.output, password }, bank: bank.output }
+  req.onboarding = {
+    user: { ...user.output, password },
+    bank: bank.output,
+    emailVerificationToken: typeof body.emailVerificationToken === 'string' ? body.emailVerificationToken : '',
+  }
   next()
 }

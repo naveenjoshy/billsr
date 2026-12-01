@@ -11,6 +11,7 @@ import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
+import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const RISK_THRESHOLD = 0.8
@@ -1156,12 +1157,25 @@ export async function reallocateAgentCustomers(req, res) {
 }
 
 export async function createAgent(req, res) {
-  const { user: userInput, agent: agentInput } = req.newAgent
+  const { user: userInput, agent: agentInput, emailVerificationToken } = req.newAgent
   const actor = req.auth.sub
   let user
   try {
     const bank = await findOwnBank(req, res)
     if (!bank) return
+
+    if (
+      !verifyEmailVerificationToken(emailVerificationToken, {
+        email: userInput.email,
+        purpose: 'agent_onboard',
+        requestedBy: actor,
+      })
+    ) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
+        message: 'Please verify the agent email address with OTP before onboarding.',
+        errors: { 'user.email': 'Email verification via OTP is required' },
+      })
+    }
 
     const clash = await User.findOne({
       $or: [{ email: userInput.email }, { userID: userInput.userID }],
@@ -1181,6 +1195,8 @@ export async function createAgent(req, res) {
       userID: userInput.userID,
       name: userInput.name,
       email: userInput.email,
+      email_verified: true,
+      email_verified_at: new Date(),
       password_hash: await bcrypt.hash(userInput.password, 12),
       role: 'Agent',
     })
@@ -1873,6 +1889,8 @@ export async function approveCustomerUpdate(req, res) {
     if (pu.shop_name !== undefined) customer.shop_name = pu.shop_name
     if (pu.phone) customer.phone = pu.phone
     if (pu.email !== undefined) customer.email = pu.email
+    if (pu.email_verified !== undefined) customer.email_verified = pu.email_verified
+    if (pu.email_verified_at !== undefined) customer.email_verified_at = pu.email_verified_at
     if (pu.address !== undefined) customer.address = pu.address
     if (pu.customer_photo_url !== undefined) customer.customer_photo_url = pu.customer_photo_url
     if (pu.shop_photo_url !== undefined) customer.shop_photo_url = pu.shop_photo_url
@@ -2003,9 +2021,29 @@ export async function updateBankCustomer(req, res) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
     }
 
-    const { name, shopName, phone, email, address, enrolledSchemeIds, schemeTargets, agentId, customerPhotoUrl, shopPhotoUrl } = req.body ?? {}
+    const { name, shopName, phone, email, emailVerificationToken, address, enrolledSchemeIds, schemeTargets, agentId, customerPhotoUrl, shopPhotoUrl } = req.body ?? {}
     if (!isPhotoKeyOrEmpty('customer_photo', customerPhotoUrl) || !isPhotoKeyOrEmpty('shop_photo', shopPhotoUrl)) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Photos must be uploaded images.' })
+    }
+
+    const previousEmail = normalizeEmail(customer.email)
+    const nextEmail = email !== undefined ? normalizeEmail(email) : previousEmail
+    if (nextEmail && !isValidEmail(nextEmail)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Please enter a valid email address.' })
+    }
+    const emailChanged = email !== undefined && nextEmail !== previousEmail
+    if (
+      emailChanged &&
+      nextEmail &&
+      !verifyEmailVerificationToken(emailVerificationToken, {
+        email: nextEmail,
+        purpose: 'customer_email_change',
+        requestedBy: req.auth.sub,
+      })
+    ) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
+        message: 'Please verify the new email address with OTP before saving.',
+      })
     }
 
     const oldDetails = {
@@ -2022,7 +2060,13 @@ export async function updateBankCustomer(req, res) {
     if (name && name.trim()) customer.name = name.trim()
     if (shopName !== undefined) customer.shop_name = shopName.trim()
     if (phone && phone.trim()) customer.phone = phone.trim()
-    if (email !== undefined) customer.email = email.trim()
+    if (email !== undefined) {
+      customer.email = nextEmail
+      if (emailChanged) {
+        customer.email_verified = Boolean(nextEmail)
+        customer.email_verified_at = nextEmail ? new Date() : null
+      }
+    }
     if (address !== undefined) customer.address = address.trim()
     if (customerPhotoUrl !== undefined) customer.customer_photo_url = customerPhotoUrl || null
     if (shopPhotoUrl !== undefined) customer.shop_photo_url = shopPhotoUrl || null

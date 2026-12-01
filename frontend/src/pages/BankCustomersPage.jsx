@@ -17,6 +17,7 @@ import { useToast } from '../context/ToastContext'
 import { googleMapsDirectionsUrl } from '../utils/maps'
 import { normalizePhoneDigits, toStoredPhone, validatePhone } from '../utils/validators'
 import PhoneInput from '../components/PhoneInput'
+import EmailOtpVerify from '../components/EmailOtpVerify'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
 import './BankCustomersPage.css'
 
@@ -95,6 +96,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
   const [editShopName, setEditShopName] = useState('')
   const [editPhone, setEditPhone] = useState('')
   const [editEmail, setEditEmail] = useState('')
+  const [editEmailVerificationToken, setEditEmailVerificationToken] = useState('')
   const [editAddress, setEditAddress] = useState('')
   const [editAgentId, setEditAgentId] = useState('')
   const [editEnrolledSchemeIds, setEditEnrolledSchemeIds] = useState([])
@@ -297,6 +299,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
     setEditShopName(cust.shopName || '')
     setEditPhone(normalizePhoneDigits(cust.phone || ''))
     setEditEmail(cust.email || '')
+    setEditEmailVerificationToken('')
     setEditAddress(cust.address || '')
     setEditAgentId(cust.assignedAgent?._id || '')
     setEditCustomerPhotoKey(null)
@@ -367,6 +370,14 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
       return
     }
 
+    const originalEmail = (editingCustomer.email || '').trim().toLowerCase()
+    const nextEmail = editEmail.trim().toLowerCase()
+    const emailChanged = nextEmail !== originalEmail
+    if (emailChanged && nextEmail && !editEmailVerificationToken) {
+      toast.error('Please verify the new email address with OTP before saving.', 'Email Verification Required')
+      return
+    }
+
     setIsSubmittingEdit(true)
     try {
       await updateBankCustomer(editingCustomer._id, {
@@ -374,6 +385,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
         shopName: editShopName.trim(),
         phone: toStoredPhone(editPhone),
         email: editEmail.trim(),
+        ...(emailChanged && nextEmail && { emailVerificationToken: editEmailVerificationToken }),
         address: editAddress.trim(),
         agentId: editAgentId || undefined,
         enrolledSchemeIds: editEnrolledSchemeIds,
@@ -1295,8 +1307,19 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
                     type="email"
                     className="bcp-form-input"
                     value={editEmail}
-                    onChange={(e) => setEditEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEditEmail(e.target.value)
+                      if (editEmailVerificationToken) setEditEmailVerificationToken('')
+                    }}
                   />
+                  {editEmail.trim().toLowerCase() !== (editingCustomer.email || '').trim().toLowerCase() && (
+                    <EmailOtpVerify
+                      email={editEmail}
+                      purpose="customer_email_change"
+                      verificationToken={editEmailVerificationToken}
+                      onVerified={setEditEmailVerificationToken}
+                    />
+                  )}
                 </div>
               </div>
 

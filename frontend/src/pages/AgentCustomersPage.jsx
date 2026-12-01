@@ -6,6 +6,7 @@ import {
 } from '../services/agentService'
 import { useToast } from '../context/ToastContext'
 import PhoneInput from '../components/PhoneInput'
+import EmailOtpVerify from '../components/EmailOtpVerify'
 import { normalizePhoneDigits, toStoredPhone, validatePhone } from '../utils/validators'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
 import './AgentCustomersPage.css'
@@ -47,6 +48,7 @@ export default function AgentCustomersPage({
   const [editShopName, setEditShopName] = useState('')
   const [editPhone, setEditPhone] = useState('')
   const [editEmail, setEditEmail] = useState('')
+  const [editEmailVerificationToken, setEditEmailVerificationToken] = useState('')
   const [editAddress, setEditAddress] = useState('')
   const [editEnrolledSchemeIds, setEditEnrolledSchemeIds] = useState([])
   const [editSchemeTargets, setEditSchemeTargets] = useState({})
@@ -142,6 +144,7 @@ export default function AgentCustomersPage({
     setEditShopName(customer.shopName || '')
     setEditPhone(normalizePhoneDigits(customer.phone || ''))
     setEditEmail(customer.email || '')
+    setEditEmailVerificationToken('')
     setEditAddress(customer.address || '')
     const enrolledIds = customer.enrolledSchemes?.map((s) => s.schemeId || s._id) || []
     setEditEnrolledSchemeIds(enrolledIds.length > 0 ? enrolledIds : (customer.schemeId ? [customer.schemeId] : []))
@@ -195,6 +198,14 @@ export default function AgentCustomersPage({
       return
     }
 
+    const originalEmail = (editingCustomer.email || '').trim().toLowerCase()
+    const nextEmail = editEmail.trim().toLowerCase()
+    const emailChanged = nextEmail !== originalEmail
+    if (emailChanged && nextEmail && !editEmailVerificationToken) {
+      toast.error('Please verify the new email address with OTP before saving.', 'Email Verification Required')
+      return
+    }
+
     setIsSavingEdit(true)
     try {
       await updateAgentCustomer(editingCustomer._id, {
@@ -202,6 +213,7 @@ export default function AgentCustomersPage({
         shopName: editShopName.trim(),
         phone: toStoredPhone(editPhone),
         email: editEmail.trim(),
+        ...(emailChanged && nextEmail && { emailVerificationToken: editEmailVerificationToken }),
         address: editAddress.trim(),
         enrolledSchemeIds: editEnrolledSchemeIds,
         schemeTargets: editSchemeTargets,
@@ -525,8 +537,19 @@ export default function AgentCustomersPage({
                     id="edit-email"
                     type="email"
                     value={editEmail}
-                    onChange={(e) => setEditEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEditEmail(e.target.value)
+                      if (editEmailVerificationToken) setEditEmailVerificationToken('')
+                    }}
                   />
+                  {editEmail.trim().toLowerCase() !== (editingCustomer.email || '').trim().toLowerCase() && (
+                    <EmailOtpVerify
+                      email={editEmail}
+                      purpose="customer_email_change"
+                      verificationToken={editEmailVerificationToken}
+                      onVerified={setEditEmailVerificationToken}
+                    />
+                  )}
                 </div>
 
                 <div className="form-group">

@@ -5,6 +5,7 @@ import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
 import { User } from '../models/User.js'
 import { fieldFromSchema, NAME, USER_ID, validateEmailFormat, validateSection } from '../middleware/validate.js'
+import { verifyEmailVerificationToken } from '../utils/otp.js'
 
 const ACCESS_COOKIE = 'accessToken'
 const REFRESH_COOKIE = 'refreshToken'
@@ -306,7 +307,7 @@ const profileSpec = {
 
 export async function updateProfile(req, res) {
   try {
-    const { currentPassword, ...rest } = req.body ?? {}
+    const { currentPassword, emailVerificationToken, ...rest } = req.body ?? {}
     const { errors, output } = validateSection(rest, profileSpec, 'profile')
     if (Object.keys(errors).length) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.GENERAL.VALIDATION_ERROR, errors })
@@ -328,6 +329,18 @@ export async function updateProfile(req, res) {
           errors: { 'profile.currentPassword': 'Current password is incorrect' },
         })
       }
+      if (
+        !verifyEmailVerificationToken(emailVerificationToken, {
+          email: output.email,
+          purpose: 'user_email_change',
+          requestedBy: req.auth.sub,
+        })
+      ) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({
+          message: 'Please verify your new email address with OTP before saving.',
+          errors: { 'profile.email': 'Email verification via OTP is required' },
+        })
+      }
       const clash = await User.findOne({ email: output.email, _id: { $ne: user._id } }).lean()
       if (clash) {
         return res.status(HTTP_STATUS.CONFLICT).json({
@@ -335,13 +348,25 @@ export async function updateProfile(req, res) {
           errors: { 'profile.email': MESSAGES.BANK.EMAIL_IN_USE },
         })
       }
+      user.email_verified = true
+      user.email_verified_at = new Date()
     }
 
     user.name = output.name
     user.email = output.email
     user.set('audit_trail.modified_at', new Date())
     await user.save()
-    res.json({ user: { id: user.id, userID: user.userID, name: user.name, email: user.email, role: user.role } })
+    res.json({
+      user: {
+        id: user.id,
+        userID: user.userID,
+        name: user.name,
+        email: user.email,
+        emailVerified: Boolean(user.email_verified),
+        emailVerifiedAt: user.email_verified_at ?? null,
+        role: user.role,
+      },
+    })
   } catch (error) {
     console.error('Update profile error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.GENERAL.SERVER_ERROR })

@@ -8,6 +8,7 @@ import { User } from '../models/User.js'
 import { Customer } from '../models/Customer.js'
 import { Transaction } from '../models/Transaction.js'
 import { Scheme } from '../models/Scheme.js'
+import { verifyEmailVerificationToken } from '../utils/otp.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const EXPIRING_WINDOW_DAYS = 15
@@ -111,10 +112,23 @@ async function saveWithAudit(req, bank, justification, changes) {
 }
 
 export async function onboardBank(req, res) {
-  const { user: userInput, bank: bankInput } = req.onboarding
+  const { user: userInput, bank: bankInput, emailVerificationToken } = req.onboarding
   const actor = req.auth.sub
   let user
   try {
+    if (
+      !verifyEmailVerificationToken(emailVerificationToken, {
+        email: userInput.email,
+        purpose: 'bank_onboard',
+        requestedBy: actor,
+      })
+    ) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
+        message: 'Please verify the bank email address with OTP before onboarding.',
+        errors: { 'user.email': 'Email verification via OTP is required' },
+      })
+    }
+
     // Unique indexes may not be built yet, so enforce uniqueness explicitly.
     const clash = await User.findOne({
       $or: [{ email: userInput.email }, { userID: userInput.userID }],
@@ -134,6 +148,8 @@ export async function onboardBank(req, res) {
       userID: userInput.userID,
       name: userInput.name,
       email: userInput.email,
+      email_verified: true,
+      email_verified_at: new Date(),
       password_hash: await bcrypt.hash(userInput.password, 12),
       role: 'Bank',
     })

@@ -3,6 +3,7 @@ import { onboardBank } from '../services/adminService'
 import { checkUserIdAvailability } from '../services/authService'
 import { toStoredPhone, validateEmail, validateName, validatePhone, validateUserID } from '../utils/validators'
 import PhoneInput from './PhoneInput'
+import EmailOtpVerify from './EmailOtpVerify'
 
 const emptyForm = {
   user: { userID: '', name: '', email: '', password: '' },
@@ -58,6 +59,7 @@ export default function OnboardBank({ onClose, onCreated }) {
   const [submitting, setSubmitting] = useState(false)
   const [checkingUserID, setCheckingUserID] = useState(false)
   const [userIdAvailable, setUserIdAvailable] = useState(null)
+  const [emailVerificationToken, setEmailVerificationToken] = useState('')
 
   useEffect(() => {
     const trimmed = form.user.userID.trim()
@@ -109,6 +111,9 @@ export default function OnboardBank({ onClose, onCreated }) {
   const setValue = (section, key, value) => {
     if (section === 'user' && key === 'userID') {
       setUserIdAvailable(null)
+    }
+    if (section === 'user' && key === 'email' && emailVerificationToken) {
+      setEmailVerificationToken('')
     }
     const updated = {
       ...form,
@@ -190,6 +195,9 @@ export default function OnboardBank({ onClose, onCreated }) {
     ) {
       found['user.userID'] = errors['user.userID']
     }
+    if (!found['user.email'] && !emailVerificationToken) {
+      found['user.email'] = 'Please verify the email address with OTP'
+    }
     setErrors(found)
     setFormError('')
     if (Object.keys(found).length) return
@@ -208,6 +216,7 @@ export default function OnboardBank({ onClose, onCreated }) {
       const { bank: created } = await onboardBank({
         user: form.user,
         bank: bank.account_status === 'Grace' ? { ...bank, grace_period_end: graceEnd } : bank,
+        emailVerificationToken,
       })
       onCreated(created)
     } catch (error) {
@@ -235,6 +244,20 @@ export default function OnboardBank({ onClose, onCreated }) {
           {field('user', 'userID', 'User ID', { autoComplete: 'off', maxLength: 40 })}
           {field('user', 'name', 'Name', { maxLength: 120 })}
           {field('user', 'email', 'Email', { type: 'email', autoComplete: 'off', maxLength: 254 })}
+          <EmailOtpVerify
+            email={form.user.email}
+            purpose="bank_onboard"
+            verificationToken={emailVerificationToken}
+            onVerified={(token) => {
+              setEmailVerificationToken(token)
+              setErrors((prev) => {
+                if (!prev['user.email']) return prev
+                const next = { ...prev }
+                delete next['user.email']
+                return next
+              })
+            }}
+          />
           {field('user', 'password', 'Temporary password', { type: 'password', autoComplete: 'new-password' })}
         </fieldset>
 

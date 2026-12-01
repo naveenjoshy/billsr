@@ -66,7 +66,7 @@ export function validateAddAgent(req, res, next) {
   const errors = { ...user.errors, ...agent.errors }
 
   for (const key of Object.keys(body)) {
-    if (key !== 'user' && key !== 'agent') errors[key] = 'Unexpected field'
+    if (key !== 'user' && key !== 'agent' && key !== 'emailVerificationToken') errors[key] = 'Unexpected field'
   }
   validatePassword(password, errors)
 
@@ -74,6 +74,10 @@ export function validateAddAgent(req, res, next) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.GENERAL.VALIDATION_ERROR, errors })
   }
 
-  req.newAgent = { user: { ...user.output, password }, agent: agent.output }
+  req.newAgent = {
+    user: { ...user.output, password },
+    agent: agent.output,
+    emailVerificationToken: typeof body.emailVerificationToken === 'string' ? body.emailVerificationToken : '',
+  }
   next()
 }

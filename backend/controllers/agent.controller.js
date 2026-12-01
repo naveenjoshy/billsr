@@ -12,6 +12,7 @@ import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
+import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const num = (value) => (value == null ? 0 : Number(value.toString()))
@@ -556,6 +557,7 @@ export async function onboardCustomer(req, res) {
     name,
     phone,
     email = '',
+    emailVerificationToken,
     shopName,
     address,
     category,
@@ -588,11 +590,19 @@ export async function onboardCustomer(req, res) {
     if (typeof email !== 'string') {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Email must be a string.' })
     }
-    normalizedEmail = email.trim()
-    if (normalizedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    normalizedEmail = normalizeEmail(email)
+    if (normalizedEmail && !isValidEmail(normalizedEmail)) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Please enter a valid email address.' })
     }
   }
+  const isEmailVerified = Boolean(
+    normalizedEmail &&
+    verifyEmailVerificationToken(emailVerificationToken, {
+      email: normalizedEmail,
+      purpose: 'customer_onboard',
+      requestedBy: req.auth.sub,
+    }),
+  )
 
   const toFiniteNumber = (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? Number(v) : NaN)
   const lat = toFiniteNumber(latitude)
@@ -642,6 +652,8 @@ export async function onboardCustomer(req, res) {
     shop_name: shopName.trim(),
     phone: phone.trim(),
     email: normalizedEmail,
+    email_verified: isEmailVerified,
+    email_verified_at: isEmailVerified ? new Date() : null,
     address: address.trim(),
     type: category,
     status: 'P',
@@ -1298,16 +1310,38 @@ export async function updateAgentCustomer(req, res) {
 
     const agentUser = await User.findById(req.auth.sub).select('name userID').lean()
 
-    const { name, shopName, phone, email, address, enrolledSchemeIds, schemeTargets, customerPhotoUrl, shopPhotoUrl } = req.body ?? {}
+    const { name, shopName, phone, email, emailVerificationToken, address, enrolledSchemeIds, schemeTargets, customerPhotoUrl, shopPhotoUrl } = req.body ?? {}
     if (!isPhotoKeyOrEmpty('customer_photo', customerPhotoUrl) || !isPhotoKeyOrEmpty('shop_photo', shopPhotoUrl)) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Photos must be uploaded images.' })
+    }
+
+    const previousEmail = normalizeEmail(customer.email)
+    const nextEmail = email !== undefined ? normalizeEmail(email) : previousEmail
+    if (nextEmail && !isValidEmail(nextEmail)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Please enter a valid email address.' })
+    }
+    const emailChanged = email !== undefined && nextEmail !== previousEmail
+    if (
+      emailChanged &&
+      nextEmail &&
+      !verifyEmailVerificationToken(emailVerificationToken, {
+        email: nextEmail,
+        purpose: 'customer_email_change',
+        requestedBy: req.auth.sub,
+      })
+    ) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
+        message: 'Please verify the new email address with OTP before saving.',
+      })
     }
 
     const pendingUpdateData = {
       name: name && name.trim() ? name.trim() : customer.name,
       shop_name: shopName !== undefined && shopName.trim() ? shopName.trim() : customer.shop_name,
       phone: phone && phone.trim() ? phone.trim() : customer.phone,
-      email: email !== undefined ? email.trim() : customer.email,
+      email: nextEmail,
+      email_verified: nextEmail ? (emailChanged ? true : Boolean(customer.email_verified)) : false,
+      email_verified_at: nextEmail ? (emailChanged ? new Date() : customer.email_verified_at ?? null) : null,
       address: address !== undefined ? address.trim() : customer.address,
       enrolledSchemeIds: Array.isArray(enrolledSchemeIds) ? enrolledSchemeIds : [],
       schemeTargets: typeof schemeTargets === 'object' && schemeTargets !== null ? schemeTargets : {},
