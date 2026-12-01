@@ -1612,32 +1612,65 @@ async function findPendingHandoverTransactions(agentId, to, session = null) {
     handover_status: { $ne: 'handed_over' },
     collect_date: { $lte: to },
   })
-    .select('transact_type transact_mode transact_amt')
+    .select('transact_type transact_mode transact_amt collect_date')
     .session(session)
     .lean()
 }
 
-/** Sums D/W amounts by mode into handover totals. */
+function toLocalIsoDate(dateValue) {
+  const d = new Date(dateValue)
+  if (Number.isNaN(d.getTime())) return null
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+/** Sums D/W amounts by mode into handover totals and daily cash-in-hand breakdown. */
 function summarizeHandoverTransactions(txRows) {
   let collectedCash = 0, collectedTransfer = 0
   let payoutCash = 0, payoutTransfer = 0
+  const byDay = new Map()
 
   for (const tx of txRows) {
     const amt = Number(tx.transact_amt)
+    const dayKey = tx.transact_mode === 'C' ? toLocalIsoDate(tx.collect_date) : null
+    if (dayKey && !byDay.has(dayKey)) {
+      byDay.set(dayKey, { date: dayKey, collectedCash: 0, payoutCash: 0 })
+    }
+
     if (tx.transact_type === 'D') {
-      if (tx.transact_mode === 'C') collectedCash += amt
-      else collectedTransfer += amt
+      if (tx.transact_mode === 'C') {
+        collectedCash += amt
+        if (dayKey) byDay.get(dayKey).collectedCash += amt
+      } else {
+        collectedTransfer += amt
+      }
     } else if (tx.transact_type === 'W') {
-      if (tx.transact_mode === 'C') payoutCash += amt
-      else payoutTransfer += amt
+      if (tx.transact_mode === 'C') {
+        payoutCash += amt
+        if (dayKey) byDay.get(dayKey).payoutCash += amt
+      } else {
+        payoutTransfer += amt
+      }
     }
   }
+
+  const dailyBreakdown = Array.from(byDay.values())
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((entry) => ({
+      date: entry.date,
+      collectedCash: entry.collectedCash,
+      payoutCash: entry.payoutCash,
+      cashInHand: entry.collectedCash - entry.payoutCash,
+    }))
 
   return {
     transactionCount: txRows.length,
     collected: { cash: collectedCash, transfer: collectedTransfer, total: collectedCash + collectedTransfer },
     payouts: { cash: payoutCash, transfer: payoutTransfer, total: payoutCash + payoutTransfer },
     cashInHand: Math.max(collectedCash - payoutCash, 0),
+    dailyBreakdown,
   }
 }
 

@@ -52,7 +52,8 @@ export default function AgentHandoverPage({
   const printRef = useRef(null)
 
   // ── Default dates ──────────────────────────────────────────────────────────
-  // toDate = yesterday; fromDate = day after last handover (or toDate if unknown)
+  // toDate = yesterday (max = today); fromDate = day after last handover (capped at today)
+  const today = toISODate(new Date())
   const yesterday = (() => {
     const d = new Date()
     d.setDate(d.getDate() - 1)
@@ -63,17 +64,18 @@ export default function AgentHandoverPage({
     if (agent?.last_handover_date) {
       const after = new Date(agent.last_handover_date)
       after.setDate(after.getDate() + 1)
-      // Don't exceed yesterday
       const result = toISODate(after)
-      return result <= yesterday ? result : yesterday
+      return result <= today ? result : today
     }
     return yesterday
   })()
 
+  const defaultTo = defaultFrom > yesterday ? today : yesterday
+
   const [fromDate, setFromDate] = useState(defaultFrom)
-  const [toDate, setToDate] = useState(yesterday)
+  const [toDate, setToDate] = useState(defaultTo)
   const [summary, setSummary] = useState(null)
-  const [loading, setLoading] = useState(Boolean(defaultFrom && yesterday && defaultFrom <= yesterday))
+  const [loading, setLoading] = useState(Boolean(defaultFrom && defaultTo && defaultFrom <= defaultTo))
   const [confirming, setConfirming] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
 
@@ -99,9 +101,9 @@ export default function AgentHandoverPage({
 
   // Auto-load on mount when both default dates are valid
   useEffect(() => {
-    if (!defaultFrom || !yesterday || defaultFrom > yesterday) return undefined
+    if (!defaultFrom || !defaultTo || defaultFrom > defaultTo) return undefined
     let cancelled = false
-    getHandoverSummary(defaultFrom, yesterday)
+    getHandoverSummary(defaultFrom, defaultTo)
       .then((data) => {
         if (!cancelled) setSummary(data)
       })
@@ -118,9 +120,10 @@ export default function AgentHandoverPage({
 
   // ── Confirm & Print ────────────────────────────────────────────────────────
   const overlaps = summary?.overlaps ?? []
+  const isZeroHandover = Number(summary?.cashInHand || 0) <= 0
 
   const handleConfirmAndPrint = async () => {
-    if (!summary || overlaps.length > 0) return
+    if (!summary || overlaps.length > 0 || isZeroHandover) return
     if (!confirmed) {
       setConfirming(true)
       try {
@@ -179,7 +182,7 @@ export default function AgentHandoverPage({
               className="ahp-date-input"
               value={toDate}
               min={fromDate}
-              max={yesterday}
+              max={today}
               onChange={(e) => setToDate(e.target.value)}
             />
           </div>
@@ -202,7 +205,7 @@ export default function AgentHandoverPage({
             <button
               className="ahp-btn ahp-btn-confirm-print"
               onClick={handleConfirmAndPrint}
-              disabled={confirming || loading || overlaps.length > 0}
+              disabled={confirming || loading || overlaps.length > 0 || isZeroHandover}
             >
               {confirming ? 'Confirming…' : 'Confirm and Print Report'}
             </button>
@@ -262,6 +265,20 @@ export default function AgentHandoverPage({
             </div>
 
             <div className="ahp-divider" />
+
+            {/* Daily Cash in Hand */}
+            {Array.isArray(summary.dailyBreakdown) && summary.dailyBreakdown.length > 0 && (
+              <>
+                <div className="ahp-section-label">Daily Cash in Hand</div>
+                {summary.dailyBreakdown.map((day) => (
+                  <div className="ahp-row" key={day.date}>
+                    <span className="ahp-row-label">{displayDate(day.date)}</span>
+                    <span className="ahp-row-value">{money(day.cashInHand)}</span>
+                  </div>
+                ))}
+                <div className="ahp-divider" />
+              </>
+            )}
 
             {/* Cash in Hand */}
             <div className="ahp-cash-in-hand">
