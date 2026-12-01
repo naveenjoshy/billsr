@@ -14,6 +14,7 @@ import {
   confirmHandover,
 } from '../controllers/agent.controller.js'
 import { requireAuth, requireRole } from '../middleware/auth.js'
+import { agentSchemas } from '../middleware/requestSchemas.js'
 
 const router = Router()
 
@@ -21,14 +22,14 @@ router.use(requireAuth, requireRole('Agent'))
 router.get('/home', getAgentHome)
 router.get('/ledger', getAgentLedger)
 router.get('/customers', getAgentCustomersList)
-router.put('/customers/:id', updateAgentCustomer)
+router.put('/customers/:id', agentSchemas.updateCustomer, updateAgentCustomer)
 router.get('/customers/:id/transactions', getCustomerTransactionReport)
 router.get('/transactions/:id', getAgentTransactionDetail)
-router.post('/transact', createAgentTransaction)
-router.post('/customers', onboardCustomer)
-router.post('/transactions/:id/cancel-request', requestTransactionCancellation)
-router.post('/transactions/:id/withdraw-cancel', withdrawCancellationRequest)
+router.post('/transact', agentSchemas.transact, createAgentTransaction)
+router.post('/customers', agentSchemas.onboardCustomer, onboardCustomer)
+router.post('/transactions/:id/cancel-request', agentSchemas.cancelRequest, requestTransactionCancellation)
+router.post('/transactions/:id/withdraw-cancel', agentSchemas.withdrawCancel, withdrawCancellationRequest)
 router.get('/handover/summary', getHandoverSummary)
-router.post('/handover/confirm', confirmHandover)
+router.post('/handover/confirm', agentSchemas.confirmHandover, confirmHandover)
 
 export default router

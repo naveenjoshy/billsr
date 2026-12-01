@@ -12,6 +12,7 @@ import {
   verifyPasswordReset,
 } from '../controllers/auth.controller.js'
 import { requireAuth, requireAuthAllowPending } from '../middleware/auth.js'
+import { authSchemas } from '../middleware/requestSchemas.js'
 
 const router = Router()
 const passwordResetLimiter = rateLimit({
@@ -23,12 +24,12 @@ const passwordResetLimiter = rateLimit({
 })
 
 router.get('/check-userid', checkUserIdAvailability)
-router.post('/login', login)
-router.post('/refresh', refreshToken)
-router.post('/password-reset/verify', passwordResetLimiter, verifyPasswordReset)
-router.post('/password-reset', passwordResetLimiter, resetPassword)
-router.post('/logout', logout)
+router.post('/login', authSchemas.login, login)
+router.post('/refresh', authSchemas.refresh, refreshToken)
+router.post('/password-reset/verify', passwordResetLimiter, authSchemas.passwordResetVerify, verifyPasswordReset)
+router.post('/password-reset', passwordResetLimiter, authSchemas.passwordReset, resetPassword)
+router.post('/logout', authSchemas.logout, logout)
 router.get('/me', requireAuthAllowPending, me)
-router.post('/first-login-password', requireAuthAllowPending, setFirstPassword)
-router.patch('/profile', requireAuth, updateProfile)
+router.post('/first-login-password', requireAuthAllowPending, authSchemas.firstLoginPassword, setFirstPassword)
+router.patch('/profile', requireAuth, authSchemas.updateProfile, updateProfile)
 export default router

@@ -2,6 +2,7 @@ import { Router } from 'express'
 import rateLimit from 'express-rate-limit'
 import { sendEmailOtpController, verifyEmailOtpController } from '../controllers/otp.controller.js'
 import { requireAuth, requireRole } from '../middleware/auth.js'
+import { otpSchemas } from '../middleware/requestSchemas.js'
 
 const router = Router()
 
@@ -14,7 +15,7 @@ const otpRateLimiter = rateLimit({
 })
 
 router.use(requireAuth, requireRole('Superadmin', 'Bank', 'Agent'), otpRateLimiter)
-router.post('/email/send', sendEmailOtpController)
-router.post('/email/verify', verifyEmailOtpController)
+router.post('/email/send', otpSchemas.sendEmail, sendEmailOtpController)
+router.post('/email/verify', otpSchemas.verifyEmail, verifyEmailOtpController)
 
 export default router
