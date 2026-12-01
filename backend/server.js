@@ -13,6 +13,7 @@ import otpRoutes from './routes/otp.routes.js'
 import fs from 'node:fs';
 import connectDB from './config/db.js';
 import { HTTP_STATUS } from './constants/httpConstants.js';
+import { sanitizeQueryMiddleware } from './middleware/strictBody.js';
 
 // 1. Initialize environmental configurations
 const envPath = fs.existsSync('.env.local')
@@ -45,6 +46,7 @@ if (process.env.NODE_ENV === 'development' || !process.env.NODE_ENV) {
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+app.use(sanitizeQueryMiddleware);
 
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
