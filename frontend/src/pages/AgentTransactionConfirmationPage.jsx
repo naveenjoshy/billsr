@@ -60,7 +60,7 @@ export default function AgentTransactionConfirmationPage({
   // Core transaction fields
   const isDeposit = (transaction?.type || 'D') === 'D'
   const isCash = (transaction?.mode || 'C') === 'C'
-  const amountVal = Number(transaction?.amount || 1500)
+  const amountVal = Number(transaction?.amount ?? 0)
   const openingBal = Number(
     transaction?.openingBalance ??
       transaction?.balance_snapshot?.old_balance ??
@@ -68,7 +68,7 @@ export default function AgentTransactionConfirmationPage({
       transaction?.balanceSnapshot?.old_balance ??
       transaction?.balanceSnapshot?.opening_bal ??
       customer?.balance ??
-      3210,
+      0,
   )
   const newBal = Number(
     transaction?.newBalance ??
@@ -77,20 +77,20 @@ export default function AgentTransactionConfirmationPage({
       (isDeposit ? openingBal + amountVal : Math.max(openingBal - amountVal, 0)),
   )
 
-  const receiptNo = transaction?.receiptNo || 'WD-2026-98412'
+  const receiptNo = transaction?.receiptNo || '—'
   const txTimestamp =
     transaction?.collect_date ||
     transaction?.transactTime ||
     transaction?.transactionTime ||
     transaction?.at
-  const txDate = txTimestamp ? formatFullDate(txTimestamp) : formatFullDate(new Date())
-  const customerName = transaction?.customer || customer?.name || 'Sharma General Store'
-  const customerShop = transaction?.shopName || customer?.shopName || 'Shop #12'
-  const customerAcct = customer?.accountNo || `#1042-${String(customer?._id || '9981').slice(-4)}-01`
-  const schemeName = transaction?.scheme || scheme?.name || customer?.schemeName || 'MBS Daily Pigmy (#101)'
-  const agentName = agent?.name || user?.name || 'Ramesh Iyer'
-  const agentId = agent?.userID || user?.userID || 'AGT-1021'
-  const bankName = agent?.bankName || 'Devikulam Taluk Agrl & Rural Development Bank'
+  const txDate = txTimestamp ? formatFullDate(txTimestamp) : '—'
+  const customerName = transaction?.customer || customer?.name || '—'
+  const customerShop = transaction?.shopName || customer?.shopName || ''
+  const customerAcct = customer?.accountNo || (customer?._id ? `#${String(customer._id).slice(-6).toUpperCase()}` : '—')
+  const schemeName = transaction?.scheme || scheme?.name || customer?.schemeName || '—'
+  const agentName = agent?.name || user?.name || '—'
+  const agentId = agent?.userID || user?.userID || '—'
+  const bankName = agent?.bankName || user?.bankName || '—'
 
   // Dynamic Scheme Receipt Config Fields
   const receiptFields = useMemo(() => {
@@ -305,7 +305,7 @@ export default function AgentTransactionConfirmationPage({
                 <div className="thermal-meta-grid">
                   <div className="thermal-row">
                     <span className="thermal-label">TXN ID:</span>
-                    <span className="thermal-val">TXN-{String(transaction?._id || '884901').slice(-6).toUpperCase()}</span>
+                    <span className="thermal-val">{transaction?._id ? `TXN-${String(transaction._id).slice(-6).toUpperCase()}` : '—'}</span>
                   </div>
                   <div className="thermal-row">
                     <span className="thermal-label">REC NO:</span>
@@ -321,7 +321,7 @@ export default function AgentTransactionConfirmationPage({
                   </div>
                   <div className="thermal-row">
                     <span className="thermal-label">AUTH CODE:</span>
-                    <span className="thermal-val">AUTH-CBS-{(receiptNo.replace(/[^0-9]/g, '').slice(-4) || '9832')}</span>
+                    <span className="thermal-val">{receiptNo && receiptNo !== '—' ? `AUTH-CBS-${receiptNo.replace(/[^A-Z0-9]/gi, '').slice(-4)}` : '—'}</span>
                   </div>
                 </div>
 

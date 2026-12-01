@@ -551,7 +551,7 @@ export default function BankTransactionLedgerPage({
                 </span>
               </div>
               <span className="metric-subtext">
-                All clearing runs at {summary.collectorStatus?.clearingTime || '17:00 IST'}
+                {summary.collectorStatus?.clearingTime ? `All clearing runs at ${summary.collectorStatus.clearingTime}` : '—'}
               </span>
             </div>
           </div>

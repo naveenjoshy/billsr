@@ -191,8 +191,8 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
   const handleOpenAdjust = (agentToAdjust) => {
     if (!agentToAdjust) return
     setAdjustingAgent(agentToAdjust)
-    setAdjustLimitInput(String(agentToAdjust.limit || 3000))
-    setAdjustDaysInput(String(agentToAdjust.holdingDays || 2))
+    setAdjustLimitInput(String(agentToAdjust.limit ?? 0))
+    setAdjustDaysInput(String(agentToAdjust.holdingDays ?? 0))
     setAdjustError('')
   }
 
@@ -206,8 +206,8 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
     setEditIdNumber(agentToEdit.idNumber || '')
     setEditPhotoKey(undefined)
     setEditIdKey(undefined)
-    setEditLimitInput(String(agentToEdit.limit || 3000))
-    setEditDaysInput(String(agentToEdit.holdingDays || 2))
+    setEditLimitInput(String(agentToEdit.limit ?? 0))
+    setEditDaysInput(String(agentToEdit.holdingDays ?? 0))
     setEditError('')
   }
 
@@ -259,8 +259,8 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
     if (editPhotoKey !== undefined) payload.agent_photo_url = editPhotoKey
     if (editIdKey !== undefined) payload.agent_id_url = editIdKey
     const limitChanged =
-      numLimit !== Number(editingAgent.limit || 3000) ||
-      numDays !== Number(editingAgent.holdingDays || 2)
+      numLimit !== Number(editingAgent.limit ?? 0) ||
+      numDays !== Number(editingAgent.holdingDays ?? 0)
 
     setEditSaving(true)
     setEditError('')
@@ -458,7 +458,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
               </button>
             </div>
             <div className="am-policy-val">
-              {money(summary?.maxLimit || 3000)}
+              {money(summary?.maxLimit ?? 0)}
               <small className="am-policy-unit">/agent</small>
             </div>
           </div>
@@ -481,7 +481,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
               </button>
             </div>
             <div className="am-policy-val">
-              {summary?.maxHoldingDays || 2} Days
+              {summary?.maxHoldingDays ?? 0} Days
               <small className="am-policy-unit">max</small>
             </div>
           </div>
@@ -516,7 +516,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
           <article className="am-kpi-card">
             <div className="am-kpi-info">
               <span className="am-kpi-label">FIELD AGENTS DEPLOYED</span>
-              <strong className="am-kpi-val">{summary?.totalAgents ?? 28}</strong>
+              <strong className="am-kpi-val">{summary?.totalAgents ?? 0}</strong>
             </div>
             <div className="am-kpi-icon-box box-gray">
               <svg viewBox="0 0 20 20" fill="currentColor">
@@ -529,7 +529,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
           <article className="am-kpi-card">
             <div className="am-kpi-info">
               <span className="am-kpi-label">AGGREGATED CASH IN FIELD</span>
-              <strong className="am-kpi-val">{money(summary?.cashInField ?? 41890)}</strong>
+              <strong className="am-kpi-val">{money(summary?.cashInField ?? 0)}</strong>
             </div>
             <div className="am-kpi-icon-box box-blue">
               <svg viewBox="0 0 20 20" fill="currentColor">
@@ -548,7 +548,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
             <div className="am-kpi-info">
               <span className="am-kpi-label">HOLDING LIMIT BREACHES</span>
               <strong className="am-kpi-val text-amber">
-                {summary?.breachCount ?? 2} Agents
+                {summary?.breachCount ?? 0} Agents
               </strong>
             </div>
             <div className="am-kpi-icon-box box-amber">
@@ -567,7 +567,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
             <div className="am-kpi-info">
               <span className="am-kpi-label">HOLDING LIMIT APPROACHING</span>
               <strong className="am-kpi-val text-amber">
-                {summary?.approachingCount ?? 3} Agents
+                {summary?.approachingCount ?? 0} Agents
               </strong>
             </div>
             <div className="am-kpi-icon-box box-amber">

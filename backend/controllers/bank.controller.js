@@ -817,7 +817,7 @@ export async function listAgents(req, res) {
         description: log.description || `Event logged in ${log.collection_name}`,
         timestamp: log.updated_date ? new Date(log.updated_date).toISOString() : new Date().toISOString(),
         date: log.updated_date ? new Date(log.updated_date).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
-        time: log.updated_date ? new Date(log.updated_date).toLocaleTimeString('en-GB') : '14:22:09',
+        time: log.updated_date ? new Date(log.updated_date).toLocaleTimeString('en-GB') : '—',
         source: log.collection_name === 'transactions' ? 'System Core' : log.collection_name === 'customers' ? 'Route Manager' : 'Audit Watchdog',
         type:
           log.description?.toLowerCase().includes('breach') || log.description?.toLowerCase().includes('warn')
@@ -826,10 +826,10 @@ export async function listAgents(req, res) {
       })),
       ...recentSettlements.map((tx) => ({
         id: String(tx._id),
-        description: `Vault Settlement: ${tx.agent_id?.user_id?.userID || 'ACT-0988'} deposited ${money(tx.transact_amt)} cash to teller #2`,
+        description: `Vault Settlement: ${tx.agent_id?.user_id?.userID || tx.agent_id?.user_id?.name || 'Agent'} deposited ${money(tx.transact_amt)} cash to teller #2`,
         timestamp: tx.collect_date ? new Date(tx.collect_date).toISOString() : new Date().toISOString(),
         date: tx.collect_date ? new Date(tx.collect_date).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
-        time: tx.collect_date ? new Date(tx.collect_date).toLocaleTimeString('en-GB') : '11:15:48',
+        time: tx.collect_date ? new Date(tx.collect_date).toLocaleTimeString('en-GB') : '—',
         source: 'Teller Central',
         type: 'settlement',
       })),
@@ -843,7 +843,7 @@ export async function listAgents(req, res) {
         totalAgents: rows.length,
         verifiedAgents: rows.filter((agent) => !agent.passwordResetPending).length,
         cashInField: rows.reduce((sum, agent) => sum + agent.held, 0),
-        dailyTarget: limits.reduce((sum, value) => sum + value, 0) || 65000,
+        dailyTarget: limits.reduce((sum, value) => sum + value, 0),
         breachCount: rows.filter((agent) => agent.risk === 'breach').length,
         approachingCount: rows.filter((agent) => agent.risk === 'warning').length,
         maxLimit: Math.max(0, ...limits),
@@ -1482,7 +1482,7 @@ export async function getAuditEvents(req, res) {
         description: log.description || `Event logged in ${log.collection_name}`,
         timestamp: log.updated_date ? new Date(log.updated_date).toISOString() : new Date().toISOString(),
         date: log.updated_date ? new Date(log.updated_date).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
-        time: log.updated_date ? new Date(log.updated_date).toLocaleTimeString('en-GB') : '14:22:09',
+        time: log.updated_date ? new Date(log.updated_date).toLocaleTimeString('en-GB') : '—',
         source: log.collection_name === 'transactions' ? 'System Core' : log.collection_name === 'customers' ? 'Route Manager' : 'Audit Watchdog',
         type:
           log.description?.toLowerCase().includes('breach') || log.description?.toLowerCase().includes('warn')
@@ -1492,10 +1492,10 @@ export async function getAuditEvents(req, res) {
       })),
       ...settlements.map((tx) => ({
         id: String(tx._id),
-        description: `Vault Settlement: ${tx.agent_id?.user_id?.userID || 'ACT-0988'} deposited ${money(tx.transact_amt)} cash to teller #2`,
+        description: `Vault Settlement: ${tx.agent_id?.user_id?.userID || tx.agent_id?.user_id?.name || 'Agent'} deposited ${money(tx.transact_amt)} cash to teller #2`,
         timestamp: tx.collect_date ? new Date(tx.collect_date).toISOString() : new Date().toISOString(),
         date: tx.collect_date ? new Date(tx.collect_date).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
-        time: tx.collect_date ? new Date(tx.collect_date).toLocaleTimeString('en-GB') : '11:15:48',
+        time: tx.collect_date ? new Date(tx.collect_date).toLocaleTimeString('en-GB') : '—',
         source: 'Teller Central',
         type: 'settlement',
         user: tx.agent_id?.user_id?.name || null,

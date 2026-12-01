@@ -53,9 +53,9 @@ function ThermalPaperSlip({
       {/* Receipt Serrated Tear Marks & Header */}
       <div className="slip-header">
         <div className="slip-bank-name">
-          {bankName || 'Devicolam Taluk Agrl & Rural Development Bank'}
+          {bankName || '—'}
         </div>
-        <div className="slip-scheme-name">{schemeName || 'MBS DAILY PIGMY'}</div>
+        <div className="slip-scheme-name">{schemeName || '—'}</div>
         <div className="slip-dpi-tag">ESC/POS 203 DPI • {paperWidth.toUpperCase()}</div>
       </div>
 
@@ -108,7 +108,7 @@ function ThermalPaperSlip({
             return (
               <div className="slip-row" key={field.field_name}>
                 <span className="slip-label">SCHEME:</span>
-                <span className="slip-val">{schemeName || 'MBS-DAILY-01'}</span>
+                <span className="slip-val">{schemeName || '—'}</span>
               </div>
             )
           }
@@ -397,7 +397,7 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
     }, 1500)
   }
 
-  const bankDisplayName = dashboard?.bank?.name || 'Devicolam Taluk Agrl & Rural Development Bank'
+  const bankDisplayName = dashboard?.bank?.name || '—'
 
   return (
     <BankShell
@@ -830,7 +830,7 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
                     <div className="slip-viewport">
                       <ThermalPaperSlip
                         bankName={bankDisplayName}
-                        schemeName={formName || 'MBS Daily'}
+                        schemeName={formName || '—'}
                         fields={formReceiptFields}
                         previewMode={previewMode}
                         paperWidth={paperWidth}

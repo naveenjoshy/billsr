@@ -306,15 +306,15 @@ export default function AgentHomePage({ user, onLoggedOut }) {
 
   const selectedTxMessagePreview = useMemo(() => {
     if (!selectedTx) return ''
-    const bName = homeData?.agent?.bankName || 'Devikulam Taluk Agrl & Rural Development Bank'
+    const bName = homeData?.agent?.bankName || user?.bankName || '—'
     const isDeposit = selectedTx.type === 'D'
     const isCash = selectedTx.mode === 'C'
     const txDate = selectedTx.at
       ? formatDateTimeDDMMYYYY(selectedTx.at).toUpperCase()
-      : 'TODAY'
-    const customerAcct = `#1042-${String(selectedTx.customerId || '9981').slice(-4)}-01`
-    const aName = homeData?.agent?.name || user?.name || 'Collection Agent'
-    const aId = homeData?.agent?.userID || user?.userID || 'AGT-1021'
+      : '—'
+    const customerAcct = selectedTx.customerId ? `#${String(selectedTx.customerId).slice(-6).toUpperCase()}` : '—'
+    const aName = homeData?.agent?.name || user?.name || '—'
+    const aId = homeData?.agent?.userID || user?.userID || '—'
 
     return (
       `*${bName}*\n` +
@@ -359,7 +359,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
 
   const handleModalSendSms = () => {
     if (!selectedTx) return
-    const bName = homeData?.agent?.bankName || 'Devikulam Bank'
+    const bName = homeData?.agent?.bankName || user?.bankName || '—'
     const cleanPhone = ereceiptPhone.length === PHONE_DIGITS ? `${PHONE_PREFIX}${ereceiptPhone}` : ''
     const shortSms = `${bName} [DUPLICATE]: ${selectedTx.type === 'D' ? 'Deposit' : 'Payout'} of ${money(selectedTx.amount)} confirmed. Slip #${selectedTx.receiptNo}. Customer: ${selectedTx.customer}.`
     if (navigator.clipboard) {
@@ -743,10 +743,10 @@ export default function AgentHomePage({ user, onLoggedOut }) {
             phone: duplicateReceiptTx.phone,
             shopName: duplicateReceiptTx.shopName,
             address: duplicateReceiptTx.address,
-            accountNo: `#1042-${String(duplicateReceiptTx.customerId || '9981').slice(-4)}-01`,
+            accountNo: duplicateReceiptTx.customerId ? `#${String(duplicateReceiptTx.customerId).slice(-6).toUpperCase()}` : '—',
           }
         }
-        scheme={{ name: duplicateReceiptTx.scheme || 'MBS Daily Pigmy' }}
+        scheme={{ name: duplicateReceiptTx.scheme || '—' }}
         agent={homeData?.agent}
         user={user}
         isDuplicate={true}
@@ -939,7 +939,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                     <h2 className="agent-card-title" data-node-id="4:1712">Cash Hold Limit</h2>
                   </div>
                   <div className="agent-grace-badge" data-node-id="4:1714">
-                    Day {hold?.dayNumber ?? 1} of {hold?.holdingDays ?? 2} {hold?.holdingDays === 1 ? 'Day' : 'Days'} Max
+                    Day {hold?.dayNumber ?? 0} of {hold?.holdingDays ?? 0} {hold?.holdingDays === 1 ? 'Day' : 'Days'} Max
                   </div>
                 </div>
 

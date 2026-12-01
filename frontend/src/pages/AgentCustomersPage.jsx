@@ -324,7 +324,7 @@ export default function AgentCustomersPage({
 
     const lines = [
       `*CUSTOMER PASSBOOK STATEMENT*`,
-      `*Bank:* ${reportData.bank?.name || 'Bank of Maharashtra'}`,
+      `*Bank:* ${reportData.bank?.name || '—'}`,
       `*Customer:* ${c.name} ${c.shopName ? `(${c.shopName})` : ''}`,
       `*Account:* ${c.accountNo || ''}`,
       `*Period:* ${p.label || 'Today'}`,
@@ -352,7 +352,7 @@ export default function AgentCustomersPage({
     }
 
     lines.push(`--------------------------------`)
-    lines.push(`Field Agent: ${reportData.agent?.name || agent?.name || 'Authorized Agent'} (${reportData.agent?.userID || 'AGT-1021'})`)
+    lines.push(`Field Agent: ${reportData.agent?.name || agent?.name || '—'} (${reportData.agent?.userID || agent?.userID || '—'})`)
     lines.push(`Generated: ${formatDateTimeDDMMYYYY(new Date())}`)
     lines.push(`Thank you for banking with us!`)
 
@@ -781,10 +781,10 @@ export default function AgentCustomersPage({
                     {/* Screen View of the Statement */}
                     <div className="statement-screen-view">
                       <div className="statement-header-card">
-                        <div className="stmt-bank-name">{reportData.bank?.name || 'Bank of Maharashtra'}</div>
+                        <div className="stmt-bank-name">{reportData.bank?.name || '—'}</div>
                         <div className="stmt-period-label">{reportData.period?.label}</div>
                         <div className="stmt-agent-info">
-                          Field Agent: {reportData.agent?.name || agent?.name || 'Agent'} ({reportData.agent?.userID || 'AGT-1021'})
+                          Field Agent: {reportData.agent?.name || agent?.name || '—'} ({reportData.agent?.userID || agent?.userID || '—'})
                         </div>
                       </div>
 
@@ -896,7 +896,7 @@ export default function AgentCustomersPage({
                         ========================================================= */}
                     <div className="print-area">
                       <div className="thermal-print-slip">
-                        <div className="tp-center tp-bank">{reportData.bank?.name || 'BANK OF MAHARASHTRA'}</div>
+                        <div className="tp-center tp-bank">{reportData.bank?.name || '—'}</div>
                         <div className="tp-center tp-branch">DOORSTEP COLLECTION SERVICE</div>
                         <div className="tp-divider">================================</div>
                         <div className="tp-center tp-title">CUSTOMER STATEMENT OF ACCOUNT</div>
