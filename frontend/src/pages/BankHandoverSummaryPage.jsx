@@ -2,20 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import './BankHomePage.css'
 import BankShell from '../components/BankShell'
 import { dateText, money } from '../components/bankShellUtils'
+import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import { getBankDashboard } from '../services/bankService'
 
 function formatDateTime(value) {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return '—'
-  return date.toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  })
+  return formatDateTimeDDMMYYYY(value)
 }
 
 export default function BankHandoverSummaryPage({ user, onNavigate, onUserUpdated, onLoggedOut }) {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import BankShell from '../components/BankShell'
 import BankPagination from '../components/BankPagination'
 import { initials, money } from '../components/bankShellUtils'
+import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import {
   getBankCustomers,
   updateBankCustomer,
@@ -563,7 +564,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
       `*Closing Balance:* ${money(reportData.summary?.closingBalance)}`,
       `*Total Records:* ${reportData.summary?.totalTransactions || 0}`,
       `--------------------------------`,
-      `_Generated on ${new Date().toLocaleDateString('en-IN', { dateStyle: 'medium' })} by Bank Portal._`,
+      `_Generated on ${formatDateDDMMYYYY(new Date())} by Bank Portal._`,
     ]
 
     const text = encodeURIComponent(lines.join('\n'))
@@ -1951,7 +1952,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
                       <div className="bcp-th-center bcp-th-sm">
                         Total Transactions: {reportData.summary?.totalTransactions || 0}
                       </div>
-                      <div className="bcp-th-center bcp-th-sm">Printed on {new Date().toLocaleString('en-IN')}</div>
+                      <div className="bcp-th-center bcp-th-sm">Printed on {formatDateTimeDDMMYYYY(new Date())}</div>
                       <div className="bcp-th-center bcp-th-bold">*** THANK YOU ***</div>
                     </div>
                   </div>

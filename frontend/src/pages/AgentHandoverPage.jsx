@@ -3,6 +3,7 @@ import { getHandoverSummary, confirmHandover } from '../services/agentService'
 import AgentHeader from '../components/AgentHeader'
 import AgentBottomNav from '../components/AgentBottomNav'
 import { useToast } from '../context/ToastContext'
+import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import './AgentHandoverPage.css'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -15,13 +16,8 @@ const toISODate = (d) => {
   return `${y}-${m}-${day}`
 }
 
-/** Format "YYYY-MM-DD" → "DD MMM YYYY" for display */
-const displayDate = (iso) => {
-  if (!iso) return '—'
-  const [y, m, d] = iso.split('-').map(Number)
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-  return `${String(d).padStart(2, '0')} ${months[m - 1]} ${y}`
-}
+/** Format "YYYY-MM-DD" → "DD/MM/YYYY" for display */
+const displayDate = (iso) => formatDateDDMMYYYY(iso)
 
 /** Format "YYYY-MM-DD" → "DD MMM YYYY" from a Date object */
 const displayFromDate = (d) => {
@@ -316,7 +312,7 @@ export default function AgentHandoverPage({
           <div className="ahp-thermal-footer">
             <div className="ahp-thermal-divider">────────────────────────</div>
             <div className="ahp-thermal-ts">
-              Printed: {new Date().toLocaleString('en-IN', { hour12: true })}
+              Printed: {formatDateTimeDDMMYYYY(new Date())}
             </div>
           </div>
         </div>
@@ -360,7 +356,7 @@ export default function AgentHandoverPage({
                   <span>{h.transaction_count} tx</span>
                 </div>
                 <div className="ahp-history-ts">
-                  Confirmed {new Date(h.confirmed_at).toLocaleString('en-IN', { hour12: true })}
+                  Confirmed {formatDateTimeDDMMYYYY(h.confirmed_at)}
                 </div>
               </div>
             ))}

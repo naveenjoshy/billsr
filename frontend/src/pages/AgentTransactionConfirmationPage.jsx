@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import './AgentTransactionConfirmationPage.css'
 
 // Confirmation Figma Assets (Node 4:4389)
@@ -27,19 +28,7 @@ const money = (val) =>
     maximumFractionDigits: 2,
   })}`
 
-const formatFullDate = (d) => {
-  const dt = d ? new Date(d) : new Date()
-  return dt
-    .toLocaleString('en-IN', {
-      year: 'numeric',
-      month: 'short',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    })
-    .toUpperCase()
-}
+const formatFullDate = (d) => formatDateTimeDDMMYYYY(d || new Date()).toUpperCase()
 
 const DEFAULT_THERMAL_FIELDS = [
   { field_name: 'Bank Header & Branch', data_type: 'string', is_mandatory: true, print_order: 1 },

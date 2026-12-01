@@ -7,6 +7,7 @@ import './AgentLedgerPage.css'
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
+import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 
 const money = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {
@@ -27,14 +28,7 @@ const formatTimeOnly = (d) => {
 
 const formatDateLabel = (dateStr) => {
   if (!dateStr) return ''
-  const [y, m, d] = dateStr.split('-').map(Number)
-  const dt = new Date(y, m - 1, d)
-  return dt.toLocaleDateString('en-IN', {
-    weekday: 'short',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  })
+  return formatDateDDMMYYYY(dateStr)
 }
 
 const EMPTY_TRANSACTIONS = []
@@ -757,11 +751,7 @@ export default function AgentLedgerPage({
                 <div className="thermal-ledger-meta-row">
                   <span>PRINTED:</span>
                   <span>
-                    {new Date().toLocaleDateString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                    })} {new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}
+                    {formatDateTimeDDMMYYYY(new Date())}
                   </span>
                 </div>
               </div>

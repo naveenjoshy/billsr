@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import './SuperAdminHomePage.css'
 import UserMenu from '../components/UserMenu'
+import { formatDateDDMMYYYY } from '../utils/dateFormat'
 import OnboardBank from '../components/OnboardBank'
 import GlobalSecurityLogs from '../components/GlobalSecurityLogs'
 import BankPagination from '../components/BankPagination'
@@ -42,13 +43,7 @@ const statusActions = {
 const pad = (value) => String(value).padStart(2, '0')
 
 function formatDate(value) {
-  if (!value) return '—'
-  return new Date(value).toLocaleDateString('en-US', {
-    month: 'short',
-    day: '2-digit',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
+  return formatDateDDMMYYYY(value, { utc: true })
 }
 
 function contactLine(bank) {

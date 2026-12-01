@@ -8,6 +8,7 @@ import { useToast } from '../context/ToastContext'
 import PhoneInput from '../components/PhoneInput'
 import EmailOtpVerify from '../components/EmailOtpVerify'
 import { normalizePhoneDigits, toStoredPhone, validatePhone } from '../utils/validators'
+import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
 import './AgentCustomersPage.css'
 
@@ -352,7 +353,7 @@ export default function AgentCustomersPage({
 
     lines.push(`--------------------------------`)
     lines.push(`Field Agent: ${reportData.agent?.name || agent?.name || 'Authorized Agent'} (${reportData.agent?.userID || 'AGT-1021'})`)
-    lines.push(`Generated: ${new Date().toLocaleString('en-IN')}`)
+    lines.push(`Generated: ${formatDateTimeDDMMYYYY(new Date())}`)
     lines.push(`Thank you for banking with us!`)
 
     const text = lines.join('\n')
@@ -951,7 +952,7 @@ export default function AgentCustomersPage({
                           <span>{money(reportData.summary?.closingBalance)}</span>
                         </div>
                         <div className="tp-divider">================================</div>
-                        <div className="tp-center">Generated: {new Date().toLocaleString('en-IN')}</div>
+                        <div className="tp-center">Generated: {formatDateTimeDDMMYYYY(new Date())}</div>
                         <div className="tp-center">*** CUSTOMER COPY ***</div>
                         <div className="tp-cut-space" />
                       </div>

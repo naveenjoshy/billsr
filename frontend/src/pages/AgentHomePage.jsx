@@ -34,6 +34,7 @@ import AgentCustomersPage from './AgentCustomersPage'
 import AgentHandoverPage from './AgentHandoverPage'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
+import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import QrScannerModal from '../components/QrScannerModal'
 import { decodeCustomerQr } from '../utils/qrPayload'
 import { googleMapsDirectionsUrl } from '../utils/maps'
@@ -309,16 +310,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
     const isDeposit = selectedTx.type === 'D'
     const isCash = selectedTx.mode === 'C'
     const txDate = selectedTx.at
-      ? new Date(selectedTx.at)
-        .toLocaleString('en-IN', {
-          year: 'numeric',
-          month: 'short',
-          day: '2-digit',
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: true,
-        })
-        .toUpperCase()
+      ? formatDateTimeDDMMYYYY(selectedTx.at).toUpperCase()
       : 'TODAY'
     const customerAcct = `#1042-${String(selectedTx.customerId || '9981').slice(-4)}-01`
     const aName = homeData?.agent?.name || user?.name || 'Collection Agent'
@@ -487,14 +479,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
               <span className="agent-tx-label">Date &amp; Time</span>
               <span className="agent-tx-value">
                 {selectedTx.at
-                  ? new Date(selectedTx.at).toLocaleString('en-IN', {
-                    day: '2-digit',
-                    month: 'short',
-                    year: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    hour12: true,
-                  })
+                  ? formatDateTimeDDMMYYYY(selectedTx.at)
                   : '—'}
               </span>
             </div>

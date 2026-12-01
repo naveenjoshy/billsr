@@ -3,6 +3,7 @@ import './BankHomePage.css'
 import BankShell from '../components/BankShell'
 import BankPagination from '../components/BankPagination'
 import { money } from '../components/bankShellUtils'
+import { formatDateDDMMYYYY } from '../utils/dateFormat'
 import {
   approveTransaction,
   broadcastCancellationsChanged,
@@ -141,19 +142,7 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
   const pendingTx = sortedTransactions.filter((tx) => tx.status === 'P').length
 
   const isToday = selectedDate === todayStr
-  const formattedDate = (() => {
-    if (!selectedDate) return 'Today'
-    const parts = selectedDate.split('-').map(Number)
-    if (parts.length === 3 && !parts.some(Number.isNaN)) {
-      const d = new Date(parts[0], parts[1] - 1, parts[2])
-      return d.toLocaleDateString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      })
-    }
-    return selectedDate
-  })()
+  const formattedDate = selectedDate ? formatDateDDMMYYYY(selectedDate) : 'Today'
   const dateLabel = isToday ? 'Today' : formattedDate
 
   return (
