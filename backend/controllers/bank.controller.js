@@ -170,7 +170,7 @@ export async function getDashboard(req, res) {
       User.findById(req.auth.sub).select('name').lean(),
       Handover.find({ bank_id: bank._id })
         .sort({ confirmed_at: -1, to_date: -1 })
-        .limit(15)
+        .limit(50)
         .populate({
           path: 'agent_id',
           populate: { path: 'user_id', select: 'userID name' },

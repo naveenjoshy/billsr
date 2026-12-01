@@ -6,6 +6,7 @@ import BankHomePage from './pages/BankHomePage'
 import BankAgentManagementPage from './pages/BankAgentManagementPage'
 import BankTransactionLedgerPage from './pages/BankTransactionLedgerPage'
 import BankSchemesReceiptsPage from './pages/BankSchemesReceiptsPage'
+import BankHandoverSummaryPage from './pages/BankHandoverSummaryPage'
 import BankCustomersPage from './pages/BankCustomersPage'
 import AgentHomePage from './pages/AgentHomePage'
 import './App.css'
@@ -120,6 +121,17 @@ function App() {
     if (bankView === 'schemes') {
       return (
         <BankSchemesReceiptsPage
+          onNavigate={handleBankNavigate}
+          onLoggedOut={handleLoggedOut}
+          onUserUpdated={setCurrentUser}
+          user={currentUser}
+        />
+      )
+    }
+
+    if (bankView === 'handovers') {
+      return (
+        <BankHandoverSummaryPage
           onNavigate={handleBankNavigate}
           onLoggedOut={handleLoggedOut}
           onUserUpdated={setCurrentUser}

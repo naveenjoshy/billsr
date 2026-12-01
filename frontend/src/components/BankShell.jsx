@@ -96,6 +96,7 @@ export default function BankShell({
           view: 'cancellations',
           badge: displayCount > 0 ? displayCount : undefined,
         },
+        { label: 'Cash Handovers', view: 'handovers' },
         { label: 'Schemes & Receipts', view: 'schemes' },
       ],
     },
