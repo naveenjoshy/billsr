@@ -646,7 +646,7 @@ export async function getPendingCancellationsCount(req, res) {
     res.json({ count, pendingCount: count })
   } catch (error) {
     console.error('Get pending cancellations count error:', error)
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: error.message })
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to load pending cancellations count.' })
   }
 }
 
