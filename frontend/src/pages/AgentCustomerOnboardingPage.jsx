@@ -234,7 +234,6 @@ export default function AgentCustomerOnboardingPage({
         longitude,
         customerPhotoUrl: ownerPhotoKey,
         shopPhotoUrl: shopPhotoKey,
-        initialDeposit: 500,
       })
 
       setOnboardedCustomer(res.customer)
@@ -354,10 +353,12 @@ export default function AgentCustomerOnboardingPage({
                   <span>Pass ID</span>
                   <strong>{String(onboardedCustomer._id).slice(-8).toUpperCase()}</strong>
                 </div>
-                <div className="onboard-pass-row">
-                  <span>Receipt</span>
-                  <strong>#{onboardedCustomer.receiptNo || 'REC'}</strong>
-                </div>
+                {onboardedCustomer.receiptNo && (
+                  <div className="onboard-pass-row">
+                    <span>Receipt</span>
+                    <strong>#{onboardedCustomer.receiptNo}</strong>
+                  </div>
+                )}
                 {onboardedCustomer.enrolledSchemes && (
                   <div className="onboard-pass-schemes">
                     Schemes: {onboardedCustomer.enrolledSchemes}

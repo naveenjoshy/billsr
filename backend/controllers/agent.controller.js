@@ -570,7 +570,6 @@ export async function onboardCustomer(req, res) {
     longitude,
     customerPhotoUrl = null,
     shopPhotoUrl = null,
-    initialDeposit,
   } = req.body ?? {}
 
   if (typeof name !== 'string' || !name.trim()) {
@@ -622,10 +621,6 @@ export async function onboardCustomer(req, res) {
   }
   if (typeof category !== 'string' || !category.trim()) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Customer category is required.' })
-  }
-  const depositAmt = toFiniteNumber(initialDeposit)
-  if (!Number.isFinite(depositAmt) || depositAmt < 0) {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid initial deposit is required.' })
   }
 
   if (!isPhotoKeyOrEmpty('customer_photo', customerPhotoUrl) || !isPhotoKeyOrEmpty('shop_photo', shopPhotoUrl)) {
@@ -680,19 +675,15 @@ export async function onboardCustomer(req, res) {
     },
   })
 
-  const randomReceipt = `REC-${new Date().getFullYear()}-${Math.floor(10000 + Math.random() * 90000)}`
-  const now = new Date()
-
-  // Enroll in each selected scheme with its individual monthly target
+  // Enroll in each selected scheme with its individual monthly target.
+  // Transactions are disabled until the bank approves the customer.
   for (let i = 0; i < targets.length; i++) {
     const { sId, target: indivTarget } = targets[i]
-    const isFirst = i === 0
-    const schemeOpeningAmt = isFirst ? depositAmt : 0
 
     await CustomerScheme.create({
       customer_id: customer._id,
       scheme_id: sId,
-      scheme_opening_amount: schemeOpeningAmt,
+      scheme_opening_amount: 0,
       monthly_target: indivTarget,
       remittance_periodicity: 'D',
       audit_trail: {
@@ -700,28 +691,6 @@ export async function onboardCustomer(req, res) {
         modified_by: req.auth.sub,
       },
     })
-
-    // If initial deposit > 0 and primary scheme, create opening transaction
-    if (isFirst && depositAmt > 0) {
-      await Transaction.create({
-        receipt_no: randomReceipt,
-        bank_id: agent.bank_id,
-        customer_id: customer._id,
-        agent_id: agent._id,
-        scheme_id: sId,
-        transact_amt: depositAmt,
-        transact_type: 'D',
-        transaction_status: 'A',
-        transact_mode: 'C',
-        balance_snapshot: {
-          opening_bal: 0,
-          new_balance: depositAmt,
-        },
-        collect_date: now,
-        transact_time: now,
-        transaction_time: now,
-      })
-    }
   }
 
   // 3. Bank Audit Log: Record onboarding event so Bank Admin monitors agent onboarding
@@ -737,7 +706,6 @@ export async function onboardCustomer(req, res) {
       shopName: customer.shop_name,
       phone: customer.phone,
       schemes: enrolledSchemeNames,
-      initialDeposit: depositAmt,
     },
     updated_by: req.auth.sub,
   })
@@ -754,7 +722,7 @@ export async function onboardCustomer(req, res) {
   }
 
   res.status(HTTP_STATUS.CREATED).json({
-    message: 'Customer successfully onboarded and geo-tagged with active passbook.',
+    message: 'Customer successfully onboarded. Pending bank approval before transactions.',
     customer: {
       _id: String(customer._id),
       name: customer.name,
@@ -764,7 +732,7 @@ export async function onboardCustomer(req, res) {
       address: customer.address,
       category: customer.type,
       coordinates: customer.location?.coordinates ?? null,
-      receiptNo: randomReceipt,
+      receiptNo: null,
       enrolledSchemes: enrolledSchemeNames,
     },
   })
