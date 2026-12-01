@@ -85,7 +85,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
     schemeId: new mongoose.Types.ObjectId().toString(),
   }
 
-  function stubActiveContext(t, { permittedOperation = 'B', lastBalance = 500 } = {}) {
+  function stubActiveContext(t, { permittedOperation = 'B', lastBalance = 500, lastCollectDate } = {}) {
     t.mock.method(Agent, 'findOne', async () => ({
       _id: ids.agentId,
       bank_id: ids.bankId,
@@ -115,7 +115,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
     )
     t.mock.method(Transaction, 'findOne', () =>
       makeChainableQuery(
-        lastBalance == null ? null : { balance_snapshot: { new_balance: lastBalance } },
+        lastBalance == null ? null : { balance_snapshot: { new_balance: lastBalance }, collect_date: lastCollectDate },
       ),
     )
   }
@@ -269,6 +269,32 @@ describe('createAgentTransaction withdrawal limit check', () => {
     assert.equal(res.statusCode, 201)
     assert.equal(createMock.mock.callCount(), 1)
     assert.equal(createMock.mock.calls[0].arguments[0].collect_date.getTime(), backdated.getTime())
+  })
+
+  it('rejects a backdated entry older than the latest entry so the running balance stays correct', async (t) => {
+    const latestAt = new Date(Date.now() - 60 * 60 * 1000)
+    stubActiveContext(t, { lastBalance: 500, lastCollectDate: latestAt })
+    const createMock = t.mock.method(Transaction, 'create', async () => {
+      throw new Error('Transaction.create should not be called')
+    })
+
+    const req = {
+      auth: { sub: ids.userId },
+      body: {
+        customerId: ids.customerId,
+        schemeId: ids.schemeId,
+        amount: 100,
+        type: 'D',
+        mode: 'C',
+        transactTime: new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString(),
+      },
+    }
+    const res = createMockRes()
+    await createAgentTransaction(req, res)
+
+    assert.equal(res.statusCode, 400)
+    assert.match(res.body.message, /earlier than the latest entry/i)
+    assert.equal(createMock.mock.callCount(), 0)
   })
 })
 

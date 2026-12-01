@@ -497,6 +497,14 @@ export async function createAgentTransaction(req, res) {
       .sort({ collect_date: -1, _id: -1 })
       .lean()
 
+    // The running balance comes from the newest row, so an entry older than it would be left out of the balance.
+    if (lastTx && txTime < lastTx.collect_date) {
+      return {
+        errorStatus: HTTP_STATUS.BAD_REQUEST,
+        errorMessage: 'This entry is earlier than the latest entry for this customer and scheme.',
+      }
+    }
+
     let openingBal = null
     if (lastTx && lastTx.balance_snapshot?.new_balance != null) {
       openingBal = roundMoney(Number(lastTx.balance_snapshot.new_balance))
