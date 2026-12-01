@@ -21,6 +21,7 @@ export default function BankShell({
 }) {
   const [polledCount, setPolledCount] = useState(null)
   const [polledCustCount, setPolledCustCount] = useState(null)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -106,7 +107,14 @@ export default function BankShell({
 
   return (
     <div className="bank-shell">
-      <aside className="bank-sidebar">
+      {mobileMenuOpen && (
+        <div
+          className="bank-mobile-backdrop"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+      <aside className={`bank-sidebar ${mobileMenuOpen ? 'is-mobile-open' : ''}`}>
         <div className="bank-brand">
           <span className="bank-brand-mark">B</span>
           <span className="bank-brand-name">
@@ -114,6 +122,14 @@ export default function BankShell({
             <small>ADMIN CORE</small>
           </span>
           <span className="bank-version">v3.0</span>
+          <button
+            type="button"
+            className="bank-sidebar-close"
+            aria-label="Close navigation menu"
+            onClick={() => setMobileMenuOpen(false)}
+          >
+            ✕
+          </button>
         </div>
         {navItems.map((section) => (
           <nav className="bank-nav" key={section.group} aria-label={section.group}>
@@ -126,6 +142,7 @@ export default function BankShell({
                 key={item.label}
                 onClick={(event) => {
                   event.preventDefault()
+                  setMobileMenuOpen(false)
                   if (item.view && item.view !== active) onNavigate?.(item.view)
                 }}
               >
@@ -144,6 +161,17 @@ export default function BankShell({
       <div className="bank-content" id="top">
         <header className="bank-topbar">
           <div className="bank-topbar-left">
+            <button
+              type="button"
+              className="bank-mobile-menu-btn"
+              aria-label="Open navigation menu"
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen(true)}
+            >
+              <span />
+              <span />
+              <span />
+            </button>
             <span className="bank-chip">{bank?.name ?? 'Loading…'}</span>
             {bank && (
               <span className={`bank-license bank-license-${bank.status}`}>

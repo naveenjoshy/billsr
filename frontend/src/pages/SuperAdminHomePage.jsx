@@ -123,6 +123,7 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
   const [notice, setNotice] = useState('')
   const [customDateOpen, setCustomDateOpen] = useState(false)
   const [customDate, setCustomDate] = useState('')
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [activeNav, setActiveNav] = useState(() => {
     return typeof window !== 'undefined' && window.location.hash === '#security'
       ? 'security'
@@ -284,25 +285,39 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
 
   return (
     <div className="admin-shell">
-      <aside className="admin-sidebar">
-        <a
-          className="admin-brand"
-          href="#banks"
-          onClick={(e) => {
-            e.preventDefault()
-            setActiveNav('banks')
-            window.location.hash = '#banks'
-          }}
-          aria-label="Billsr Console home"
-        >
-          <span className="admin-brand-mark">
-            B
-          </span>
-          <span className="admin-brand-name">
-            <strong>Billsr</strong>
-            <small>CONSOLE</small>
-          </span>
-        </a>
+      <aside className={`admin-sidebar ${mobileNavOpen ? 'is-mobile-open' : ''}`}>
+        <div className="admin-sidebar-head">
+          <a
+            className="admin-brand"
+            href="#banks"
+            onClick={(e) => {
+              e.preventDefault()
+              setActiveNav('banks')
+              setMobileNavOpen(false)
+              window.location.hash = '#banks'
+            }}
+            aria-label="Billsr Console home"
+          >
+            <span className="admin-brand-mark">
+              B
+            </span>
+            <span className="admin-brand-name">
+              <strong>Billsr</strong>
+              <small>CONSOLE</small>
+            </span>
+          </a>
+          <button
+            type="button"
+            className="admin-mobile-menu-btn"
+            aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={mobileNavOpen}
+            onClick={() => setMobileNavOpen((prev) => !prev)}
+          >
+            <span />
+            <span />
+            <span />
+          </button>
+        </div>
 
         <p className="admin-nav-label">GOVERNANCE &amp; OPS</p>
         <nav className="admin-navigation" aria-label="Governance and operations">
@@ -312,6 +327,7 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
             onClick={(e) => {
               e.preventDefault()
               setActiveNav('banks')
+              setMobileNavOpen(false)
               window.location.hash = '#banks'
             }}
           >
@@ -324,17 +340,18 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
             onClick={(e) => {
               e.preventDefault()
               setActiveNav('banks')
+              setMobileNavOpen(false)
               window.location.hash = '#registry'
             }}
           >
             <img src={complianceIcon} alt="" />
             <span>License Audit &amp; Compliance</span>
           </a>
-          <a className="admin-nav-item" href="#billing">
+          <a className="admin-nav-item" href="#billing" onClick={() => setMobileNavOpen(false)}>
             <img src={billingIcon} alt="" />
             <span>Platform Billing &amp; SaaS Tiers</span>
           </a>
-          <a className="admin-nav-item" href="#telemetry">
+          <a className="admin-nav-item" href="#telemetry" onClick={() => setMobileNavOpen(false)}>
             <img src={telemetryIcon} alt="" />
             <span>System Telemetry &amp; Health</span>
           </a>
@@ -344,6 +361,7 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
             onClick={(e) => {
               e.preventDefault()
               setActiveNav('security')
+              setMobileNavOpen(false)
               window.location.hash = '#security'
             }}
           >
