@@ -5,20 +5,19 @@ node_modules/
 
 # Production build outputs
 dist/
+dev-dist/
 dist-ssr/
 build/
 out/
 
 # Environment and Local Configuration files
 .env
-.env.local
-.env.*.local
-.env.development
-.env.test
-.env.production
+.env.*
 backend/.env*
 frontend/.env*
 *.local
+*.pem
+*.key
 # Keep example environment templates tracked
 !.env.example
 !backend/.env.example
@@ -73,3 +72,6 @@ Thumbs.db
 
 # tokenade — legacy per-project embedding model cache (now global)
 .fastembed_cache/
+
+# Local AI assistant state
+.gemini/
