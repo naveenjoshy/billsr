@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
+import { Session, SESSION_COOKIE_OPTS, SESSION_INACTIVITY_MS } from '../models/Session.js'
 import { User } from '../models/User.js'
 
 function authenticate({ allowPending }) {
@@ -33,7 +34,23 @@ function authenticate({ allowPending }) {
 
     try {
       const user = await User.findById(req.auth.sub).select('is_active').lean()
-      if (!user || !user.is_active) {
+      if (!user || !user.is_active || !req.auth.sid) {
+        return res
+          .status(HTTP_STATUS.UNAUTHORIZED)
+          .json({ message: MESSAGES.AUTH.UNAUTHORIZED_ACCESS })
+      }
+
+      const now = new Date()
+      const session = await Session.findOneAndUpdate(
+        { session_id: req.auth.sid, user_id: req.auth.sub, expires_at: { $gt: now } },
+        { $set: { last_activity_at: now, expires_at: new Date(now.getTime() + SESSION_INACTIVITY_MS) } },
+        { new: true },
+      ).lean()
+
+      if (!session) {
+        res.clearCookie('accessToken', SESSION_COOKIE_OPTS)
+        res.clearCookie('refreshToken', SESSION_COOKIE_OPTS)
+        res.clearCookie('token', SESSION_COOKIE_OPTS)
         return res
           .status(HTTP_STATUS.UNAUTHORIZED)
           .json({ message: MESSAGES.AUTH.UNAUTHORIZED_ACCESS })

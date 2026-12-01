@@ -1323,8 +1323,12 @@ export async function createScheme(req, res) {
     res.status(HTTP_STATUS.CREATED).json({
       message: MESSAGES.SCHEME.CREATE_SUCCESS(scheme.scheme_name),
       scheme: {
-        ...scheme.toObject(),
         _id: String(scheme._id),
+        scheme_name: scheme.scheme_name,
+        scheme_description: scheme.scheme_description,
+        status: scheme.status,
+        permitted_operation: scheme.permitted_operation,
+        receipt_config: scheme.receipt_config,
         enrolledCustomersCount: 0,
         activeTransactionsCount: 0,
       },
@@ -1377,7 +1381,14 @@ export async function updateScheme(req, res) {
 
     res.json({
       message: MESSAGES.SCHEME.UPDATE_SUCCESS(scheme.scheme_name),
-      scheme: scheme.toObject(),
+      scheme: {
+        _id: String(scheme._id),
+        scheme_name: scheme.scheme_name,
+        scheme_description: scheme.scheme_description,
+        status: scheme.status,
+        permitted_operation: scheme.permitted_operation,
+        receipt_config: scheme.receipt_config,
+      },
     })
   } catch (error) {
     console.error('Update scheme error:', error)
@@ -2293,7 +2304,11 @@ export async function reallocateSingleCustomer(req, res) {
 
     res.json({
       message: `Customer "${customer.name}" successfully reallocated to ${targetAgentName}.`,
-      customer,
+      customer: {
+        _id: String(customer._id),
+        name: customer.name,
+        agentId: String(targetAgent._id),
+      },
     })
   } catch (error) {
     console.error('reallocateSingleCustomer error:', error)

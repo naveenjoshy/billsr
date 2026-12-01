@@ -11,7 +11,7 @@ import {
   updateProfile,
   verifyPasswordReset,
 } from '../controllers/auth.controller.js'
-import { requireAuth, requireAuthAllowPending } from '../middleware/auth.js'
+import { requireAuth, requireAuthAllowPending, requireRole } from '../middleware/auth.js'
 import { authSchemas } from '../middleware/requestSchemas.js'
 
 const router = Router()
@@ -23,7 +23,7 @@ const passwordResetLimiter = rateLimit({
   message: { message: 'Too many password reset attempts. Please try again later.' },
 })
 
-router.get('/check-userid', checkUserIdAvailability)
+router.get('/check-userid', requireAuth, requireRole('Superadmin', 'Bank'), checkUserIdAvailability)
 router.post('/login', authSchemas.login, login)
 router.post('/refresh', authSchemas.refresh, refreshToken)
 router.post('/password-reset/verify', passwordResetLimiter, authSchemas.passwordResetVerify, verifyPasswordReset)

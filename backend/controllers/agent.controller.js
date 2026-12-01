@@ -1899,7 +1899,20 @@ export async function confirmHandover(req, res) {
       agent.audit_trail.modified_by = req.auth.sub
       await agent.save()
 
-      return { handover: handover.toObject(), created: true }
+      return {
+        handover: {
+          _id: String(handover._id),
+          from_date: handover.from_date,
+          to_date: handover.to_date,
+          requested_to_date: handover.requested_to_date,
+          collected: handover.collected,
+          payouts: handover.payouts,
+          cash_in_hand: handover.cash_in_hand,
+          transaction_count: handover.transaction_count,
+          confirmed_at: handover.confirmed_at,
+        },
+        created: true,
+      }
     })
 
     if (result.overlaps) {

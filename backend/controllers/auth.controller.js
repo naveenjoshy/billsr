@@ -1,8 +1,10 @@
 import bcrypt from 'bcryptjs'
+import crypto from 'node:crypto'
 import jwt from 'jsonwebtoken'
 import { Buffer } from 'node:buffer'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
+import { Session, SESSION_COOKIE_OPTS, SESSION_INACTIVITY_MS } from '../models/Session.js'
 import { User } from '../models/User.js'
 import { fieldFromSchema, NAME, USER_ID, validateEmailFormat, validateSection } from '../middleware/validate.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
@@ -11,15 +13,7 @@ const ACCESS_COOKIE = 'accessToken'
 const REFRESH_COOKIE = 'refreshToken'
 const LEGACY_COOKIE = 'token'
 
-const ACCESS_EXPIRY_MS = 15 * 60 * 1000 // 15 mins
-const REFRESH_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000 // 7 days
-
-const cookieBaseOpts = {
-  httpOnly: true,
-  sameSite: 'lax',
-  secure: process.env.NODE_ENV === 'production',
-  path: '/',
-}
+const cookieBaseOpts = SESSION_COOKIE_OPTS
 
 const getRefreshSecret = () =>
   process.env.JWT_REFRESH_SECRET || `${process.env.JWT_SECRET}_refresh`
@@ -54,41 +48,75 @@ async function findActiveUserByResetIdentity(email, userID) {
   })
 }
 
-function issueTokens(res, user, { pending = false } = {}) {
+function extractSessionIdFromReq(req) {
+  const access = req.cookies?.[ACCESS_COOKIE] || req.cookies?.[LEGACY_COOKIE]
+  if (access) {
+    try {
+      const payload = jwt.verify(access, process.env.JWT_SECRET)
+      if (payload?.sid) return payload.sid
+    } catch { /* ignore invalid/expired cookie */ }
+  }
+  const refresh = req.cookies?.[REFRESH_COOKIE]
+  if (refresh) {
+    try {
+      const payload = jwt.verify(refresh, getRefreshSecret())
+      if (payload?.sid) return payload.sid
+    } catch { /* ignore invalid/expired cookie */ }
+  }
+  return null
+}
+
+async function createFreshSession(userId, oldSid = null) {
+  if (oldSid) {
+    await Session.deleteOne({ session_id: oldSid })
+  }
+  const sid = crypto.randomBytes(32).toString('hex')
+  const now = new Date()
+  await Session.create({
+    session_id: sid,
+    user_id: userId,
+    last_activity_at: now,
+    expires_at: new Date(now.getTime() + SESSION_INACTIVITY_MS),
+  })
+  return sid
+}
+
+function issueTokens(res, user, { sid, pending = false } = {}) {
   const userId = user._id ? String(user._id) : user.id
   const accessPayload = {
     sub: userId,
     role: user.role,
+    sid,
     ...(pending ? { pwdPending: true } : {}),
   }
 
   const accessToken = jwt.sign(accessPayload, process.env.JWT_SECRET, {
-    expiresIn: pending ? '15m' : '15m',
+    expiresIn: '10m',
   })
 
   // Issue refresh token only if user does not require initial password change
   let refreshToken = null
   if (!pending) {
-    const refreshPayload = { sub: userId, role: user.role }
+    const refreshPayload = { sub: userId, role: user.role, sid }
     refreshToken = jwt.sign(refreshPayload, getRefreshSecret(), { expiresIn: '7d' })
   }
 
   // Set cookies
   res.cookie(ACCESS_COOKIE, accessToken, {
     ...cookieBaseOpts,
-    maxAge: ACCESS_EXPIRY_MS,
+    maxAge: SESSION_INACTIVITY_MS,
   })
 
   // Also maintain legacy cookie for smooth transition
   res.cookie(LEGACY_COOKIE, accessToken, {
     ...cookieBaseOpts,
-    maxAge: ACCESS_EXPIRY_MS,
+    maxAge: SESSION_INACTIVITY_MS,
   })
 
   if (refreshToken) {
     res.cookie(REFRESH_COOKIE, refreshToken, {
       ...cookieBaseOpts,
-      maxAge: REFRESH_EXPIRY_MS,
+      maxAge: SESSION_INACTIVITY_MS,
     })
   } else {
     res.clearCookie(REFRESH_COOKIE, cookieBaseOpts)
@@ -137,14 +165,18 @@ export async function login(req, res) {
     return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.INVALID_CREDENTIALS })
   }
 
+  const oldSid = extractSessionIdFromReq(req)
+
   if (!user.first_login_at) {
-    issueTokens(res, user, { pending: true })
+    const sid = await createFreshSession(user._id, oldSid)
+    issueTokens(res, user, { sid, pending: true })
     return res.json({ user: publicUser(user, { mustChangePassword: true }) })
   }
 
   user.last_login_at = new Date()
   await user.save()
-  issueTokens(res, user)
+  const sid = await createFreshSession(user._id, oldSid)
+  issueTokens(res, user, { sid })
   res.json({ user: publicUser(user) })
 }
 
@@ -162,12 +194,29 @@ export async function refreshToken(req, res) {
       return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.REFRESH_TOKEN_INVALID })
     }
 
+    if (!payload?.sid) {
+      return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.REFRESH_TOKEN_INVALID })
+    }
+
+    const activeSession = await Session.findOne({
+      session_id: payload.sid,
+      user_id: payload.sub,
+      expires_at: { $gt: new Date() },
+    }).lean()
+    if (!activeSession) {
+      res.clearCookie(ACCESS_COOKIE, cookieBaseOpts)
+      res.clearCookie(REFRESH_COOKIE, cookieBaseOpts)
+      res.clearCookie(LEGACY_COOKIE, cookieBaseOpts)
+      return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.REFRESH_TOKEN_INVALID })
+    }
+
     const user = await User.findById(payload.sub).select('userID name email role is_active')
     if (!user || !user.is_active) {
       return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.UNAUTHORIZED_ACCESS })
     }
 
-    issueTokens(res, user)
+    const sid = await createFreshSession(user._id, payload.sid)
+    issueTokens(res, user, { sid })
     res.json({ ok: true, user: publicUser(user) })
   } catch (error) {
     console.error('Refresh token error:', error)
@@ -212,7 +261,8 @@ export async function setFirstPassword(req, res) {
       )
     }
 
-    issueTokens(res, user)
+    const sid = await createFreshSession(user._id, req.auth.sid)
+    issueTokens(res, user, { sid })
     res.json({ user: publicUser(user) })
   } catch (error) {
     console.error('Set first password error:', error)
@@ -421,7 +471,11 @@ export async function checkUserIdAvailability(req, res) {
   }
 }
 
-export function logout(req, res) {
+export async function logout(req, res) {
+  const sid = req.auth?.sid || extractSessionIdFromReq(req)
+  if (sid) {
+    await Session.deleteOne({ session_id: sid }).catch(() => null)
+  }
   res.clearCookie(ACCESS_COOKIE, cookieBaseOpts)
   res.clearCookie(REFRESH_COOKIE, cookieBaseOpts)
   res.clearCookie(LEGACY_COOKIE, cookieBaseOpts)
