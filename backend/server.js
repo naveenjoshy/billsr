@@ -84,9 +84,10 @@ app.use((req, res, next) => {
 // Global Fallback execution crash barrier
 app.use((err, req, res, _next) => {
   const statusCode = res.statusCode === HTTP_STATUS.OK ? HTTP_STATUS.INTERNAL_SERVER_ERROR : res.statusCode;
+  const isProd = process.env.NODE_ENV === 'production';
   res.status(statusCode).json({
-    message: err.message,
-    stack: process.env.NODE_ENV === 'production' ? null : err.stack,
+    message: isProd && statusCode >= 500 ? 'Internal server error' : err.message,
+    ...(isProd ? {} : { stack: err.stack }),
   });
 });
 

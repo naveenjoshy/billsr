@@ -49,7 +49,7 @@ export async function sendEmailOtp({ to, code, purpose, ttlSeconds }) {
 
   const mailer = getTransporter()
   if (!mailer) {
-    const allowDevLog = process.env.OTP_DEV_LOG === 'true' || process.env.NODE_ENV !== 'production'
+    const allowDevLog = process.env.NODE_ENV !== 'production' && process.env.OTP_DEV_LOG === 'true'
     if (allowDevLog) {
       console.log(`[OTP DEV] Email OTP for ${to} (${purpose}): ${code} (expires in ${ttlSeconds}s)`)
       return { devMode: true }
@@ -107,7 +107,7 @@ export async function sendOnboardingConfirmationEmail({
 
   const mailer = getTransporter()
   if (!mailer) {
-    const allowDevLog = process.env.OTP_DEV_LOG === 'true' || process.env.NODE_ENV !== 'production'
+    const allowDevLog = process.env.NODE_ENV !== 'production' && process.env.OTP_DEV_LOG === 'true'
     if (allowDevLog) {
       console.log(
         `[MAIL DEV] Onboarding confirmation for ${to} (${roleLabel}) -> app: ${appUrl}${hasCredentials ? `, userID: ${userID}` : ''}`,
