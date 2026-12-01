@@ -4,7 +4,6 @@ import { useToast } from '../context/ToastContext'
 import AgentTransactionConfirmationPage from './AgentTransactionConfirmationPage'
 import QrScannerModal from '../components/QrScannerModal'
 import { decodeCustomerQr } from '../utils/qrPayload'
-import './AgentTransactionpage.css'
 import './AgentTransactionPage.css'
 
 // Agent Transaction Figma Assets
