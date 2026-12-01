@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { QRCodeCanvas } from 'qrcode.react'
 import { getAgentHome, onboardCustomer } from '../services/agentService'
 import { useToast } from '../context/ToastContext'
@@ -57,30 +57,57 @@ export default function AgentCustomerOnboardingPage({
 
   // Backend Live Schemes
   const [schemes, setSchemes] = useState([])
+  const [schemesLoading, setSchemesLoading] = useState(true)
+  const [schemesError, setSchemesError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [onboardedCustomer, setOnboardedCustomer] = useState(null)
+
+  const applySchemesResult = useCallback((res) => {
+    const list = Array.isArray(res?.schemes) ? res.schemes : []
+    setSchemes(list)
+    if (list.length > 0) {
+      setSelectedSchemeIds((prev) => (prev.length > 0 ? prev : [list[0]._id]))
+      setSchemeTargets((prev) => {
+        const next = { ...prev }
+        list.forEach((s) => {
+          if (next[s._id] === undefined) next[s._id] = ''
+        })
+        return next
+      })
+    }
+  }, [])
+
+  const loadSchemes = useCallback(async () => {
+    setSchemesLoading(true)
+    setSchemesError('')
+    try {
+      const res = await getAgentHome()
+      applySchemesResult(res)
+    } catch (err) {
+      setSchemesError(err instanceof Error ? err.message : 'Unable to load bank schemes.')
+    } finally {
+      setSchemesLoading(false)
+    }
+  }, [applySchemesResult])
 
   useEffect(() => {
     let isMounted = true
     getAgentHome()
       .then((res) => {
-        if (!isMounted) return
-        if (res.schemes && res.schemes.length > 0) {
-          setSchemes(res.schemes)
-          setSelectedSchemeIds([res.schemes[0]._id])
-          const initialTargets = {}
-          res.schemes.forEach((s) => {
-            initialTargets[s._id] = ''
-          })
-          setSchemeTargets(initialTargets)
+        if (isMounted) applySchemesResult(res)
+      })
+      .catch((err) => {
+        if (isMounted) {
+          setSchemesError(err instanceof Error ? err.message : 'Unable to load bank schemes.')
         }
       })
-      .catch(() => { })
-
+      .finally(() => {
+        if (isMounted) setSchemesLoading(false)
+      })
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [applySchemesResult])
 
   const handleSchemeTargetChange = (schemeId, val) => {
     setSchemeTargets((prev) => ({
@@ -505,16 +532,30 @@ export default function AgentCustomerOnboardingPage({
               </div>
 
               {/* Scheme Profile Multi-Selector */}
-              {schemes.length > 0 && (
-                <div className="onboard-schemes-group">
-                  <div className="onboard-schemes-header">
-                    <label className="onboard-label">
-                      Enrolled Scheme(s)
-                    </label>
-                    <span className="onboard-schemes-count">
-                      {selectedSchemeIds.length} selected
-                    </span>
+              <div className="onboard-schemes-group">
+                <div className="onboard-schemes-header">
+                  <label className="onboard-label">
+                    Enrolled Scheme(s) <span className="onboard-required-star" aria-hidden="true">*</span>
+                  </label>
+                  <span className="onboard-schemes-count">
+                    {selectedSchemeIds.length} selected
+                  </span>
+                </div>
+
+                {schemesLoading ? (
+                  <div className="onboard-schemes-empty">Loading available schemes...</div>
+                ) : schemesError ? (
+                  <div className="onboard-schemes-empty is-error">
+                    <span>{schemesError}</span>
+                    <button type="button" className="onboard-schemes-retry" onClick={loadSchemes}>
+                      Retry
+                    </button>
                   </div>
+                ) : schemes.length === 0 ? (
+                  <div className="onboard-schemes-empty">
+                    No schemes configured by the bank. Create atleast one scheme before onboarding customers
+                  </div>
+                ) : (
                   <div className="onboard-schemes-list">
                     {schemes.map((s) => {
                       const isSelected = selectedSchemeIds.includes(s._id)
@@ -578,8 +619,8 @@ export default function AgentCustomerOnboardingPage({
                       )
                     })}
                   </div>
-                </div>
-              )}
+                )}
+              </div>
 
               {/* Monthly Collection Target Summary */}
               <div className="onboard-target-box">
