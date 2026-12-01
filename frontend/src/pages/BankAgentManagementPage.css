@@ -1462,7 +1462,6 @@
   }
   .am-table-wrap {
     overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
   }
   .am-page-wrap {
     padding: 14px;

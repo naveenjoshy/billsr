@@ -24,7 +24,6 @@ import confirmIcon from '../assets/super-admin/authority-confirm.svg'
 import suspendIcon from '../assets/super-admin/authority-suspend.svg'
 import calendarIcon from '../assets/super-admin/authority-calendar.svg'
 import globalSearchIcon from '../assets/super-admin/notification.svg'
-import notificationIcon from '../assets/super-admin/brand.svg'
 import banksIcon from '../assets/super-admin/nav-banks.svg'
 import complianceIcon from '../assets/super-admin/nav-compliance.svg'
 import billingIcon from '../assets/super-admin/nav-billing.svg'
@@ -392,10 +391,6 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
           />
         </label>
         <div className="admin-account">
-          <button className="admin-notifications" type="button" aria-label="Notifications">
-            <img src={notificationIcon} alt="" />
-            <i />
-          </button>
           <UserMenu
             className="admin-user-menu"
             onLoggedOut={onLoggedOut}

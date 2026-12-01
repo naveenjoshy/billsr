@@ -332,10 +332,8 @@ export default function BankTransactionLedgerPage({
       bank={dashboard?.bank}
       designation={dashboard?.user?.designation}
       displayName={user?.name || dashboard?.user?.name}
-      isRefreshing={isRefreshing || loading}
       onLoggedOut={onLoggedOut}
       onNavigate={onNavigate}
-      onRefresh={handleRefresh}
       onUserUpdated={onUserUpdated}
       pendingCancellationsCount={pendingCount}
       user={user}

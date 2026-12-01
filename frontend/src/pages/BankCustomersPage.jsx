@@ -602,7 +602,6 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
       displayName={user?.name || 'Bank Administrator'}
       onLoggedOut={onLoggedOut}
       onNavigate={onNavigate}
-      onRefresh={handleRefresh}
       onUserUpdated={onUserUpdated}
       user={user}
     >

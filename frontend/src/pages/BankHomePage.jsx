@@ -162,10 +162,8 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
       bank={bank}
       designation={dashboard?.user.designation}
       displayName={displayName}
-      isRefreshing={isRefreshing || txLoading}
       onLoggedOut={onLoggedOut}
       onNavigate={onNavigate}
-      onRefresh={handleRefresh}
       onUserUpdated={onUserUpdated}
       pendingCancellationsCount={kpis?.pendingCount ?? 0}
       user={user}

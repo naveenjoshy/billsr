@@ -1073,7 +1073,6 @@
 @media (max-width: 640px) {
   .gsl-table-wrap {
     overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
   }
 
   .gsl-detail-grid {
