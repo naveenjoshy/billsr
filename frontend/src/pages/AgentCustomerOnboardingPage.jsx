@@ -34,6 +34,8 @@ export default function AgentCustomerOnboardingPage({
   const [email, setEmail] = useState('')
   const [emailVerificationToken, setEmailVerificationToken] = useState('')
   const [shopName, setShopName] = useState('')
+  const [address, setAddress] = useState('')
+  const [category, setCategory] = useState('Retail Daily Pigmy (MBS)')
   const [fieldErrors, setFieldErrors] = useState({})
   const [selectedSchemeIds, setSelectedSchemeIds] = useState([])
   const [schemeTargets, setSchemeTargets] = useState({})
@@ -190,10 +192,11 @@ export default function AgentCustomerOnboardingPage({
     const phoneErr = validatePhone(phone, 'Contact Phone')
     if (phoneErr) nextErrors.phone = phoneErr
     if (!shopName.trim()) nextErrors.shopName = 'Business / Shop Name is required.'
+    if (!address.trim()) nextErrors.address = 'Customer Address is required.'
 
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors)
-      toast.error('Please fill in all mandatory fields (Name, Phone, Shop Name).', 'Validation Error')
+      toast.error('Please fill in all mandatory fields (Name, Phone, Shop Name, Address).', 'Validation Error')
       return
     }
     setFieldErrors({})
@@ -226,6 +229,8 @@ export default function AgentCustomerOnboardingPage({
         email: email.trim(),
         ...(email.trim() && emailVerificationToken && { emailVerificationToken }),
         shopName,
+        address: address.trim(),
+        category,
         schemeIds: selectedSchemeIds,
         schemeId: selectedSchemeIds[0],
         schemeTargets,
@@ -528,6 +533,50 @@ export default function AgentCustomerOnboardingPage({
                 {fieldErrors.shopName && <span className="onboard-field-error">{fieldErrors.shopName}</span>}
               </div>
 
+              {/* Customer / Shop Address */}
+              <div className="onboard-input-wrap">
+                <label className="onboard-label" htmlFor="onboard-address">
+                  Address <span className="onboard-required-star" aria-hidden="true">*</span>
+                </label>
+                <div className={`onboard-input-box ${fieldErrors.address ? 'has-error' : ''}`}>
+                  <input
+                    id="onboard-address"
+                    type="text"
+                    value={address}
+                    onChange={(e) => {
+                      setAddress(e.target.value)
+                      if (fieldErrors.address) setFieldErrors((prev) => ({ ...prev, address: '' }))
+                    }}
+                    placeholder="Enter street, locality, and city"
+                    required
+                    aria-required="true"
+                    aria-invalid={Boolean(fieldErrors.address)}
+                  />
+                </div>
+                {fieldErrors.address && <span className="onboard-field-error">{fieldErrors.address}</span>}
+              </div>
+
+              {/* Business Category */}
+              <div className="onboard-input-wrap">
+                <label className="onboard-label" htmlFor="onboard-category">
+                  Business Category
+                </label>
+                <div className="onboard-input-box">
+                  <select
+                    id="onboard-category"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                  >
+                    <option value="Retail Daily Pigmy (MBS)">Retail Daily Pigmy (MBS)</option>
+                    <option value="Grocery / Provisions">Grocery / Provisions</option>
+                    <option value="Textile / Garments">Textile / Garments</option>
+                    <option value="Electronics / Mobile">Electronics / Mobile</option>
+                    <option value="Medical / Pharmacy">Medical / Pharmacy</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+              </div>
+
               {/* Scheme Profile Multi-Selector */}
               <div className="onboard-schemes-group">
                 <div className="onboard-schemes-header">
@@ -694,48 +743,76 @@ export default function AgentCustomerOnboardingPage({
 
             <div className="onboard-media-grid">
               {/* Owner Portrait Capture */}
-              <label className="onboard-media-slot">
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/gif,image/webp"
-                  capture="user"
-                  style={{ display: 'none' }}
-                  onChange={(e) => handlePhotoUpload('owner', e)}
-                />
+              <div className="onboard-media-slot">
                 {ownerPhoto ? (
                   <img src={ownerPhoto} alt="Owner Portrait" className="onboard-media-img" />
                 ) : (
                   <div className="onboard-media-placeholder">
                     <span className="onboard-media-plus" aria-hidden="true">+</span>
-                    <span>Select Owner Photo</span>
+                    <span>Shop Owner Photo</span>
                   </div>
                 )}
-                <span className="onboard-media-caption">
-                  {ownerPhoto ? 'Shop Owner (Tap to change)' : 'Shop Owner'}
-                </span>
-              </label>
+                <span className="onboard-media-caption">Shop Owner</span>
+                <div className="onboard-media-actions">
+                  <label className="onboard-media-btn">
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/gif,image/webp"
+                      style={{ display: 'none' }}
+                      disabled={isUploadingPhoto}
+                      onChange={(e) => handlePhotoUpload('owner', e)}
+                    />
+                    Upload File
+                  </label>
+                  <label className="onboard-media-btn is-camera">
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/gif,image/webp"
+                      capture="user"
+                      style={{ display: 'none' }}
+                      disabled={isUploadingPhoto}
+                      onChange={(e) => handlePhotoUpload('owner', e)}
+                    />
+                    Camera
+                  </label>
+                </div>
+              </div>
 
               {/* Shop Frontage Capture */}
-              <label className="onboard-media-slot">
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/gif,image/webp"
-                  capture="environment"
-                  style={{ display: 'none' }}
-                  onChange={(e) => handlePhotoUpload('shop', e)}
-                />
+              <div className="onboard-media-slot">
                 {shopPhoto ? (
                   <img src={shopPhoto} alt="Shop Frontage" className="onboard-media-img" />
                 ) : (
                   <div className="onboard-media-placeholder">
                     <span className="onboard-media-plus" aria-hidden="true">+</span>
-                    <span>Select Shop Photo</span>
+                    <span>Shop Frontage Photo</span>
                   </div>
                 )}
-                <span className="onboard-media-caption">
-                  {shopPhoto ? 'Shop Photo (Tap to change)' : 'Shop Photo'}
-                </span>
-              </label>
+                <span className="onboard-media-caption">Shop Photo</span>
+                <div className="onboard-media-actions">
+                  <label className="onboard-media-btn">
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/gif,image/webp"
+                      style={{ display: 'none' }}
+                      disabled={isUploadingPhoto}
+                      onChange={(e) => handlePhotoUpload('shop', e)}
+                    />
+                    Upload File
+                  </label>
+                  <label className="onboard-media-btn is-camera">
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/gif,image/webp"
+                      capture="environment"
+                      style={{ display: 'none' }}
+                      disabled={isUploadingPhoto}
+                      onChange={(e) => handlePhotoUpload('shop', e)}
+                    />
+                    Camera
+                  </label>
+                </div>
+              </div>
             </div>
           </section>
 

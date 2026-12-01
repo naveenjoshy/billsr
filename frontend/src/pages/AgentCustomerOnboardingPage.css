@@ -474,6 +474,41 @@
   background: rgba(255, 99, 59, 0.14);
 }
 
+.onboard-media-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.onboard-media-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.onboard-media-btn.is-camera {
+  border-color: rgba(255, 99, 59, 0.45);
+  background: rgba(255, 99, 59, 0.1);
+  color: #ff633b;
+}
+
+[data-theme='dark'] .onboard-media-btn:not(.is-camera),
+.dark .onboard-media-btn:not(.is-camera) {
+  background: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
 .onboard-media-caption {
   font-size: 11px;
   font-weight: 600;
