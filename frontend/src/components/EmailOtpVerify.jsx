@@ -11,7 +11,7 @@ export default function EmailOtpVerify({
   verificationToken,
   onVerified,
 }) {
-  const toast = useToast()
+  const { toast } = useToast()
   const [sentForEmail, setSentForEmail] = useState('')
   const [code, setCode] = useState('')
   const [sending, setSending] = useState(false)

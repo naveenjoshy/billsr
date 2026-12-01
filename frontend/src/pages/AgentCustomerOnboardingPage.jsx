@@ -9,9 +9,6 @@ import EmailOtpVerify from '../components/EmailOtpVerify'
 import { uploadPhoto, validateImageFile } from '../services/uploadService'
 import './AgentCustomerOnboardingPage.css'
 
-import imgMap from '../assets/onboard/2e994.png'
-import imgPortraitPlaceholder from '../assets/onboard/3e2e9.png'
-import imgFrontagePlaceholder from '../assets/onboard/ea0aa.png'
 import iconGpsPin from '../assets/onboard/3e701.svg'
 import iconRefreshGps from '../assets/onboard/35ac1.svg'
 import iconQrPreview from '../assets/onboard/5f05e.svg'
@@ -49,8 +46,8 @@ export default function AgentCustomerOnboardingPage({
 
   // Photos state
   // Preview URLs for display; *PhotoKey holds the stored S3 key sent on submit.
-  const [ownerPhoto, setOwnerPhoto] = useState(imgPortraitPlaceholder)
-  const [shopPhoto, setShopPhoto] = useState(imgFrontagePlaceholder)
+  const [ownerPhoto, setOwnerPhoto] = useState(null)
+  const [shopPhoto, setShopPhoto] = useState(null)
   const [ownerPhotoKey, setOwnerPhotoKey] = useState(null)
   const [shopPhotoKey, setShopPhotoKey] = useState(null)
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false)
@@ -656,19 +653,26 @@ export default function AgentCustomerOnboardingPage({
               </div>
             </div>
 
-            {/* Static Map Preview with Pinned Merchant */}
+            {/* Live Map Preview with Pinned Merchant */}
             <div className="onboard-map-preview">
-              <img src={imgMap} alt="Map View" className="onboard-map-img" />
+              {latitude !== null && longitude !== null ? (
+                <iframe
+                  title="Shop GPS Location Preview"
+                  className="onboard-map-frame"
+                  src={`https://www.openstreetmap.org/export/embed.html?bbox=${longitude - 0.004},${latitude - 0.004},${longitude + 0.004},${latitude + 0.004}&layer=mapnik&marker=${latitude},${longitude}`}
+                  loading="lazy"
+                />
+              ) : (
+                <div className="onboard-map-empty">
+                  <span>Tap &ldquo;Refresh GPS Coordinates&rdquo; to load live map preview</span>
+                </div>
+              )}
               <div className="onboard-floating-coords">
                 <span>
                   {latitude !== null && longitude !== null
-                    ? `📍 ${latitude.toFixed(4)}° N, ${longitude.toFixed(4)}° E`
+                    ? `📍 ${Math.abs(latitude).toFixed(4)}° ${latitude >= 0 ? 'N' : 'S'}, ${Math.abs(longitude).toFixed(4)}° ${longitude >= 0 ? 'E' : 'W'}`
                     : '📍 Location not captured'}
                 </span>
-              </div>
-              <div className="onboard-map-pin-overlay">
-                <div className="onboard-map-pin-radar" />
-                <div className="onboard-map-pin-dot" />
               </div>
             </div>
 
@@ -698,8 +702,17 @@ export default function AgentCustomerOnboardingPage({
                   style={{ display: 'none' }}
                   onChange={(e) => handlePhotoUpload('owner', e)}
                 />
-                <img src={ownerPhoto} alt="Owner Portrait" className="onboard-media-img" />
-                <span className="onboard-media-caption">Shop Owner</span>
+                {ownerPhoto ? (
+                  <img src={ownerPhoto} alt="Owner Portrait" className="onboard-media-img" />
+                ) : (
+                  <div className="onboard-media-placeholder">
+                    <span className="onboard-media-plus" aria-hidden="true">+</span>
+                    <span>Select Owner Photo</span>
+                  </div>
+                )}
+                <span className="onboard-media-caption">
+                  {ownerPhoto ? 'Shop Owner (Tap to change)' : 'Shop Owner'}
+                </span>
               </label>
 
               {/* Shop Frontage Capture */}
@@ -711,8 +724,17 @@ export default function AgentCustomerOnboardingPage({
                   style={{ display: 'none' }}
                   onChange={(e) => handlePhotoUpload('shop', e)}
                 />
-                <img src={shopPhoto} alt="Shop Frontage" className="onboard-media-img" />
-                <span className="onboard-media-caption">Shop Photo</span>
+                {shopPhoto ? (
+                  <img src={shopPhoto} alt="Shop Frontage" className="onboard-media-img" />
+                ) : (
+                  <div className="onboard-media-placeholder">
+                    <span className="onboard-media-plus" aria-hidden="true">+</span>
+                    <span>Select Shop Photo</span>
+                  </div>
+                )}
+                <span className="onboard-media-caption">
+                  {shopPhoto ? 'Shop Photo (Tap to change)' : 'Shop Photo'}
+                </span>
               </label>
             </div>
           </section>

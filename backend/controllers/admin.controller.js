@@ -9,6 +9,7 @@ import { Customer } from '../models/Customer.js'
 import { Transaction } from '../models/Transaction.js'
 import { Scheme } from '../models/Scheme.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
+import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const EXPIRING_WINDOW_DAYS = 15
@@ -176,6 +177,17 @@ export async function onboardBank(req, res) {
       changed_field: 'bank',
       new_value: { bank_name: bank.bank_name, userID: user.userID },
       updated_by: actor,
+    })
+
+    sendOnboardingConfirmationEmail({
+      to: userInput.email,
+      recipientName: userInput.name,
+      roleLabel: 'Bank',
+      organizationName: bank.bank_name,
+      userID: userInput.userID,
+      temporaryPassword: userInput.password,
+    }).catch((mailErr) => {
+      console.error('Bank onboarding confirmation email failed:', mailErr)
     })
 
     const agentCounts = await loadAgentCounts()

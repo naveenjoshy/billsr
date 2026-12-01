@@ -13,6 +13,7 @@ import { User } from '../models/User.js'
 import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
+import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const num = (value) => (value == null ? 0 : Number(value.toString()))
@@ -732,6 +733,17 @@ export async function onboardCustomer(req, res) {
     },
     updated_by: req.auth.sub,
   })
+
+  if (normalizedEmail) {
+    sendOnboardingConfirmationEmail({
+      to: normalizedEmail,
+      recipientName: customer.name,
+      roleLabel: 'Customer',
+      organizationName: customer.shop_name,
+    }).catch((mailErr) => {
+      console.error('Customer onboarding confirmation email failed:', mailErr)
+    })
+  }
 
   res.status(HTTP_STATUS.CREATED).json({
     message: 'Customer successfully onboarded and geo-tagged with active passbook.',

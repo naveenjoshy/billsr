@@ -1000,6 +1000,55 @@
   border-color: #1e293b;
 }
 
+.gsl-detail-item .gsl-detail-code,
+.gsl-detail-item .gsl-scope-badge {
+  align-self: flex-start;
+  width: fit-content;
+}
+
+[data-theme='dark'] .gsl-detail-code,
+.dark .gsl-detail-code {
+  background: #1e293b;
+  color: #38bdf8;
+  border: 1px solid #334155;
+}
+
+[data-theme='dark'] .gsl-scope-badge,
+.dark .gsl-scope-badge {
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
+[data-theme='dark'] .gsl-scope-badge.scope-banks,
+.dark .gsl-scope-badge.scope-banks {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+}
+
+[data-theme='dark'] .gsl-scope-badge.scope-agents,
+.dark .gsl-scope-badge.scope-agents {
+  background: rgba(56, 189, 248, 0.16);
+  color: #38bdf8;
+}
+
+[data-theme='dark'] .gsl-scope-badge.scope-customers,
+.dark .gsl-scope-badge.scope-customers {
+  background: rgba(192, 132, 252, 0.16);
+  color: #c084fc;
+}
+
+[data-theme='dark'] .gsl-scope-badge.scope-transactions,
+.dark .gsl-scope-badge.scope-transactions {
+  background: rgba(74, 222, 128, 0.16);
+  color: #4ade80;
+}
+
+[data-theme='dark'] .gsl-scope-badge.scope-schemes,
+.dark .gsl-scope-badge.scope-schemes {
+  background: rgba(251, 146, 60, 0.16);
+  color: #fb923c;
+}
+
 /* Print Optimization */
 @media print {
   .admin-sidebar,

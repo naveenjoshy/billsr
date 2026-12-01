@@ -654,7 +654,9 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                   {!loading && rows.length === 0 && (
                     <tr>
                       <td colSpan={6} className="am-empty-row">
-                        No agents match the selected filters.
+                        {agents.length === 0
+                          ? 'No agents registered yet. Onboard your first field agent to get started.'
+                          : 'No agents match the selected filters.'}
                       </td>
                     </tr>
                   )}

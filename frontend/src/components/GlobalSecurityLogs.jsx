@@ -700,7 +700,9 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
                 </div>
                 <div className="gsl-detail-item">
                   <span className="gsl-detail-label">SCOPE / DOMAIN</span>
-                  <span className="gsl-scope-badge">{selectedLogDetail.scope}</span>
+                  <span className={`gsl-scope-badge scope-${(selectedLogDetail.scope || 'SYSTEM').toLowerCase()}`}>
+                    {selectedLogDetail.scope || 'SYSTEM'}
+                  </span>
                 </div>
                 <div className="gsl-detail-item">
                   <span className="gsl-detail-label">AGENT ENTITY</span>
