@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import './BankHomePage.css'
 import BankShell from '../components/BankShell'
 import BankPagination from '../components/BankPagination'
-import { money } from '../components/bankShellUtils'
+import { dateText, money } from '../components/bankShellUtils'
 import {
   approveTransaction,
   broadcastCancellationsChanged,
@@ -139,6 +139,7 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
   const from = txState.total ? (page - 1) * txState.pageSize + 1 : 0
   const to = (page - 1) * txState.pageSize + sortedTransactions.length
   const pendingTx = sortedTransactions.filter((tx) => tx.status === 'P').length
+  const handovers = dashboard?.handovers ?? []
 
   const isToday = selectedDate === todayStr
   const formattedDate = (() => {
@@ -441,6 +442,60 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
             totalPages={pageCount}
             onPageChange={setPage}
           />
+        </section>
+
+        <section className="bank-card" aria-labelledby="handovers-title">
+          <div className="bank-card-head">
+            <div className="bank-card-title-wrap">
+              <h2 id="handovers-title">
+                Agent Cash Handover Summary
+                <span className="bank-date-indicator">• Recent Confirmed Handovers</span>
+              </h2>
+            </div>
+          </div>
+
+          <div className="bank-table-scroll">
+            <table className="bank-table">
+              <thead>
+                <tr>
+                  <th>AGENT</th>
+                  <th>PERIOD</th>
+                  <th className="is-right">COLLECTED (CASH)</th>
+                  <th className="is-right">PAYOUTS (CASH)</th>
+                  <th className="is-right">CASH HANDED OVER</th>
+                  <th className="is-right">TXNS</th>
+                  <th>CONFIRMED AT</th>
+                </tr>
+              </thead>
+              <tbody>
+                {handovers.map((h) => (
+                  <tr key={h._id}>
+                    <td>
+                      <strong>{h.agentName}</strong>
+                      {h.agentCode && <small>{h.agentCode}</small>}
+                    </td>
+                    <td>
+                      {dateText(h.fromDate)} – {dateText(h.toDate)}
+                    </td>
+                    <td className="is-right bank-amount">{money(h.collectedCash)}</td>
+                    <td className="is-right bank-amount is-negative">{money(h.payoutCash)}</td>
+                    <td className="is-right bank-amount">
+                      <strong>{money(h.cashInHand)}</strong>
+                    </td>
+                    <td className="is-right">{h.transactionCount}</td>
+                    <td>{formatTxTime(h.confirmedAt)}</td>
+                  </tr>
+                ))}
+                {handovers.length === 0 && (
+                  <tr>
+                    <td className="bank-empty" colSpan="7">
+                      No cash handovers confirmed yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </section>
       </main>
     </BankShell>

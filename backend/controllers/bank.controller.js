@@ -6,6 +6,7 @@ import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'
 import { Customer } from '../models/Customer.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
+import { Handover } from '../models/Handover.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
@@ -69,6 +70,7 @@ async function agentHoldings(bankId) {
             agent_id: agent._id,
             transact_mode: 'C',
             transaction_status: { $ne: 'C' },
+            handover_status: { $ne: 'handed_over' },
             collect_date: { $gte: since },
           },
         },
@@ -111,7 +113,7 @@ export async function getDashboard(req, res) {
 
     const { startOfDay, endOfDay } = parseDateBounds(req.query.date)
 
-    const [today, todayModes, pending, holdings, owner] = await Promise.all([
+    const [today, todayModes, pending, holdings, owner, recentHandovers] = await Promise.all([
       Transaction.aggregate([
         {
           $match: {
@@ -166,6 +168,14 @@ export async function getDashboard(req, res) {
       ]),
       agentHoldings(bank._id),
       User.findById(req.auth.sub).select('name').lean(),
+      Handover.find({ bank_id: bank._id })
+        .sort({ confirmed_at: -1, to_date: -1 })
+        .limit(15)
+        .populate({
+          path: 'agent_id',
+          populate: { path: 'user_id', select: 'userID name' },
+        })
+        .lean(),
     ])
 
     const byType = Object.fromEntries(today.map((row) => [row._id, row]))
@@ -219,6 +229,18 @@ export async function getDashboard(req, res) {
         .filter((agent) => agent.ratio >= RISK_THRESHOLD)
         .sort((a, b) => b.ratio - a.ratio)
         .slice(0, 5),
+      handovers: recentHandovers.map((h) => ({
+        _id: String(h._id),
+        agentName: h.agent_id?.user_id?.name ?? 'Unknown agent',
+        agentCode: h.agent_id?.user_id?.userID ?? '',
+        fromDate: h.from_date,
+        toDate: h.to_date,
+        collectedCash: num(h.collected?.cash),
+        payoutCash: num(h.payouts?.cash),
+        cashInHand: num(h.cash_in_hand),
+        transactionCount: h.transaction_count ?? 0,
+        confirmedAt: h.confirmed_at,
+      })),
     })
   } catch (error) {
     console.error('Bank dashboard error:', error)
@@ -688,7 +710,7 @@ export async function listAgents(req, res) {
         const base = { agent_id: agent._id, bank_id: bank._id, transaction_status: { $ne: 'C' } }
         const [cash, today, totalReceipts, customers, recent] = await Promise.all([
           Transaction.aggregate([
-            { $match: { ...base, transact_mode: 'C', collect_date: { $gte: since } } },
+            { $match: { ...base, transact_mode: 'C', handover_status: { $ne: 'handed_over' }, collect_date: { $gte: since } } },
             {
               $group: {
                 _id: null,

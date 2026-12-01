@@ -89,6 +89,7 @@ export async function getAgentHome(req, res) {
       agent_id: agent._id,
       transact_mode: 'C',
       transaction_status: { $ne: 'C' },
+      handover_status: { $ne: 'handed_over' },
       collect_date: { $gte: since },
     })
       .select('transact_type transact_amt collect_date')
@@ -1799,7 +1800,7 @@ export async function confirmHandover(req, res) {
       }])
 
       await Transaction.updateMany(
-        { _id: { $in: rows.map((r) => r._id) }, handover_status: 'pending' },
+        { _id: { $in: rows.map((r) => r._id) }, handover_status: { $ne: 'handed_over' } },
         { $set: { handover_status: 'handed_over', handover_id: handover._id } }
       )
 
