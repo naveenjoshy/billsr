@@ -14,8 +14,8 @@ const CustomerSchema = new mongoose.Schema({
   email_verified_at: { type: Date, default: null },
   shop_name: { type: String },
   location: {
-    type: { type: String, enum: ['Point'], default: 'Point', required: true },
-    coordinates: { type: [Number], required: true } // [longitude, latitude]
+    type: { type: String, enum: ['Point'] },
+    coordinates: { type: [Number] } // [longitude, latitude]
   },
   shop_photo_url: { type: String },
   status: { type: String, enum: ['A', 'P', 'I', 'R'], default: 'P' }, // [A]ctive, [P]ending approval, [I]nactive/Deactivated, [R]ejected

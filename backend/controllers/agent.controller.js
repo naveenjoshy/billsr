@@ -606,13 +606,19 @@ export async function onboardCustomer(req, res) {
   )
 
   const toFiniteNumber = (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? Number(v) : NaN)
-  const lat = toFiniteNumber(latitude)
-  const lng = toFiniteNumber(longitude)
-  if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid GPS latitude is required.' })
-  }
-  if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid GPS longitude is required.' })
+  const hasLat = latitude !== undefined && latitude !== null && String(latitude).trim() !== ''
+  const hasLng = longitude !== undefined && longitude !== null && String(longitude).trim() !== ''
+  let coordinates = null
+  if (hasLat || hasLng) {
+    const lat = toFiniteNumber(latitude)
+    const lng = toFiniteNumber(longitude)
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid GPS latitude is required.' })
+    }
+    if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid GPS longitude is required.' })
+    }
+    coordinates = [lng, lat]
   }
   if (typeof category !== 'string' || !category.trim()) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Customer category is required.' })
@@ -660,10 +666,12 @@ export async function onboardCustomer(req, res) {
     status: 'P',
     approval_status: 'PENDING_ENROLLMENT',
     is_approved: false,
-    location: {
-      type: 'Point',
-      coordinates: [lng, lat],
-    },
+    ...(coordinates && {
+      location: {
+        type: 'Point',
+        coordinates,
+      },
+    }),
     customer_photo_url: customerPhotoUrl || null,
     shop_photo_url: shopPhotoUrl || null,
     audit_trail: {
@@ -755,7 +763,7 @@ export async function onboardCustomer(req, res) {
       email: customer.email,
       address: customer.address,
       category: customer.type,
-      coordinates: customer.location.coordinates,
+      coordinates: customer.location?.coordinates ?? null,
       receiptNo: randomReceipt,
       enrolledSchemes: enrolledSchemeNames,
     },

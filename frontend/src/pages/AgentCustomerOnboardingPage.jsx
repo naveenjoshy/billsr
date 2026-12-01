@@ -211,11 +211,6 @@ export default function AgentCustomerOnboardingPage({
       return
     }
 
-    if (latitude === null || longitude === null) {
-      toast.error('GPS location is required. Capture the location before onboarding.', 'GPS Required')
-      return
-    }
-
     if (isUploadingPhoto) {
       toast.error('Please wait for the photo upload to finish.', 'Upload In Progress')
       return
