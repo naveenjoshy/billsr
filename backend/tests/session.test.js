@@ -224,7 +224,8 @@ describe('session management', () => {
       badResetRes,
     )
     assert.equal(badResetRes.statusCode, 400)
-    assert.equal(userSaved, false)
+    assert.equal(userDoc.password_hash, 'old_hash')
+    assert.equal(userDoc.reset_otp_attempts, 1)
 
     const okResetRes = createMockRes()
     await resetPassword(
@@ -296,5 +297,80 @@ describe('session management', () => {
     } finally {
       process.env.OTP_DEV_LOG = prevDevLog
     }
+  })
+
+  it('persists password-reset OTP failed attempts across resends and locks at 5 attempts', async (t) => {
+    const userId = new mongoose.Types.ObjectId()
+    const email = 'brute@example.com'
+    const userDoc = {
+      _id: userId,
+      email,
+      is_active: true,
+      reset_otp_attempts: 4,
+      reset_otp_locked_until: null,
+      async save() {},
+    }
+    const freshChallenge = {
+      _id: new mongoose.Types.ObjectId(),
+      target: email,
+      purpose: 'password_reset',
+      code_hash: hashOtpCode({ code: '654321', target: email, purpose: 'password_reset' }),
+      attempts: 0,
+      async save() {},
+    }
+
+    t.mock.method(User, 'findOne', async () => userDoc)
+    t.mock.method(OtpChallenge, 'findOne', () => ({ sort: async () => freshChallenge }))
+    const deleteChallengeMock = t.mock.method(OtpChallenge, 'deleteOne', async () => ({ deletedCount: 1 }))
+    const createChallengeMock = t.mock.method(OtpChallenge, 'create', async (doc) => doc)
+
+    // 5th total wrong guess (even on a fresh challenge with attempts: 0) triggers 429 lockout
+    const res = createMockRes()
+    await resetPassword(
+      { body: { email, otp: '000000', newPassword: 'NewPass@123', confirmPassword: 'NewPass@123' } },
+      res,
+    )
+    assert.equal(res.statusCode, 429)
+    assert.equal(userDoc.reset_otp_attempts, 5)
+    assert.ok(userDoc.reset_otp_locked_until > new Date())
+    assert.equal(deleteChallengeMock.mock.callCount(), 1)
+
+    // Subsequent sendPasswordResetOtp while locked does not create a new challenge
+    const resendRes = createMockRes()
+    await sendPasswordResetOtp({ body: { email } }, resendRes)
+    assert.equal(resendRes.statusCode, 200)
+    assert.equal(createChallengeMock.mock.callCount(), 0)
+  })
+
+  it('locks an account after 5 failed login attempts even across rotating IPs', async (t) => {
+    const userId = new mongoose.Types.ObjectId()
+    const passwordHash = await bcrypt.hash('ValidPass@1', 4)
+    const userDoc = {
+      _id: userId,
+      userID: 'lockeduser',
+      name: 'Locked User',
+      email: 'locked@example.com',
+      role: 'Agent',
+      is_active: true,
+      first_login_at: new Date(),
+      password_hash: passwordHash,
+      failed_login_attempts: 4,
+      login_locked_until: null,
+      async save() {},
+    }
+
+    t.mock.method(User, 'findOne', async () => userDoc)
+
+    // 5th wrong password triggers per-account 429 lockout
+    const failRes = createMockRes()
+    await login({ cookies: {}, body: { username: 'lockeduser', password: 'WrongPassword' } }, failRes)
+    assert.equal(failRes.statusCode, 429)
+    assert.equal(userDoc.failed_login_attempts, 5)
+    assert.ok(userDoc.login_locked_until > new Date())
+
+    // Even the correct password is blocked while the account is locked
+    const blockedRes = createMockRes()
+    await login({ cookies: {}, body: { username: 'lockeduser', password: 'ValidPass@1' } }, blockedRes)
+    assert.equal(blockedRes.statusCode, 429)
   })
 })

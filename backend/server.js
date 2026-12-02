@@ -71,34 +71,30 @@ app.get('/health', (req, res) => {
 // ==========================================
 
 // 404 Route handler for unrecognized paths
-app.use((req, res, next) => {
-  const message = process.env.NODE_ENV === 'production'
-    ? 'Resource not found'
-    : `Resource Not Found - ${req.originalUrl}`;
-  const error = new Error(message);
+app.use((_req, res, next) => {
+  const error = new Error('Resource not found');
   res.status(HTTP_STATUS.NOT_FOUND);
   next(error);
 });
 
 // Global Fallback execution crash barrier
-app.use((err, req, res, _next) => {
+app.use((err, _req, res, _next) => {
   const statusCode = err?.type === 'entity.parse.failed'
     ? HTTP_STATUS.BAD_REQUEST
     : res.statusCode === HTTP_STATUS.OK
       ? HTTP_STATUS.INTERNAL_SERVER_ERROR
       : res.statusCode;
-  const isProd = process.env.NODE_ENV === 'production';
+  if (statusCode >= 500) {
+    console.error('Unhandled server error:', err);
+  }
   const safeMessage = err?.type === 'entity.parse.failed'
     ? 'Invalid JSON payload'
-    : isProd && statusCode >= 500
+    : statusCode >= 500
       ? 'Internal server error'
-      : isProd && statusCode === HTTP_STATUS.NOT_FOUND
+      : statusCode === HTTP_STATUS.NOT_FOUND
         ? 'Resource not found'
         : err.message;
-  res.status(statusCode).json({
-    message: safeMessage,
-    ...(isProd ? {} : { stack: err.stack }),
-  });
+  res.status(statusCode).json({ message: safeMessage });
 });
 
 // ==========================================

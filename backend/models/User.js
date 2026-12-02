@@ -11,6 +11,10 @@ const UserSchema = new mongoose.Schema({
   is_active: { type: Boolean, default: true },
   first_login_at: { type: Date, default: null },
   last_login_at: { type: Date, default: null },
+  reset_otp_attempts: { type: Number, default: 0 },
+  reset_otp_locked_until: { type: Date, default: null },
+  failed_login_attempts: { type: Number, default: 0 },
+  login_locked_until: { type: Date, default: null },
   audit_trail: {
     created_at: { type: Date, default: Date.now },
     modified_at: { type: Date, default: Date.now }

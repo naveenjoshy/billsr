@@ -23,6 +23,8 @@ import {
 
 const ACCESS_COOKIE = 'accessToken'
 const REFRESH_COOKIE = 'refreshToken'
+const MAX_FAILED_LOGINS = 5
+const LOGIN_LOCKOUT_MS = 15 * 60 * 1000
 
 const cookieBaseOpts = SESSION_COOKIE_OPTS
 
@@ -155,14 +157,38 @@ export async function login(req, res) {
       { userID: new RegExp(`^${identifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
     ],
   })
+  if (user?.login_locked_until) {
+    if (new Date(user.login_locked_until) > new Date()) {
+      return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
+        message: 'Too many failed login attempts. Please try again later.',
+      })
+    }
+    user.failed_login_attempts = 0
+    user.login_locked_until = null
+  }
+
   const ok = user && user.is_active && (await bcrypt.compare(password, user.password_hash))
   if (!ok) {
+    if (user && user.is_active) {
+      user.failed_login_attempts = (user.failed_login_attempts || 0) + 1
+      if (user.failed_login_attempts >= MAX_FAILED_LOGINS) {
+        user.login_locked_until = new Date(Date.now() + LOGIN_LOCKOUT_MS)
+        await user.save()
+        return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
+          message: 'Too many failed login attempts. Please try again later.',
+        })
+      }
+      await user.save()
+    }
     return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.INVALID_CREDENTIALS })
   }
 
+  user.failed_login_attempts = 0
+  user.login_locked_until = null
   const oldSid = extractSessionIdFromReq(req)
 
   if (!user.first_login_at) {
+    await user.save()
     const sid = await createFreshSession(user._id, oldSid)
     issueTokens(res, user, { sid, pending: true })
     return res.json({ user: publicUser(user, { mustChangePassword: true }) })
@@ -283,7 +309,7 @@ export async function sendPasswordResetOtp(req, res) {
 
     const ttlSeconds = getOtpTtlSeconds()
     const user = await findActiveUserByEmail(target)
-    if (!user) {
+    if (!user || (user.reset_otp_locked_until && new Date(user.reset_otp_locked_until) > new Date())) {
       return res.status(HTTP_STATUS.OK).json({
         message: 'If an active account exists for that email, a verification OTP has been sent.',
         expiresInSeconds: ttlSeconds,
@@ -366,6 +392,16 @@ export async function resetPassword(req, res) {
     }
 
     const user = await findActiveUserByEmail(target)
+    if (user?.reset_otp_locked_until) {
+      if (new Date(user.reset_otp_locked_until) > new Date()) {
+        return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
+          message: 'Too many failed OTP attempts. Please try again later.',
+        })
+      }
+      user.reset_otp_attempts = 0
+      user.reset_otp_locked_until = null
+    }
+
     const challenge = user
       ? await OtpChallenge.findOne({
           target,
@@ -378,7 +414,7 @@ export async function resetPassword(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid or expired OTP.' })
     }
 
-    if ((challenge.attempts || 0) >= OTP_MAX_ATTEMPTS) {
+    if ((challenge.attempts || 0) >= OTP_MAX_ATTEMPTS || (user.reset_otp_attempts || 0) >= OTP_MAX_ATTEMPTS) {
       await OtpChallenge.deleteOne({ _id: challenge._id })
       return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
         message: 'Too many failed OTP attempts. Please request a new code.',
@@ -394,13 +430,25 @@ export async function resetPassword(req, res) {
 
     if (!valid) {
       challenge.attempts = (challenge.attempts || 0) + 1
-      await challenge.save()
+      user.reset_otp_attempts = (user.reset_otp_attempts || 0) + 1
+      if (user.reset_otp_attempts >= OTP_MAX_ATTEMPTS) {
+        user.reset_otp_locked_until = new Date(Date.now() + 15 * 60 * 1000)
+        await Promise.all([user.save(), OtpChallenge.deleteOne({ _id: challenge._id })])
+        return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
+          message: 'Too many failed OTP attempts. Please try again later.',
+        })
+      }
+      await Promise.all([challenge.save(), user.save()])
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid OTP.' })
     }
 
     await OtpChallenge.deleteOne({ _id: challenge._id })
 
     user.password_hash = await bcrypt.hash(newPassword, 12)
+    user.reset_otp_attempts = 0
+    user.reset_otp_locked_until = null
+    user.failed_login_attempts = 0
+    user.login_locked_until = null
     user.set('audit_trail.modified_at', new Date())
     await user.save()
 
