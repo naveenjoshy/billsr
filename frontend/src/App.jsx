@@ -50,7 +50,7 @@ function App() {
   if (isCheckingSession) {
     return (
       <main className="login-page">
-        <p role="status">Checking administrator session...</p>
+        <p role="status">Checking session...</p>
       </main>
     )
   }
