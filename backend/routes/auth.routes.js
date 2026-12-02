@@ -22,9 +22,16 @@ const passwordResetLimiter = rateLimit({
   legacyHeaders: false,
   message: { message: 'Too many password reset attempts. Please try again later.' },
 })
+export const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { message: 'Too many login attempts. Please try again later.' },
+})
 
 router.get('/check-userid', requireAuth, requireRole('Superadmin', 'Bank'), checkUserIdAvailability)
-router.post('/login', authSchemas.login, login)
+router.post('/login', loginLimiter, authSchemas.login, login)
 router.post('/refresh', authSchemas.refresh, refreshToken)
 router.post('/password-reset/verify', passwordResetLimiter, authSchemas.passwordResetVerify, verifyPasswordReset)
 router.post('/password-reset', passwordResetLimiter, authSchemas.passwordReset, resetPassword)

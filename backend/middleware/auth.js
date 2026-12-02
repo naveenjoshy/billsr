@@ -7,7 +7,6 @@ function authenticate({ allowPending }) {
   return async (req, res, next) => {
     const token =
       req.cookies?.accessToken ||
-      req.cookies?.token ||
       req.headers.authorization?.replace(/^Bearer\s+/i, '')
 
     if (!token) {
@@ -50,7 +49,6 @@ function authenticate({ allowPending }) {
       if (!session) {
         res.clearCookie('accessToken', SESSION_COOKIE_OPTS)
         res.clearCookie('refreshToken', SESSION_COOKIE_OPTS)
-        res.clearCookie('token', SESSION_COOKIE_OPTS)
         return res
           .status(HTTP_STATUS.UNAUTHORIZED)
           .json({ message: MESSAGES.AUTH.UNAUTHORIZED_ACCESS })

@@ -8,6 +8,7 @@ import {
 } from '../controllers/agent.controller.js'
 import { cancelTransaction } from '../controllers/bank.controller.js'
 import { Agent } from '../models/Agent.js'
+import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'
 import { Customer } from '../models/Customer.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
@@ -390,5 +391,91 @@ describe('cancelTransaction handover guard', () => {
     const [filter] = findOneAndUpdateMock.mock.calls[0].arguments
     assert.equal(filter.transaction_status, 'P')
     assert.deepEqual(filter.handover_status, { $ne: 'handed_over' })
+  })
+
+  it('recalculates opening_bal and new_balance for later rows when an earlier transaction is cancelled', async (t) => {
+    const userId = new mongoose.Types.ObjectId().toString()
+    const bankId = new mongoose.Types.ObjectId()
+    const customerId = new mongoose.Types.ObjectId()
+    const schemeId = new mongoose.Types.ObjectId()
+    const t1Id = new mongoose.Types.ObjectId()
+    const t2Id = new mongoose.Types.ObjectId()
+    const t1Date = new Date('2026-01-01T10:00:00Z')
+
+    t.mock.method(Bank, 'findOne', () => makeChainableQuery({ _id: bankId, user_id: userId }))
+    t.mock.method(Transaction, 'findOneAndUpdate', () =>
+      makeChainableQuery({
+        _id: t1Id,
+        receipt_no: 'REC-2026-0001',
+        customer_id: { _id: customerId, name: 'Cust' },
+        scheme_id: { _id: schemeId, scheme_name: 'Daily' },
+        collect_date: t1Date,
+        transact_type: 'D',
+        transact_amt: 100,
+      }),
+    )
+    t.mock.method(Transaction, 'find', () =>
+      makeChainableQuery([
+        { _id: t2Id, transact_type: 'D', transact_amt: 50 },
+      ]),
+    )
+    t.mock.method(Transaction, 'findOne', () => makeChainableQuery(null))
+    t.mock.method(CustomerScheme, 'findOne', () =>
+      makeChainableQuery({ scheme_opening_amount: 0 }),
+    )
+    const bulkWriteMock = t.mock.method(Transaction, 'bulkWrite', async () => ({ modifiedCount: 1 }))
+    t.mock.method(AuditLog, 'create', async () => ({}))
+
+    const res = createMockRes()
+    await cancelTransaction(
+      { auth: { sub: userId }, params: { id: t1Id.toString() }, body: { reason: 'Wrong entry' } },
+      res,
+    )
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(bulkWriteMock.mock.callCount(), 1)
+    const ops = bulkWriteMock.mock.calls[0].arguments[0]
+    assert.equal(ops.length, 1)
+    assert.deepEqual(ops[0].updateOne.filter, { _id: t2Id })
+    assert.deepEqual(ops[0].updateOne.update, {
+      $set: { 'balance_snapshot.opening_bal': 0, 'balance_snapshot.new_balance': 50 },
+    })
+
+    // Subsequent deposit starts from T2's recalculated balance (50), not the stale pre-cancel balance (150).
+    const t2UpdatedBalance = ops[0].updateOne.update.$set['balance_snapshot.new_balance']
+    t.mock.method(Agent, 'findOne', async () => ({ _id: new mongoose.Types.ObjectId(), bank_id: bankId, user_id: userId }))
+    t.mock.method(Customer, 'findOne', async () => ({ _id: customerId, name: 'Cust', status: 'A', is_approved: true }))
+    t.mock.method(CustomerScheme, 'find', () =>
+      makeChainableQuery([{ scheme_id: { _id: schemeId, scheme_name: 'Daily', permitted_operation: 'B' }, scheme_opening_amount: 0 }]),
+    )
+    t.mock.method(Scheme, 'findOne', () =>
+      makeChainableQuery({ _id: schemeId, scheme_name: 'Daily', permitted_operation: 'B', receipt_config: null }),
+    )
+    Transaction.findOne.mock.mockImplementation(() =>
+      makeChainableQuery({ balance_snapshot: { new_balance: t2UpdatedBalance } }),
+    )
+    const t3Id = new mongoose.Types.ObjectId()
+    const createTxMock = t.mock.method(Transaction, 'create', async (payload) => ({ _id: t3Id, ...payload }))
+    t.mock.method(Transaction, 'findById', () =>
+      makeChainableQuery({
+        _id: t3Id,
+        receipt_no: 'REC-2026-0003',
+        customer_id: { name: 'Cust', shop_name: '', phone: '' },
+        scheme_id: { scheme_name: 'Daily', receipt_config: null },
+        transact_amt: 25,
+        transact_type: 'D',
+        transact_mode: 'C',
+        transaction_status: 'A',
+        collect_date: new Date(),
+      }),
+    )
+
+    const nextTxRes = createMockRes()
+    await createAgentTransaction(
+      { auth: { sub: userId }, body: { customerId: customerId.toString(), schemeId: schemeId.toString(), amount: 25, type: 'D', mode: 'C' } },
+      nextTxRes,
+    )
+    assert.equal(nextTxRes.statusCode, 201)
+    assert.deepEqual(createTxMock.mock.calls[0].arguments[0].balance_snapshot, { opening_bal: 50, new_balance: 75 })
   })
 })

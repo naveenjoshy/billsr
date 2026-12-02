@@ -38,6 +38,7 @@ const PURPOSE_LABELS = {
   bank_onboard: 'bank tenant onboarding',
   agent_onboard: 'agent onboarding',
   user_email_change: 'updating your account email address',
+  password_reset: 'resetting your password',
 }
 
 /**
@@ -49,7 +50,7 @@ export async function sendEmailOtp({ to, code, purpose, ttlSeconds }) {
 
   const mailer = getTransporter()
   if (!mailer) {
-    const allowDevLog = process.env.NODE_ENV !== 'production' && process.env.OTP_DEV_LOG === 'true'
+    const allowDevLog = process.env.NODE_ENV === 'development' && process.env.OTP_DEV_LOG === 'true'
     if (allowDevLog) {
       console.log(`[OTP DEV] Email OTP for ${to} (${purpose}): ${code} (expires in ${ttlSeconds}s)`)
       return { devMode: true }
@@ -107,7 +108,7 @@ export async function sendOnboardingConfirmationEmail({
 
   const mailer = getTransporter()
   if (!mailer) {
-    const allowDevLog = process.env.NODE_ENV !== 'production' && process.env.OTP_DEV_LOG === 'true'
+    const allowDevLog = process.env.NODE_ENV === 'development' && process.env.OTP_DEV_LOG === 'true'
     if (allowDevLog) {
       console.log(
         `[MAIL DEV] Onboarding confirmation for ${to} (${roleLabel}) -> app: ${appUrl}${hasCredentials ? `, userID: ${userID}` : ''}`,

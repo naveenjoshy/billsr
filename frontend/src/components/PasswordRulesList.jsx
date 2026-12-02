@@ -1,0 +1,16 @@
+import { PASSWORD_RULES } from '../utils/passwordRules'
+
+export default function PasswordRulesList({ password }) {
+  return (
+    <ul className="password-rules" aria-label="Password requirements">
+      {PASSWORD_RULES.map((rule) => {
+        const met = rule.test(password)
+        return (
+          <li className={met ? 'is-met' : ''} key={rule.label}>
+            {met ? '✓' : '•'} {rule.label}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}

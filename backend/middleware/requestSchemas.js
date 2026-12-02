@@ -10,11 +10,10 @@ export const authSchemas = {
   logout: requireEmptyBody,
   passwordResetVerify: requireStrictBody({
     email: { type: 'string', required: true },
-    userID: { type: 'string', required: true },
   }),
   passwordReset: requireStrictBody({
     email: { type: 'string', required: true },
-    userID: { type: 'string', required: true },
+    otp: { type: 'string', required: true },
     newPassword: { type: 'string', required: true },
     confirmPassword: { type: 'string', required: true },
   }),

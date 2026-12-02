@@ -11,6 +11,7 @@ const OtpChallengeSchema = new mongoose.Schema({
       'bank_onboard',
       'agent_onboard',
       'user_email_change',
+      'password_reset',
     ],
     required: true,
   },

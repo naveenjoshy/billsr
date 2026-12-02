@@ -4,21 +4,32 @@ import jwt from 'jsonwebtoken'
 import { Buffer } from 'node:buffer'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
+import { OtpChallenge } from '../models/OtpChallenge.js'
 import { Session, SESSION_COOKIE_OPTS, SESSION_INACTIVITY_MS } from '../models/Session.js'
 import { User } from '../models/User.js'
 import { fieldFromSchema, NAME, USER_ID, validateEmailFormat, validateSection } from '../middleware/validate.js'
-import { verifyEmailVerificationToken } from '../utils/otp.js'
+import { sendEmailOtp } from '../utils/mailer.js'
+import {
+  OTP_MAX_ATTEMPTS,
+  OTP_RESEND_COOLDOWN_SECONDS,
+  generateOtpCode,
+  getOtpTtlSeconds,
+  hashOtpCode,
+  isValidEmail,
+  normalizeEmail,
+  verifyEmailVerificationToken,
+  verifyOtpHash,
+} from '../utils/otp.js'
 
 const ACCESS_COOKIE = 'accessToken'
 const REFRESH_COOKIE = 'refreshToken'
-const LEGACY_COOKIE = 'token'
 
 const cookieBaseOpts = SESSION_COOKIE_OPTS
 
 const getRefreshSecret = () =>
   process.env.JWT_REFRESH_SECRET || `${process.env.JWT_SECRET}_refresh`
 
-async function findActiveUserByResetIdentity(email, userID) {
+async function findActiveUserByEmail(email) {
   return User.findOne({
     $expr: {
       $and: [
@@ -29,17 +40,7 @@ async function findActiveUserByResetIdentity(email, userID) {
                 $trim: { input: { $ifNull: ['$email', ''] } },
               },
             },
-            email.trim().toLowerCase(),
-          ],
-        },
-        {
-          $eq: [
-            {
-              $toLower: {
-                $trim: { input: { $ifNull: ['$userID', ''] } },
-              },
-            },
-            userID.trim().toLowerCase(),
+            normalizeEmail(email),
           ],
         },
         { $ne: ['$is_active', false] },
@@ -49,7 +50,7 @@ async function findActiveUserByResetIdentity(email, userID) {
 }
 
 function extractSessionIdFromReq(req) {
-  const access = req.cookies?.[ACCESS_COOKIE] || req.cookies?.[LEGACY_COOKIE]
+  const access = req.cookies?.[ACCESS_COOKIE]
   if (access) {
     try {
       const payload = jwt.verify(access, process.env.JWT_SECRET)
@@ -103,12 +104,6 @@ function issueTokens(res, user, { sid, pending = false } = {}) {
 
   // Set cookies
   res.cookie(ACCESS_COOKIE, accessToken, {
-    ...cookieBaseOpts,
-    maxAge: SESSION_INACTIVITY_MS,
-  })
-
-  // Also maintain legacy cookie for smooth transition
-  res.cookie(LEGACY_COOKIE, accessToken, {
     ...cookieBaseOpts,
     maxAge: SESSION_INACTIVITY_MS,
   })
@@ -206,7 +201,6 @@ export async function refreshToken(req, res) {
     if (!activeSession) {
       res.clearCookie(ACCESS_COOKIE, cookieBaseOpts)
       res.clearCookie(REFRESH_COOKIE, cookieBaseOpts)
-      res.clearCookie(LEGACY_COOKIE, cookieBaseOpts)
       return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.REFRESH_TOKEN_INVALID })
     }
 
@@ -281,59 +275,142 @@ export async function me(req, res) {
 }
 
 export async function verifyPasswordReset(req, res) {
-  const { email, userID } = req.body ?? {}
-  if (
-    typeof email !== 'string' ||
-    typeof userID !== 'string' ||
-    !email.trim() ||
-    !userID.trim()
-  ) {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.AUTH.EMAIL_USER_ID_REQUIRED })
-  }
+  try {
+    const target = normalizeEmail(req.body?.email)
+    if (!target || !isValidEmail(target)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Please enter a valid email address.' })
+    }
 
-  const user = await findActiveUserByResetIdentity(email, userID)
-  if (!user) {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.AUTH.RESET_IDENTITY_ERROR })
-  }
+    const ttlSeconds = getOtpTtlSeconds()
+    const user = await findActiveUserByEmail(target)
+    if (!user) {
+      return res.status(HTTP_STATUS.OK).json({
+        message: 'If an active account exists for that email, a verification OTP has been sent.',
+        expiresInSeconds: ttlSeconds,
+        cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+      })
+    }
 
-  return res.status(HTTP_STATUS.OK).json({ message: MESSAGES.AUTH.PASSWORD_RESET_VERIFIED })
+    const existing = await OtpChallenge.findOne({
+      target,
+      purpose: 'password_reset',
+    })
+      .sort({ created_at: -1 })
+      .lean()
+
+    if (existing) {
+      const elapsedSec = Math.floor((Date.now() - new Date(existing.created_at).getTime()) / 1000)
+      if (elapsedSec < OTP_RESEND_COOLDOWN_SECONDS) {
+        const waitSec = OTP_RESEND_COOLDOWN_SECONDS - elapsedSec
+        return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
+          message: `Please wait ${waitSec}s before requesting another OTP.`,
+          retryAfterSeconds: waitSec,
+        })
+      }
+    }
+
+    const code = generateOtpCode()
+    const expiresAt = new Date(Date.now() + ttlSeconds * 1000)
+
+    await OtpChallenge.deleteMany({
+      target,
+      purpose: 'password_reset',
+    })
+
+    await OtpChallenge.create({
+      channel: 'email',
+      target,
+      purpose: 'password_reset',
+      code_hash: hashOtpCode({ code, target, purpose: 'password_reset' }),
+      requested_by: user._id,
+      expires_at: expiresAt,
+    })
+
+    const result = await sendEmailOtp({ to: target, code, purpose: 'password_reset', ttlSeconds })
+
+    return res.status(HTTP_STATUS.OK).json({
+      message: result.devMode
+        ? 'Verification OTP logged to server console (SMTP not configured).'
+        : `Verification OTP sent to ${target}.`,
+      expiresInSeconds: ttlSeconds,
+      cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+      devMode: result.devMode,
+    })
+  } catch (error) {
+    console.error('Password reset OTP send error:', error)
+    return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to send password reset OTP.' })
+  }
 }
 
 export async function resetPassword(req, res) {
-  const { email, userID, newPassword, confirmPassword } = req.body ?? {}
-  if (
-    typeof email !== 'string' ||
-    typeof userID !== 'string' ||
-    !email.trim() ||
-    !userID.trim()
-  ) {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.AUTH.EMAIL_USER_ID_REQUIRED })
-  }
+  try {
+    const target = normalizeEmail(req.body?.email)
+    const otp = typeof req.body?.otp === 'string' ? req.body.otp.trim() : ''
+    const { newPassword, confirmPassword } = req.body ?? {}
 
-  if (typeof newPassword !== 'string' || typeof confirmPassword !== 'string') {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.AUTH.NEW_PASSWORD_REQUIRED })
-  }
+    if (!target || !isValidEmail(target)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Please enter a valid email address.' })
+    }
+    if (!/^\d{6}$/.test(otp)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Enter the 6-digit OTP sent to your email.' })
+    }
+    if (typeof newPassword !== 'string' || typeof confirmPassword !== 'string') {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.AUTH.NEW_PASSWORD_REQUIRED })
+    }
+    if (newPassword !== confirmPassword) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.AUTH.PASSWORDS_DO_NOT_MATCH })
+    }
+    const weakness = passwordStrengthError(newPassword)
+    if (weakness) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: weakness })
+    }
 
-  if (newPassword !== confirmPassword) {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.AUTH.PASSWORDS_DO_NOT_MATCH })
-  }
+    const user = await findActiveUserByEmail(target)
+    const challenge = user
+      ? await OtpChallenge.findOne({
+          target,
+          purpose: 'password_reset',
+          expires_at: { $gt: new Date() },
+        }).sort({ created_at: -1 })
+      : null
 
-  if (newPassword.length < 8 || Buffer.byteLength(newPassword, 'utf8') > 72) {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({
-      message: MESSAGES.AUTH.PASSWORD_LENGTH_ERROR,
+    if (!user || !challenge) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid or expired OTP.' })
+    }
+
+    if ((challenge.attempts || 0) >= OTP_MAX_ATTEMPTS) {
+      await OtpChallenge.deleteOne({ _id: challenge._id })
+      return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
+        message: 'Too many failed OTP attempts. Please request a new code.',
+      })
+    }
+
+    const valid = verifyOtpHash({
+      code: otp,
+      target,
+      purpose: 'password_reset',
+      expectedHash: challenge.code_hash,
     })
+
+    if (!valid) {
+      challenge.attempts = (challenge.attempts || 0) + 1
+      await challenge.save()
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid OTP.' })
+    }
+
+    await OtpChallenge.deleteOne({ _id: challenge._id })
+
+    user.password_hash = await bcrypt.hash(newPassword, 12)
+    user.set('audit_trail.modified_at', new Date())
+    await user.save()
+
+    await Session.deleteMany({ user_id: user._id }).catch(() => null)
+
+    return res.status(HTTP_STATUS.OK).json({ message: MESSAGES.AUTH.PASSWORD_RESET_SUCCESS })
+  } catch (error) {
+    console.error('Reset password error:', error)
+    return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to reset password.' })
   }
-
-  const user = await findActiveUserByResetIdentity(email, userID)
-  if (!user) {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.AUTH.RESET_IDENTITY_ERROR })
-  }
-
-  user.password_hash = await bcrypt.hash(newPassword, 12)
-  user.set('audit_trail.modified_at', new Date())
-  await user.save()
-
-  return res.status(HTTP_STATUS.OK).json({ message: MESSAGES.AUTH.PASSWORD_RESET_SUCCESS })
 }
 
 const profileSpec = {
@@ -478,6 +555,5 @@ export async function logout(req, res) {
   }
   res.clearCookie(ACCESS_COOKIE, cookieBaseOpts)
   res.clearCookie(REFRESH_COOKIE, cookieBaseOpts)
-  res.clearCookie(LEGACY_COOKIE, cookieBaseOpts)
   res.status(HTTP_STATUS.NO_CONTENT).end()
 }

@@ -17,6 +17,7 @@ import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../u
 const DAY_MS = 24 * 60 * 60 * 1000
 const RISK_THRESHOLD = 0.8
 const num = (value) => (value == null ? 0 : Number(value.toString()))
+const roundMoney = (value) => Math.round(Number(value) * 100) / 100
 const money = (val) => '₹' + Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -534,6 +535,68 @@ export async function approveTransaction(req, res) {
   }
 }
 
+async function recalculateLaterBalances(cancelledTx) {
+  const custId = cancelledTx.customer_id?._id || cancelledTx.customer_id
+  const schId = cancelledTx.scheme_id?._id || cancelledTx.scheme_id
+  if (!custId || !schId || !cancelledTx.collect_date) return
+
+  const laterTxs = await Transaction.find({
+    customer_id: custId,
+    scheme_id: schId,
+    transaction_status: { $ne: 'C' },
+    $or: [
+      { collect_date: { $gt: cancelledTx.collect_date } },
+      { collect_date: cancelledTx.collect_date, _id: { $gt: cancelledTx._id } },
+    ],
+  })
+    .sort({ collect_date: 1, _id: 1 })
+    .select('_id transact_type transact_amt')
+    .lean()
+
+  if (laterTxs.length === 0) return
+
+  const priorTx = await Transaction.findOne({
+    customer_id: custId,
+    scheme_id: schId,
+    transaction_status: { $ne: 'C' },
+    $or: [
+      { collect_date: { $lt: cancelledTx.collect_date } },
+      { collect_date: cancelledTx.collect_date, _id: { $lt: cancelledTx._id } },
+    ],
+  })
+    .sort({ collect_date: -1, _id: -1 })
+    .select('balance_snapshot.new_balance')
+    .lean()
+
+  let runningBal = 0
+  if (priorTx && priorTx.balance_snapshot?.new_balance != null) {
+    runningBal = roundMoney(num(priorTx.balance_snapshot.new_balance))
+  } else {
+    const custScheme = await CustomerScheme.findOne({ customer_id: custId, scheme_id: schId })
+      .select('scheme_opening_amount')
+      .lean()
+    runningBal = custScheme?.scheme_opening_amount != null ? roundMoney(num(custScheme.scheme_opening_amount)) : 0
+  }
+
+  const ops = laterTxs.map((tx) => {
+    const amt = roundMoney(num(tx.transact_amt))
+    const openingBal = runningBal
+    const newBalance =
+      tx.transact_type === 'D'
+        ? roundMoney(openingBal + amt)
+        : Math.max(roundMoney(openingBal - amt), 0)
+    runningBal = newBalance
+    return {
+      updateOne: {
+        filter: { _id: tx._id },
+        update: { $set: { 'balance_snapshot.opening_bal': openingBal, 'balance_snapshot.new_balance': newBalance } },
+      },
+    }
+  })
+
+  await Transaction.bulkWrite(ops)
+}
+
 export async function cancelTransaction(req, res) {
   try {
     const bank = await findOwnBank(req, res)
@@ -563,6 +626,8 @@ export async function cancelTransaction(req, res) {
     if (!updated) {
       return res.status(HTTP_STATUS.CONFLICT).json({ message: MESSAGES.TRANSACTION.NOT_FOUND_OR_CANCELLED })
     }
+
+    await recalculateLaterBalances(updated)
 
     await AuditLog.create({
       collection_name: 'transactions',

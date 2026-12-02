@@ -28,11 +28,11 @@ export async function getCurrentUser() {
   return data.user
 }
 
-export const verifyPasswordReset = (email, userID) =>
-  post('/api/auth/password-reset/verify', { email, userID })
+export const verifyPasswordReset = (email) =>
+  post('/api/auth/password-reset/verify', { email })
 
-export const resetPassword = (email, userID, newPassword, confirmPassword) =>
-  post('/api/auth/password-reset', { email, userID, newPassword, confirmPassword })
+export const resetPassword = (email, otp, newPassword, confirmPassword) =>
+  post('/api/auth/password-reset', { email, otp, newPassword, confirmPassword })
 
 export const logoutUser = () => post('/api/auth/logout', {})
 

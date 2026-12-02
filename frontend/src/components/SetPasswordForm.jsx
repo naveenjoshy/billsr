@@ -1,14 +1,8 @@
 import { useState } from 'react'
 import passwordIcon from '../assets/password-icon.svg'
 import FormField from './FormField'
-
-const RULES = [
-  { label: 'At least 8 characters', test: (value) => value.length >= 8 },
-  { label: 'A capital letter', test: (value) => /[A-Z]/.test(value) },
-  { label: 'A small letter', test: (value) => /[a-z]/.test(value) },
-  { label: 'A number', test: (value) => /[0-9]/.test(value) },
-  { label: 'A symbol', test: (value) => /[^A-Za-z0-9\s]/.test(value) },
-]
+import PasswordRulesList from './PasswordRulesList'
+import { isStrongPassword } from '../utils/passwordRules'
 
 export default function SetPasswordForm({ user, onSubmit, onCancel }) {
   const [newPassword, setNewPassword] = useState('')
@@ -16,7 +10,7 @@ export default function SetPasswordForm({ user, onSubmit, onCancel }) {
   const [statusMessage, setStatusMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const strong = RULES.every((rule) => rule.test(newPassword)) && !/\s/.test(newPassword)
+  const strong = isStrongPassword(newPassword)
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -74,13 +68,7 @@ export default function SetPasswordForm({ user, onSubmit, onCancel }) {
           />
         </FormField>
 
-        <ul className="password-rules" aria-label="Password requirements">
-          {RULES.map((rule) => (
-            <li className={rule.test(newPassword) ? 'is-met' : ''} key={rule.label}>
-              {rule.test(newPassword) ? '✓' : '•'} {rule.label}
-            </li>
-          ))}
-        </ul>
+        <PasswordRulesList password={newPassword} />
 
         {statusMessage && (
           <p aria-live="polite" className="form-status reset-status">{statusMessage}</p>

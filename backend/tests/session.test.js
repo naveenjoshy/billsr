@@ -3,12 +3,17 @@ import assert from 'node:assert/strict'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import mongoose from 'mongoose'
-import { login, logout } from '../controllers/auth.controller.js'
+import { login, logout, resetPassword, verifyPasswordReset } from '../controllers/auth.controller.js'
+import { loginLimiter } from '../routes/auth.routes.js'
 import { requireAuth } from '../middleware/auth.js'
+import { OtpChallenge } from '../models/OtpChallenge.js'
 import { Session, SESSION_INACTIVITY_MS } from '../models/Session.js'
 import { User } from '../models/User.js'
+import { hashOtpCode } from '../utils/otp.js'
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret_for_unit_tests'
+process.env.NODE_ENV = 'development'
+process.env.OTP_DEV_LOG = 'true'
 
 function createMockRes() {
   const cookies = {}
@@ -69,7 +74,7 @@ describe('session management', () => {
       is_active: true,
       first_login_at: new Date(),
       password_hash: passwordHash,
-      async save() {},
+      async save() { },
     }))
 
     const deleteMock = t.mock.method(Session, 'deleteOne', async () => ({ deletedCount: 1 }))
@@ -95,7 +100,7 @@ describe('session management', () => {
       SESSION_INACTIVITY_MS,
     )
 
-    for (const cookieName of ['accessToken', 'token', 'refreshToken']) {
+    for (const cookieName of ['accessToken', 'refreshToken']) {
       const c = res.cookies[cookieName]
       assert.ok(c, `Expected cookie ${cookieName}`)
       assert.equal(c.opts.httpOnly, true)
@@ -136,7 +141,7 @@ describe('session management', () => {
     })
     assert.equal(calledNextExpired, false)
     assert.equal(expiredRes.statusCode, 401)
-    assert.equal(expiredRes.cleared.length, 3)
+    assert.equal(expiredRes.cleared.length, 2)
   })
 
   it('destroys server-side session and clears all cookies on logout', async (t) => {
@@ -155,12 +160,112 @@ describe('session management', () => {
     assert.deepEqual(deleteMock.mock.calls[0].arguments[0], { session_id: sid })
     assert.deepEqual(
       res.cleared.map((c) => c.name),
-      ['accessToken', 'refreshToken', 'token'],
+      ['accessToken', 'refreshToken'],
     )
     for (const c of res.cleared) {
       assert.equal(c.opts.httpOnly, true)
       assert.equal(c.opts.secure, true)
       assert.equal(c.opts.sameSite, 'strict')
     }
+  })
+
+  it('sends an email OTP for password reset and requires a valid OTP to set the new password', async (t) => {
+    const userId = new mongoose.Types.ObjectId()
+    const email = 'user@example.com'
+    let savedPasswordHash = null
+    let userSaved = false
+    const userDoc = {
+      _id: userId,
+      email,
+      is_active: true,
+      password_hash: 'old_hash',
+      set() { },
+      async save() {
+        userSaved = true
+        savedPasswordHash = this.password_hash
+      },
+    }
+
+    t.mock.method(User, 'findOne', async () => userDoc)
+    t.mock.method(OtpChallenge, 'findOne', () => ({
+      sort() { return this },
+      lean: async () => null,
+    }))
+    t.mock.method(OtpChallenge, 'deleteMany', async () => ({ deletedCount: 0 }))
+    const createChallengeMock = t.mock.method(OtpChallenge, 'create', async (doc) => doc)
+
+    const verifyRes = createMockRes()
+    await verifyPasswordReset({ body: { email } }, verifyRes)
+
+    assert.equal(verifyRes.statusCode, 200)
+    assert.equal(createChallengeMock.mock.callCount(), 1)
+    assert.equal(createChallengeMock.mock.calls[0].arguments[0].purpose, 'password_reset')
+
+    // Now test resetPassword with wrong OTP vs valid OTP
+    const validCode = '123456'
+    const challengeDoc = {
+      _id: new mongoose.Types.ObjectId(),
+      target: email,
+      purpose: 'password_reset',
+      code_hash: hashOtpCode({ code: validCode, target: email, purpose: 'password_reset' }),
+      attempts: 0,
+      async save() { },
+    }
+
+    OtpChallenge.findOne.mock.mockImplementation(() => ({
+      sort: async () => challengeDoc,
+    }))
+    const deleteChallengeMock = t.mock.method(OtpChallenge, 'deleteOne', async () => ({ deletedCount: 1 }))
+    const deleteSessionsMock = t.mock.method(Session, 'deleteMany', async () => ({ deletedCount: 1 }))
+
+    const badResetRes = createMockRes()
+    await resetPassword(
+      { body: { email, otp: '000000', newPassword: 'NewPass@123', confirmPassword: 'NewPass@123' } },
+      badResetRes,
+    )
+    assert.equal(badResetRes.statusCode, 400)
+    assert.equal(userSaved, false)
+
+    const okResetRes = createMockRes()
+    await resetPassword(
+      { body: { email, otp: validCode, newPassword: 'NewPass@123', confirmPassword: 'NewPass@123' } },
+      okResetRes,
+    )
+    assert.equal(okResetRes.statusCode, 200)
+    assert.equal(userSaved, true)
+    assert.equal(await bcrypt.compare('NewPass@123', savedPasswordHash), true)
+    assert.equal(deleteChallengeMock.mock.callCount(), 1)
+    assert.equal(deleteSessionsMock.mock.callCount(), 1)
+  })
+
+  it('rate limits login attempts after 10 requests with 429', async () => {
+    const runLimiter = () =>
+      new Promise((resolve) => {
+        const req = {
+          ip: '203.0.113.99',
+          headers: {},
+          app: { get: () => false },
+        }
+        const res = {
+          statusCode: 200,
+          headers: {},
+          body: null,
+          setHeader(k, v) { this.headers[k] = v },
+          status(code) { this.statusCode = code; return this },
+          json(payload) { this.body = payload; resolve({ statusCode: this.statusCode, nextCalled: false, body: payload }); return this },
+          send(payload) { this.body = payload; resolve({ statusCode: this.statusCode, nextCalled: false, body: payload }); return this },
+        }
+        loginLimiter(req, res, () => resolve({ statusCode: 200, nextCalled: true }))
+      })
+
+    for (let i = 0; i < 10; i++) {
+      const r = await runLimiter()
+      assert.equal(r.nextCalled, true, `Request ${i + 1} should pass`)
+    }
+
+    const blocked = await runLimiter()
+    assert.equal(blocked.nextCalled, false)
+    assert.equal(blocked.statusCode, 429)
+    assert.match(blocked.body.message, /Too many login attempts/i)
   })
 })

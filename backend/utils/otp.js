@@ -7,6 +7,7 @@ export const OTP_PURPOSES = [
   'bank_onboard',
   'agent_onboard',
   'user_email_change',
+  'password_reset',
 ]
 export const OTP_MAX_ATTEMPTS = 5
 export const OTP_RESEND_COOLDOWN_SECONDS = 30

@@ -66,10 +66,6 @@ app.get('/health', (req, res) => {
   });
 });
 
-// App Router Placeholders (Uncomment once routes are initialized)
-// import authRoutes from './routes/auth.js';
-// app.use('/api/auth', authRoutes);
-
 // ==========================================
 // CATCH-ALL ERROR HANDLING ENGINE
 // ==========================================
@@ -86,7 +82,11 @@ app.use((req, res, next) => {
 
 // Global Fallback execution crash barrier
 app.use((err, req, res, _next) => {
-  const statusCode = res.statusCode === HTTP_STATUS.OK ? HTTP_STATUS.INTERNAL_SERVER_ERROR : res.statusCode;
+  const statusCode = err?.type === 'entity.parse.failed'
+    ? HTTP_STATUS.BAD_REQUEST
+    : res.statusCode === HTTP_STATUS.OK
+      ? HTTP_STATUS.INTERNAL_SERVER_ERROR
+      : res.statusCode;
   const isProd = process.env.NODE_ENV === 'production';
   const safeMessage = err?.type === 'entity.parse.failed'
     ? 'Invalid JSON payload'
@@ -111,11 +111,13 @@ const server = app.listen(PORT, '0.0.0.0', () => {
 });
 
 // Handle graceful termination process signals
-process.on('SIGINT', () => {
-  console.log('SIGINT signal received: closing HTTP server and database connections');
-  server.close(async () => {
-    await mongoose.connection.close();
-    console.log('HTTP server and database connections successfully closed');
-    process.exit(0);
+['SIGINT', 'SIGTERM'].forEach((signal) => {
+  process.once(signal, () => {
+    console.log(`${signal} signal received: closing HTTP server and database connections`);
+    server.close(async () => {
+      await mongoose.connection.close();
+      console.log('HTTP server and database connections successfully closed');
+      process.exit(0);
+    });
   });
 });
