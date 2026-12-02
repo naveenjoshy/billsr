@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import './BankHomePage.css'
 import BankShell from '../components/BankShell'
 import BankPagination from '../components/BankPagination'
+import { useToast } from '../context/ToastContext'
 import { money } from '../components/bankShellUtils'
 import { formatDateDDMMYYYY } from '../utils/dateFormat'
 import {
@@ -38,6 +39,7 @@ const formatTxTime = (dateStr) => {
 }
 
 export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavigate }) {
+  const { toast } = useToast()
   const todayStr = getTodayLocalDate()
   const [dashboard, setDashboard] = useState(null)
   const [dashboardError, setDashboardError] = useState('')
@@ -47,7 +49,6 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
   const [page, setPage] = useState(1)
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
-  const [notice, setNotice] = useState('')
   const [approvingId, setApprovingId] = useState(null)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [selectedDate, setSelectedDate] = useState(todayStr)
@@ -84,9 +85,9 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
     try {
       await Promise.all([loadTransactions(), loadDashboard()])
       broadcastCancellationsChanged()
-      setNotice('Live transactions and metrics reloaded.')
+      toast.success('Live transactions and metrics reloaded.', 'Refreshed')
     } catch (error) {
-      setNotice(error?.message || 'Failed to refresh transactions.')
+      toast.error(error?.message || 'Failed to refresh transactions.', 'Refresh Failed')
     } finally {
       setIsRefreshing(false)
     }
@@ -114,10 +115,10 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
     setApprovingId(transaction._id)
     try {
       await approveTransaction(transaction._id)
-      setNotice(`${transaction.receiptNo} approved.`)
+      toast.success(`${transaction.receiptNo} approved.`, 'Approved')
       await Promise.all([loadTransactions(), loadDashboard()])
     } catch (error) {
-      setNotice(error.message)
+      toast.error(error.message, 'Approval Failed')
     } finally {
       setApprovingId(null)
     }
@@ -338,7 +339,6 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
             />
           </div>
 
-          {notice && <p className="bank-notice" role="status">{notice}</p>}
           {txError && (
             <p className="bank-error" role="alert">
               {txError} <button type="button" onClick={loadTransactions}>Retry</button>

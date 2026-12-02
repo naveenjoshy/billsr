@@ -858,7 +858,12 @@ export default function AgentCustomerOnboardingPage({
           <button
             type="button"
             className="onboard-submit-btn"
-            disabled={isSubmitting}
+            disabled={isSubmitting || (Boolean(email.trim()) && !emailVerificationToken)}
+            title={
+              Boolean(email.trim()) && !emailVerificationToken
+                ? 'Complete Email OTP verification to enable saving'
+                : undefined
+            }
             onClick={handleSubmit}
             data-node-id="4:2799"
           >

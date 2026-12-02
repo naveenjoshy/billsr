@@ -2,7 +2,7 @@ import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 
-const roundMoney = (value) => Math.round(Number(value) * 100) / 100
+export const roundMoney = (value) => Math.round(Number(value) * 100) / 100
 
 /** Month an entry belongs to, in local time, e.g. "2026-12". */
 export const monthKey = (date) => {
@@ -14,12 +14,14 @@ export const monthKey = (date) => {
 export const startsNewCycle = (prevDate, nextDate, resetMonthly) =>
   Boolean(resetMonthly && prevDate && monthKey(prevDate) !== monthKey(nextDate))
 
+/** Balance after one entry: a deposit (D) adds, a withdrawal (W) subtracts and never goes below 0. */
+export const applyEntry = (bal, t) => {
+  const amt = roundMoney(t.transact_amt)
+  return t.transact_type === 'D' ? roundMoney(bal + amt) : Math.max(roundMoney(bal - amt), 0)
+}
+
 /** Applies deposits (D) and withdrawals (W) in order, starting from `opening`. */
-export const replayBalance = (txs, opening) =>
-  txs.reduce((bal, t) => {
-    const amt = roundMoney(t.transact_amt)
-    return t.transact_type === 'D' ? roundMoney(bal + amt) : Math.max(roundMoney(bal - amt), 0)
-  }, roundMoney(opening))
+export const replayBalance = (txs, opening) => txs.reduce(applyEntry, roundMoney(opening))
 
 /**
  * Opening balance for a customer's report period.

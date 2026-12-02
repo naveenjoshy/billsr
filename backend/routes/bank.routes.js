@@ -18,6 +18,8 @@ import {
   setAgentSuspension,
   updateAgent,
   updateAgentLimit,
+  approveAgentUpdate,
+  rejectAgentUpdate,
   updateScheme,
   getPendingCustomerApprovalsCount,
   listBankCustomers,
@@ -42,6 +44,8 @@ router.get('/agents', listAgents)
 router.post('/agents', validateAddAgent, createAgent)
 router.put('/agents/:id', validateUpdateAgent, updateAgent)
 router.put('/agents/:id/limit', bankSchemas.updateAgentLimit, updateAgentLimit)
+router.post('/agents/:id/approve-update', bankSchemas.approveAgentUpdate, approveAgentUpdate)
+router.post('/agents/:id/reject-update', bankSchemas.rejectAgentUpdate, rejectAgentUpdate)
 router.put('/agents/:id/status', bankSchemas.setAgentSuspension, setAgentSuspension)
 router.post('/agents/:id/suspension', bankSchemas.setAgentSuspension, setAgentSuspension)
 router.get('/agents/:id/customers', listAgentCustomers)

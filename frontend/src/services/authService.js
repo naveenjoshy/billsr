@@ -1,4 +1,4 @@
-import { get, patch, post } from './apiClient'
+import { api, get, patch, post } from './apiClient'
 
 export async function loginUser(emailOrUsername, password) {
   const data = await post('/api/auth/login', {
@@ -11,21 +11,20 @@ export async function loginUser(emailOrUsername, password) {
 }
 
 export async function getCurrentUser() {
-  let response
   try {
-    response = await fetch('/api/auth/me', { credentials: 'include' })
-  } catch {
-    throw new Error('Unable to verify the current session. Please sign in.')
+    const { data } = await api.get('/api/auth/me')
+    if (!data?.user) throw new Error('Invalid response from server')
+    return data.user
+  } catch (err) {
+    if (err?.response?.status === 401) return null
+    if (err?.response?.data?.message) {
+      throw new Error(err.response.data.message, { cause: err })
+    }
+    if (err instanceof Error && err.message === 'Invalid response from server') {
+      throw err
+    }
+    throw new Error('Unable to verify the current session. Please sign in.', { cause: err })
   }
-
-  if (response.status === 401) return null
-
-  const data = await response.json().catch(() => null)
-  if (!response.ok) {
-    throw new Error(data?.message || 'Unable to verify the current session. Please sign in.')
-  }
-  if (!data?.user) throw new Error('Invalid response from server')
-  return data.user
 }
 
 export const sendPasswordResetOtp = (email) =>
@@ -37,8 +36,7 @@ export const resetPassword = (email, otp, newPassword, confirmPassword) =>
 export const logoutUser = () => post('/api/auth/logout', {})
 
 export async function updateProfile(payload) {
-  const data = await patch('/api/auth/profile', payload)
-  return data.user
+  return patch('/api/auth/profile', payload)
 }
 
 export async function setFirstPassword(newPassword, confirmPassword) {

@@ -76,14 +76,22 @@ export default function AgentHandoverPage({
   const [loading, setLoading] = useState(Boolean(defaultFrom && defaultTo && defaultFrom <= defaultTo))
   const [confirming, setConfirming] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
-  // Confirmed history record shown as a duplicate report (null = current report)
+  // Confirmed history record expanded inline below its date row
   const [viewingHistory, setViewingHistory] = useState(null)
+  // History record temporarily loaded into .ahp-print-area for thermal printing
+  const [printingHistory, setPrintingHistory] = useState(null)
   // Each print click bumps this counter; the effect prints once the report has rendered.
   const [printRequest, setPrintRequest] = useState(0)
 
   useEffect(() => {
     if (printRequest > 0) window.print()
   }, [printRequest])
+
+  useEffect(() => {
+    const handleAfterPrint = () => setPrintingHistory(null)
+    window.addEventListener('afterprint', handleAfterPrint)
+    return () => window.removeEventListener('afterprint', handleAfterPrint)
+  }, [])
 
   // ── Fetch summary ──────────────────────────────────────────────────────────
   const fetchSummary = useCallback(async () => {
@@ -148,6 +156,7 @@ export default function AgentHandoverPage({
       setConfirming(false)
     }
     setViewingHistory(null)
+    setPrintingHistory(null)
     setPrintRequest((n) => n + 1)
   }
 
@@ -164,23 +173,23 @@ export default function AgentHandoverPage({
     transactionCount: summary.transactionCount,
     dailyBreakdown: summary.dailyBreakdown,
   }
-  const historyReport = viewingHistory && {
+  const historyReport = printingHistory && {
     title: 'DUPLICATE HANDOVER REPORT',
-    periodFrom: displayFromDate(viewingHistory.from_date),
-    periodTo: displayFromDate(viewingHistory.to_date),
-    sigDate: displayFromDate(viewingHistory.to_date),
-    confirmedAt: viewingHistory.confirmed_at,
-    collected: viewingHistory.collected,
-    payouts: viewingHistory.payouts,
-    cashInHand: viewingHistory.cash_in_hand,
-    transactionCount: viewingHistory.transaction_count,
+    periodFrom: displayFromDate(printingHistory.from_date),
+    periodTo: displayFromDate(printingHistory.to_date),
+    sigDate: displayFromDate(printingHistory.to_date),
+    confirmedAt: printingHistory.confirmed_at,
+    collected: printingHistory.collected,
+    payouts: printingHistory.payouts,
+    cashInHand: printingHistory.cash_in_hand,
+    transactionCount: printingHistory.transaction_count,
     dailyBreakdown: [],
   }
   const report = summary ? (historyReport || currentReport) : null
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="ahp-root">
+    <div className={`ahp-root${popup ? ' ahp-root-popup' : ''}`}>
       {/* Header (hidden on print; the popup has its own title bar) */}
       {!popup && (
         <AgentHeader
@@ -365,18 +374,6 @@ export default function AgentHandoverPage({
       )}
       {/* ── End Print Area ────────────────────────────────────────────────── */}
 
-      {/* Duplicate report actions (screen only) */}
-      {viewingHistory && (
-        <div className="ahp-history-actions">
-          <button className="ahp-btn" onClick={() => setViewingHistory(null)}>
-            Back to current report
-          </button>
-          <button className="ahp-btn ahp-btn-confirm-print" onClick={() => setPrintRequest((n) => n + 1)}>
-            Print Duplicate Report
-          </button>
-        </div>
-      )}
-
       {/* ── Bottom screen controls ────────────────────────────────────────── */}
       <div className="ahp-screen-content">
         {/* Overlap warning (screen only) */}
@@ -402,25 +399,84 @@ export default function AgentHandoverPage({
         {summary && (summary.history ?? []).length > 0 && (
           <div className="ahp-history">
             <div className="ahp-section-label">Handover History</div>
-            {summary.history.map((h) => (
-              <button
-                type="button"
-                className={`ahp-history-item ${viewingHistory?._id === h._id ? 'is-active' : ''}`}
-                key={h._id ?? `${h.from_date}-${h.to_date}`}
-                onClick={() => setViewingHistory(h)}
-              >
-                <span className="ahp-history-field">
-                  <span className="ahp-history-label">Date</span>
-                  <span className="ahp-history-value">
-                    {displayFromDate(h.from_date)} – {displayFromDate(h.to_date)}
-                  </span>
-                </span>
-                <span className="ahp-history-field ahp-history-field-end">
-                  <span className="ahp-history-label">Amount</span>
-                  <span className="ahp-history-value">{money(h.cash_in_hand)}</span>
-                </span>
-              </button>
-            ))}
+            {summary.history.map((h) => {
+              const isOpen = viewingHistory?._id === h._id
+              return (
+                <div className={`ahp-history-card ${isOpen ? 'is-open' : ''}`} key={h._id ?? `${h.from_date}-${h.to_date}`}>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    className={`ahp-history-item ${isOpen ? 'is-active' : ''}`}
+                    onClick={() => setViewingHistory((prev) => (prev?._id === h._id ? null : h))}
+                  >
+                    <span className="ahp-history-field">
+                      <span className="ahp-history-label">Date</span>
+                      <span className="ahp-history-value">
+                        {displayFromDate(h.from_date)} – {displayFromDate(h.to_date)}
+                      </span>
+                    </span>
+                    <span className="ahp-history-field ahp-history-field-end">
+                      <span className="ahp-history-label">Amount</span>
+                      <span className="ahp-history-value">{money(h.cash_in_hand)}</span>
+                    </span>
+                  </button>
+
+                  {isOpen && (
+                    <div className="ahp-history-detail">
+                      <div className="ahp-row">
+                        <span className="ahp-row-label">Collected (Cash)</span>
+                        <span className="ahp-row-value ahp-green">{money(h.collected?.cash)}</span>
+                      </div>
+                      <div className="ahp-row">
+                        <span className="ahp-row-label">Collected (Transfer)</span>
+                        <span className="ahp-row-value ahp-green">{money(h.collected?.transfer)}</span>
+                      </div>
+                      <div className="ahp-row">
+                        <span className="ahp-row-label">Payouts (Cash)</span>
+                        <span className="ahp-row-value ahp-red">{money(h.payouts?.cash)}</span>
+                      </div>
+                      <div className="ahp-row">
+                        <span className="ahp-row-label">Payouts (Transfer)</span>
+                        <span className="ahp-row-value ahp-red">{money(h.payouts?.transfer)}</span>
+                      </div>
+                      <div className="ahp-row ahp-row-total">
+                        <span className="ahp-row-label">Cash Handed Over</span>
+                        <span className="ahp-row-value">{money(h.cash_in_hand)}</span>
+                      </div>
+                      <div className="ahp-row ahp-row-meta">
+                        <span className="ahp-row-label">Transactions</span>
+                        <span className="ahp-row-value">{h.transaction_count ?? 0}</span>
+                      </div>
+                      {h.confirmed_at && (
+                        <div className="ahp-row ahp-row-meta">
+                          <span className="ahp-row-label">Confirmed</span>
+                          <span className="ahp-row-value">{formatDateTimeDDMMYYYY(h.confirmed_at)}</span>
+                        </div>
+                      )}
+                      <div className="ahp-history-actions">
+                        <button
+                          type="button"
+                          className="ahp-btn"
+                          onClick={() => setViewingHistory(null)}
+                        >
+                          Close
+                        </button>
+                        <button
+                          type="button"
+                          className="ahp-btn ahp-btn-confirm-print"
+                          onClick={() => {
+                            setPrintingHistory(h)
+                            setPrintRequest((n) => n + 1)
+                          }}
+                        >
+                          Print Duplicate Report
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
           </div>
         )}
       </div>

@@ -80,16 +80,18 @@
   border: 1px solid var(--ahp-border);
   border-radius: var(--ahp-radius);
   padding: 16px;
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  align-items: start;
   box-shadow: var(--ahp-shadow);
 }
 
 .ahp-date-field {
-  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .ahp-date-label {
@@ -101,6 +103,9 @@
 }
 
 .ahp-date-input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   border: 1.5px solid var(--ahp-border);
   border-radius: var(--ahp-radius-sm);
   padding: 8px 10px;
@@ -109,6 +114,59 @@
   background: var(--ahp-bg);
   outline: none;
   transition: border-color 0.15s;
+}
+
+.ahp-root-popup {
+  min-height: 0;
+  background: transparent;
+}
+
+.ahp-root-popup .ahp-controls-top {
+  padding: 0;
+}
+
+.ahp-root-popup .ahp-print-area {
+  margin: 12px 0 0;
+}
+
+.ahp-root-popup .ahp-screen-content {
+  padding: 12px 0 4px;
+}
+
+.ahp-root-popup .ahp-history {
+  padding: 0;
+}
+
+.ahp-root-popup .ahp-overlap-warning {
+  margin: 10px 0 0;
+}
+
+@media (max-width: 480px) {
+  .ahp-date-card {
+    grid-template-columns: 1fr;
+    padding: 12px;
+  }
+
+  .ahp-top-actions,
+  .ahp-history-actions {
+    flex-direction: column;
+  }
+
+  .ahp-cash-in-hand {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .ahp-sig-row {
+    gap: 14px;
+  }
+}
+
+/* Stack From/To below 640px so the two date inputs cannot run past the card on phones. */
+@media (max-width: 640px) {
+  .ahp-date-card {
+    grid-template-columns: 1fr;
+  }
 }
 
 .ahp-date-input:focus {
@@ -341,25 +399,39 @@
   padding: 16px;
 }
 
+.ahp-history-card {
+  margin-bottom: 10px;
+  border: 1px solid var(--ahp-border);
+  border-radius: var(--ahp-radius-sm);
+  background: var(--ahp-card-bg);
+  overflow: hidden;
+}
+
+.ahp-history-card.is-open {
+  border-color: var(--ahp-accent);
+}
+
 .ahp-history-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
   width: 100%;
-  margin-bottom: 10px;
   padding: 12px 14px;
-  border: 1px solid var(--ahp-border);
-  border-radius: var(--ahp-radius-sm);
-  background: var(--ahp-card-bg);
+  border: none;
+  background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.ahp-history-item.is-active {
-  border-color: var(--ahp-accent);
+.ahp-history-detail {
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--ahp-border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .ahp-history-field {
@@ -387,7 +459,12 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 0 16px 16px;
+  margin-top: 10px;
+}
+
+.ahp-history-actions .ahp-btn {
+  flex: 1;
+  padding: 10px 14px;
 }
 
 @media print {

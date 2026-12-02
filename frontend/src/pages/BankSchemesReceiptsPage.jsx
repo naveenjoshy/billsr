@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import BankShell from '../components/BankShell'
+import { useToast } from '../context/ToastContext'
 import {
   createBankScheme,
   deleteBankScheme,
@@ -188,11 +189,11 @@ function ThermalPaperSlip({
 }
 
 export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedOut, onNavigate }) {
+  const { toast } = useToast()
   const [dashboard, setDashboard] = useState(null)
   const [schemes, setSchemes] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState(null)
 
   // Configuration Modal State
   const [isFormOpen, setIsFormOpen] = useState(false)
@@ -333,7 +334,7 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!formName.trim()) {
-      setNotice({ type: 'error', text: 'Scheme name cannot be empty.' })
+      toast.error('Scheme name cannot be empty.', 'Validation Error')
       return
     }
 
@@ -352,15 +353,15 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
     try {
       if (editingSchemeId) {
         const res = await updateBankScheme(editingSchemeId, payload)
-        setNotice({ type: 'success', text: res.message || 'Scheme updated successfully.' })
+        toast.success(res.message || 'Scheme updated successfully.', 'Scheme Updated')
       } else {
         const res = await createBankScheme(payload)
-        setNotice({ type: 'success', text: res.message || 'New scheme configured successfully.' })
+        toast.success(res.message || 'New scheme configured successfully.', 'Scheme Created')
       }
       closeForm()
       await loadData()
     } catch (err) {
-      setNotice({ type: 'error', text: err.message || 'Operation failed.' })
+      toast.error(err.message || 'Operation failed.', 'Error')
     } finally {
       setSaving(false)
     }
@@ -372,10 +373,10 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
     }
     try {
       const res = await deleteBankScheme(scheme._id)
-      setNotice({ type: 'success', text: res.message || `Scheme "${scheme.scheme_name}" deleted.` })
+      toast.success(res.message || `Scheme "${scheme.scheme_name}" deleted.`, 'Scheme Deleted')
       await loadData()
     } catch (err) {
-      setNotice({ type: 'error', text: err.message || 'Failed to delete scheme.' })
+      toast.error(err.message || 'Failed to delete scheme.', 'Error')
     }
   }
 
@@ -383,13 +384,13 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
     const nextStatus = scheme.status === 'A' ? 'S' : 'A'
     try {
       await updateBankScheme(scheme._id, { status: nextStatus })
-      setNotice({
-        type: 'success',
-        text: `Scheme "${scheme.scheme_name}" marked as ${nextStatus === 'A' ? 'Active' : 'Suspended'}.`,
-      })
+      toast.success(
+        `Scheme "${scheme.scheme_name}" marked as ${nextStatus === 'A' ? 'Active' : 'Suspended'}.`,
+        'Status Updated',
+      )
       await loadData()
     } catch (err) {
-      setNotice({ type: 'error', text: err.message || 'Failed to toggle scheme status.' })
+      toast.error(err.message || 'Failed to toggle scheme status.', 'Error')
     }
   }
 
@@ -446,16 +447,6 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
             </button>
           </div>
         </div>
-
-        {/* Notice alert */}
-        {notice && (
-          <div className={`schemes-notice ${notice.type}`} role="alert">
-            <span>{notice.text}</span>
-            <button type="button" className="notice-close" onClick={() => setNotice(null)}>
-              ✕
-            </button>
-          </div>
-        )}
 
         {/* Existing Schemes Table Card */}
         <div className="schemes-table-card">

@@ -1,13 +1,43 @@
 import { request } from './apiClient'
+import {
+  applyOutboxToAgentHome,
+  generateClientTxId,
+  listOfflineTransactions,
+  loadAgentHomeSnapshot,
+  saveAgentHomeSnapshot,
+} from '../utils/offlineCollections'
 
-export const getAgentHome = () => request('/api/agent/home')
+export const getAgentHome = async () => {
+  try {
+    const data = await request('/api/agent/home')
+    await saveAgentHomeSnapshot(data?.agent, data)
+    const outbox = await listOfflineTransactions(data?.agent)
+    return applyOutboxToAgentHome(data, outbox)
+  } catch (err) {
+    if (err instanceof Error && err.message === 'Server unreachable') {
+      const snapshot = await loadAgentHomeSnapshot()
+      if (snapshot?.data) {
+        const outbox = await listOfflineTransactions(snapshot.data?.agent)
+        return {
+          ...applyOutboxToAgentHome(snapshot.data, outbox),
+          _offlineCachedAt: snapshot.updatedAt,
+        }
+      }
+    }
+    throw err
+  }
+}
+
 export const getAgentLedger = (date) =>
   request(`/api/agent/ledger${date ? `?date=${encodeURIComponent(date)}` : ''}`)
 export const getAgentTransaction = (id) => request(`/api/agent/transactions/${id}`)
 export const createAgentTransaction = (data) =>
   request('/api/agent/transact', {
     method: 'POST',
-    body: JSON.stringify(data),
+    body: JSON.stringify({
+      ...data,
+      clientTxId: data?.clientTxId || generateClientTxId(),
+    }),
   })
 
 export const onboardCustomer = (data) =>

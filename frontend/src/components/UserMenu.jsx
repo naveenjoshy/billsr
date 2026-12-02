@@ -6,12 +6,33 @@ import EmailOtpVerify from './EmailOtpVerify'
 import './UserMenu.css'
 
 function EditProfileModal({ user, onClose, onSaved }) {
-  const [form, setForm] = useState({ name: user.name ?? '', email: user.email ?? '', currentPassword: '' })
+  const [form, setForm] = useState({
+    name: user.name ?? '',
+    email: user.email ?? '',
+    phone: user.phone ?? '',
+    address: user.address ?? '',
+    bankName: user.bankName ?? '',
+    agentIdType: user.agentIdType ?? '',
+    agentIdNumber: user.agentIdNumber ?? '',
+    currentPassword: '',
+  })
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
   const [emailVerificationToken, setEmailVerificationToken] = useState('')
   const emailChanged = form.email.trim().toLowerCase() !== (user.email ?? '').toLowerCase()
+  const isAgent = user.role === 'Agent'
+  const isBank = user.role === 'Bank'
+  const hasChanges =
+    form.name.trim() !== (user.name ?? '').trim() ||
+    emailChanged ||
+    ((isAgent || isBank) &&
+      (form.phone.trim() !== (user.phone ?? '').trim() ||
+        form.address.trim() !== (user.address ?? '').trim())) ||
+    (isBank && form.bankName.trim() !== (user.bankName ?? '').trim()) ||
+    (isAgent &&
+      (form.agentIdType.trim() !== (user.agentIdType ?? '').trim() ||
+        form.agentIdNumber.trim() !== (user.agentIdNumber ?? '').trim()))
 
   const validateForm = (currentForm) => {
     const found = {}
@@ -20,6 +41,14 @@ function EditProfileModal({ user, onClose, onSaved }) {
 
     const emailErr = validateEmail(currentForm.email)
     if (emailErr) found['profile.email'] = emailErr
+
+    if ((isAgent || isBank) && currentForm.phone.trim()) {
+      const digits = currentForm.phone.replace(/\D/g, '')
+      const tenDigits = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits
+      if (!/^[6-9]\d{9}$/.test(tenDigits)) {
+        found['profile.phone'] = 'Phone number must be a valid 10-digit mobile number'
+      }
+    }
 
     const isEmailChanged = currentForm.email.trim().toLowerCase() !== (user.email ?? '').toLowerCase()
     if (isEmailChanged && !currentForm.currentPassword) {
@@ -66,8 +95,8 @@ function EditProfileModal({ user, onClose, onSaved }) {
   const submit = async (event) => {
     event.preventDefault()
     const found = validateForm(form)
-    if (emailChanged && !found['profile.email'] && !emailVerificationToken) {
-      found['profile.email'] = 'Please verify your new email address with OTP'
+    if (!found['profile.email'] && !emailVerificationToken) {
+      found['profile.email'] = 'Please verify your email address with OTP before saving'
     }
     setErrors(found)
     setFormError('')
@@ -75,12 +104,26 @@ function EditProfileModal({ user, onClose, onSaved }) {
 
     setSaving(true)
     try {
-      const payload = { name: form.name, email: form.email }
+      const payload = {
+        name: form.name,
+        email: form.email,
+        emailVerificationToken,
+      }
+      if (isAgent) {
+        if (form.phone.trim()) payload.phone = form.phone.trim()
+        if (form.address.trim()) payload.address = form.address.trim()
+        payload.agentIdType = form.agentIdType.trim()
+        payload.agentIdNumber = form.agentIdNumber.trim()
+      } else if (isBank) {
+        if (form.bankName.trim()) payload.bankName = form.bankName.trim()
+        if (form.phone.trim()) payload.phone = form.phone.trim()
+        if (form.address.trim()) payload.address = form.address.trim()
+      }
       if (emailChanged) {
         payload.currentPassword = form.currentPassword
-        payload.emailVerificationToken = emailVerificationToken
       }
-      onSaved(await updateProfile(payload))
+      const res = await updateProfile(payload)
+      onSaved(res.user, res)
     } catch (error) {
       setErrors(error.fieldErrors ?? {})
       setFormError(error.message)
@@ -107,13 +150,27 @@ function EditProfileModal({ user, onClose, onSaved }) {
     <div className="um-backdrop" role="presentation">
       <form aria-labelledby="um-edit-title" aria-modal="true" className="um-modal" noValidate onSubmit={submit} role="dialog">
         <h2 id="um-edit-title">Edit user details</h2>
+        {isAgent && user.pendingUpdate && (
+          <p className="um-pending-note" role="status">
+            Pending bank approval for your previous profile update request.
+          </p>
+        )}
         <label className="um-field">
           <span>User ID</span>
           <input disabled value={user.userID ?? ''} />
         </label>
+        <label className="um-field">
+          <span>Role</span>
+          <input disabled value={user.role ?? ''} />
+        </label>
+        {isBank && field('bankName', 'Bank Name', { maxLength: 160 })}
         {field('name', 'Name', { maxLength: 120 })}
         {field('email', 'Email', { type: 'email', maxLength: 254, autoComplete: 'off' })}
-        {emailChanged && (
+        {(isAgent || isBank) && field('phone', 'Phone Number', { type: 'tel', maxLength: 16 })}
+        {(isAgent || isBank) && field('address', 'Address', { maxLength: 250 })}
+        {isAgent && field('agentIdType', 'ID Type', { maxLength: 40 })}
+        {isAgent && field('agentIdNumber', 'ID Number', { maxLength: 60 })}
+        {hasChanges ? (
           <EmailOtpVerify
             email={form.email}
             purpose="user_email_change"
@@ -128,6 +185,10 @@ function EditProfileModal({ user, onClose, onSaved }) {
               })
             }}
           />
+        ) : (
+          <p className="um-pending-note" role="status">
+            No changes made yet. Update any field above to verify via Email OTP and save.
+          </p>
         )}
         {emailChanged &&
           field('currentPassword', 'Current password (required to change email)', {
@@ -137,7 +198,20 @@ function EditProfileModal({ user, onClose, onSaved }) {
         {formError && <p className="um-error" role="alert">{formError}</p>}
         <div className="um-actions">
           <button className="um-cancel" disabled={saving} onClick={onClose} type="button">Cancel</button>
-          <button className="um-save" disabled={saving} type="submit">{saving ? 'Saving…' : 'Save changes'}</button>
+          <button
+            className="um-save"
+            disabled={saving || !hasChanges || !emailVerificationToken}
+            title={
+              !hasChanges
+                ? 'Make a change before saving'
+                : !emailVerificationToken
+                  ? 'Complete Email OTP verification to enable saving'
+                  : undefined
+            }
+            type="submit"
+          >
+            {saving ? 'Saving…' : isAgent ? 'Submit for approval' : 'Save changes'}
+          </button>
         </div>
       </form>
     </div>

@@ -29,12 +29,12 @@ export default function LoginForm({
       <BrandHeader />
 
       <form className="login-form" onSubmit={handleSubmit}>
-        <FormField htmlFor="email" icon={emailIcon} label="Email ID or Agent ID">
+        <FormField htmlFor="email" icon={emailIcon} label="Email or Agent ID">
           <input
             autoComplete="username"
             id="email"
             name="email"
-            placeholder="admin@devikulamcardbank.in or AGT-1008"
+            placeholder="admin@abcbank.in or AGT-1008"
             required
             type="text"
             disabled={isSubmitting}
@@ -76,9 +76,6 @@ export default function LoginForm({
           Forgot password?
         </button>
 
-        <p className="login-agent-note">
-          Field Collection Agents: Enter your assigned Agent ID (e.g. AGT-1008) and password.
-        </p>
 
         {statusMessage && (
           <p aria-live="polite" className="form-status">

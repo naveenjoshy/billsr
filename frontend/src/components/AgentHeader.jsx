@@ -1,6 +1,13 @@
-import { useContext } from 'react'
+import { useCallback, useContext, useEffect, useState } from 'react'
 import UserMenu from './UserMenu'
 import { UserUpdateContext } from '../context/UserUpdateContext'
+import { createAgentTransaction } from '../services/agentService'
+import { useToast } from '../context/ToastContext'
+import {
+  listOfflineTransactions,
+  OUTBOX_UPDATED_EVENT,
+  syncOfflineTransactions,
+} from '../utils/offlineCollections'
 import './AgentHeader.css'
 
 /**
@@ -16,9 +23,80 @@ export default function AgentHeader({
   rightAction,
 }) {
   const onUserUpdated = useContext(UserUpdateContext)
+  const { toast } = useToast()
 
   const agentDisplayName = agent?.name || user?.name || ''
   const bankName = agent?.bankName || user?.bankName || ''
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator === 'undefined' ? true : navigator.onLine,
+  )
+  const [pendingCount, setPendingCount] = useState(0)
+  const [failedCount, setFailedCount] = useState(0)
+  const [isSyncing, setIsSyncing] = useState(false)
+
+  const refreshOutboxCounts = useCallback(async () => {
+    const items = await listOfflineTransactions(user || agent)
+    setPendingCount(items.filter((i) => i.status === 'pending').length)
+    setFailedCount(items.filter((i) => i.status === 'failed').length)
+  }, [user, agent])
+
+  const handleSync = useCallback(
+    async (silent = false) => {
+      if (isSyncing || (typeof navigator !== 'undefined' && !navigator.onLine)) return
+      setIsSyncing(true)
+      try {
+        const res = await syncOfflineTransactions(user || agent, createAgentTransaction)
+        await refreshOutboxCounts()
+        if (res.syncedCount > 0) {
+          toast.success(
+            `Synced ${res.syncedCount} offline collection${res.syncedCount > 1 ? 's' : ''}.`,
+            'Sync Complete',
+          )
+        } else if (!silent && res.failedCount > 0) {
+          toast.error(
+            `${res.failedCount} offline collection${res.failedCount > 1 ? 's' : ''} failed validation.`,
+            'Sync Needs Attention',
+          )
+        }
+      } finally {
+        setIsSyncing(false)
+      }
+    },
+    [isSyncing, user, agent, refreshOutboxCounts, toast],
+  )
+
+  useEffect(() => {
+    let cancelled = false
+    const loadAndMaybeSync = async () => {
+      const items = await listOfflineTransactions(user || agent)
+      if (cancelled) return
+      const pending = items.filter((i) => i.status === 'pending').length
+      const failed = items.filter((i) => i.status === 'failed').length
+      setPendingCount(pending)
+      setFailedCount(failed)
+      if (pending > 0 && (typeof navigator === 'undefined' || navigator.onLine)) {
+        await handleSync(true)
+      }
+    }
+    loadAndMaybeSync()
+
+    const onOutboxUpdated = () => refreshOutboxCounts()
+    const onOnline = () => {
+      setIsOnline(true)
+      handleSync(true)
+    }
+    const onOffline = () => setIsOnline(false)
+
+    window.addEventListener(OUTBOX_UPDATED_EVENT, onOutboxUpdated)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      cancelled = true
+      window.removeEventListener(OUTBOX_UPDATED_EVENT, onOutboxUpdated)
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
+  }, [user, agent, refreshOutboxCounts, handleSync])
 
   return (
     <header className="agent-unified-header" aria-label="Agent Page Header">
@@ -39,8 +117,32 @@ export default function AgentHeader({
           </div>
         </div>
 
-        {/* Right Side: Optional Action + the same user card used on bank and super admin pages */}
+        {/* Right Side: Offline/Sync status + Optional Action + UserMenu */}
         <div className="agent-unified-header-right">
+          {!isOnline && (
+            <span className="agent-offline-pill" title="Working offline — collections will be queued locally">
+              Offline
+            </span>
+          )}
+          {(pendingCount > 0 || failedCount > 0) && (
+            <button
+              type="button"
+              className={`agent-sync-pill ${failedCount > 0 ? 'has-failed' : ''}`}
+              disabled={!isOnline || isSyncing}
+              onClick={() => handleSync(false)}
+              title={
+                !isOnline
+                  ? 'Waiting for network connection to sync'
+                  : 'Sync queued offline collections now'
+              }
+            >
+              {isSyncing
+                ? 'Syncing…'
+                : pendingCount > 0
+                  ? `Sync (${pendingCount})`
+                  : `${failedCount} Failed`}
+            </button>
+          )}
           {rightAction}
           <UserMenu
             onLoggedOut={onLoggedOut ?? (() => { window.location.href = '/' })}

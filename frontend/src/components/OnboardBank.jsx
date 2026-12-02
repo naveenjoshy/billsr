@@ -287,7 +287,12 @@ export default function OnboardBank({ onClose, onCreated }) {
           <button className="admin-modal-cancel" disabled={submitting} onClick={onClose} type="button">
             Cancel
           </button>
-          <button className="admin-modal-submit" disabled={submitting} type="submit">
+          <button
+            className="admin-modal-submit"
+            disabled={submitting || !emailVerificationToken}
+            title={!emailVerificationToken ? 'Complete Email OTP verification to enable creating bank' : undefined}
+            type="submit"
+          >
             {submitting ? 'Creating…' : 'Create bank'}
           </button>
         </div>

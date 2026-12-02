@@ -1,9 +1,15 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { getAgentHome, createAgentTransaction } from '../services/agentService'
 import { useToast } from '../context/ToastContext'
+import { usePersistedRouteId } from '../hooks/usePersistedRouteId'
 import AgentTransactionConfirmationPage from './AgentTransactionConfirmationPage'
 import QrScannerModal from '../components/QrScannerModal'
 import { decodeCustomerQr } from '../utils/qrPayload'
+import { googleMapsDirectionsUrl } from '../utils/maps'
+import {
+  enqueueOfflineTransaction,
+  generateClientTxId,
+} from '../utils/offlineCollections'
 import './AgentTransactionPage.css'
 
 // Agent Transaction Figma Assets
@@ -47,7 +53,7 @@ export default function AgentTransactionPage({
 
   // Live Agent & Bank Data
   const [agentData, setAgentData] = useState(null)
-  const [selectedRouteId, setSelectedRouteId] = useState('')
+  const [selectedRouteId, setSelectedRouteId] = usePersistedRouteId(user)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -347,15 +353,87 @@ export default function AgentTransactionPage({
     }
 
     setIsSubmitting(true)
-    try {
-      const res = await createAgentTransaction({
-        customerId: selectedCustomerId,
-        schemeId: selectedSchemeId || currentCustomer?.schemeId || undefined,
+    const txPayload = {
+      customerId: selectedCustomerId,
+      schemeId: selectedSchemeId || currentCustomer?.schemeId || undefined,
+      amount: parsedAmount,
+      type: effectiveTransactType,
+      mode: transactMode,
+      transactTime: new Date().toISOString(),
+      clientTxId: generateClientTxId(),
+    }
+
+    const saveOfflineFallback = async () => {
+      const queued = await enqueueOfflineTransaction(user, txPayload, {
+        customerName: currentCustomer.name,
+        shopName: currentCustomer.shopName || '',
+        accountNo: currentCustomer.accountNo || '',
+        phone: currentCustomer.phone || '',
+        schemeName: currentScheme?.name || currentCustomer.schemeName || 'Standard Scheme',
+        receiptConfig: currentScheme?.receiptConfig || null,
+      })
+      const nextBal = isDeposit
+        ? currentLedgerBalance + parsedAmount
+        : Math.max(currentLedgerBalance - parsedAmount, 0)
+      const offlineTx = {
+        _id: `offline-${queued.clientTxId}`,
+        receiptNo: `OFFLINE-${queued.clientTxId.slice(0, 8).toUpperCase()}`,
+        clientTxId: queued.clientTxId,
+        customer: currentCustomer.name || currentCustomer.shopName || null,
+        shopName: currentCustomer.shopName || '',
+        accountNo: currentCustomer.accountNo ?? null,
+        phone: currentCustomer.phone || '',
+        scheme: currentScheme?.name || currentCustomer.schemeName || null,
+        receiptConfig: currentScheme?.receiptConfig || null,
         amount: parsedAmount,
         type: effectiveTransactType,
         mode: transactMode,
-        transactTime: new Date().toISOString(),
-      })
+        openingBalance: currentLedgerBalance,
+        newBalance: nextBal,
+        status: 'P',
+        at: txPayload.transactTime,
+        transactTime: txPayload.transactTime,
+        transactionTime: txPayload.transactTime,
+        isOfflinePending: true,
+      }
+      setCompletedTx(offlineTx)
+      if (agentData?.customers) {
+        setAgentData((prev) => {
+          if (!prev?.customers) return prev
+          return {
+            ...prev,
+            customers: prev.customers.map((c) => {
+              if (c._id !== selectedCustomerId) return c
+              const activeSchemeId = currentScheme?.schemeId || currentScheme?._id
+              return {
+                ...c,
+                balance: nextBal,
+                enrolledSchemes: c.enrolledSchemes?.map((s) =>
+                  (s.schemeId || s._id) === activeSchemeId
+                    ? {
+                        ...s,
+                        balance: nextBal,
+                        collectedMonth: isDeposit ? (s.collectedMonth ?? 0) + parsedAmount : (s.collectedMonth ?? 0),
+                      }
+                    : s,
+                ),
+              }
+            }),
+          }
+        })
+      }
+      toast.warning(
+        'No network connection. Collection saved offline and will sync automatically when back online.',
+        'Saved Offline',
+      )
+    }
+
+    try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        await saveOfflineFallback()
+        return
+      }
+      const res = await createAgentTransaction(txPayload)
 
       const tx = res.transaction
       setCompletedTx(tx)
@@ -391,6 +469,14 @@ export default function AgentTransactionPage({
         onTransactionSuccess(tx)
       }
     } catch (err) {
+      if (err instanceof Error && err.message === 'Server unreachable') {
+        try {
+          await saveOfflineFallback()
+          return
+        } catch {
+          // Fall through to error toast if IndexedDB also fails
+        }
+      }
       toast.error(
         err instanceof Error ? err.message : 'Transaction submission failed.',
         'Transaction Error',
@@ -613,6 +699,29 @@ export default function AgentTransactionPage({
                       </span>
                     </div>
                   </div>
+
+                  {(currentCustomer.phone || googleMapsDirectionsUrl(currentCustomer.location)) && (
+                    <div className="merchant-quick-actions">
+                      {currentCustomer.phone && (
+                        <a
+                          className="merchant-action-pill"
+                          href={`tel:${currentCustomer.phone}`}
+                        >
+                          📞 Call {currentCustomer.phone}
+                        </a>
+                      )}
+                      {googleMapsDirectionsUrl(currentCustomer.location) && (
+                        <a
+                          className="merchant-action-pill"
+                          href={googleMapsDirectionsUrl(currentCustomer.location)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          🧭 Navigate to Shop
+                        </a>
+                      )}
+                    </div>
+                  )}
 
                   <div className="merchant-sub-bar" data-node-id="4:4892">
                     <div className="merchant-scheme-info">

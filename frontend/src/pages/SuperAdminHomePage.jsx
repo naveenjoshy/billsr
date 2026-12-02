@@ -6,6 +6,7 @@ import OnboardBank from '../components/OnboardBank'
 import GlobalSecurityLogs from '../components/GlobalSecurityLogs'
 import BankPagination from '../components/BankPagination'
 import { extendBankLicense, getBanks, setBankSuspension } from '../services/adminService'
+import { useToast } from '../context/ToastContext'
 import onboardIcon from '../assets/super-admin/onboard.svg'
 import bankStatIcon from '../assets/super-admin/stat-banks.svg'
 import expiringStatIcon from '../assets/super-admin/stat-expiring.svg'
@@ -26,9 +27,6 @@ import suspendIcon from '../assets/super-admin/authority-suspend.svg'
 import calendarIcon from '../assets/super-admin/authority-calendar.svg'
 import globalSearchIcon from '../assets/super-admin/notification.svg'
 import banksIcon from '../assets/super-admin/nav-banks.svg'
-import complianceIcon from '../assets/super-admin/nav-compliance.svg'
-import billingIcon from '../assets/super-admin/nav-billing.svg'
-import telemetryIcon from '../assets/super-admin/nav-telemetry.svg'
 import securityIcon from '../assets/super-admin/nav-security.svg'
 
 const PAGE_SIZE = 8
@@ -101,6 +99,7 @@ function SummaryCard({ label, value, suffix, detail, tone, image }) {
 }
 
 export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut }) {
+  const { toast } = useToast()
   const [banks, setBanks] = useState([])
   const [summary, setSummary] = useState({ total: 0, active: 0, expiring: 0, grace: 0, suspended: 0 })
   const [loadState, setLoadState] = useState('loading')
@@ -114,7 +113,6 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
   const [authorityModalOpen, setAuthorityModalOpen] = useState(false)
   const [extensionDays, setExtensionDays] = useState(30)
   const [justification, setJustification] = useState('')
-  const [notice, setNotice] = useState('')
   const [customDateOpen, setCustomDateOpen] = useState(false)
   const [customDate, setCustomDate] = useState('')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
@@ -208,9 +206,9 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
     try {
       applyBanks(await getBanks())
       setSelectedBankId(bank._id)
-      setNotice(`${bank.name} onboarded.`)
+      toast.success(`${bank.name} onboarded.`)
     } catch (error) {
-      setNotice(error.message)
+      toast.error(error.message)
     }
   }
 
@@ -218,7 +216,6 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
     setSelectedBankId((current) => (!forceSelect && current === bank._id ? null : bank._id))
     setCustomDateOpen(false)
     setCustomDate('')
-    setNotice('')
     setJustification('')
   }
 
@@ -229,10 +226,10 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
       setBanks((current) => current.map((item) => (item._id === bank._id ? bank : item)))
       // Counts depend on every bank, so refresh them after a change.
       applyBanks(await getBanks())
-      setNotice(successMessage(bank))
+      toast.success(successMessage(bank))
       return true
     } catch (error) {
-      setNotice(error.message)
+      toast.error(error.message)
       return false
     } finally {
       setBusy(false)
@@ -242,11 +239,11 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
   const confirmExtension = async () => {
     if (!selectedBank) return
     if (!justification.trim()) {
-      setNotice('Add a justification before extending this license.')
+      toast.warning('Add a justification before extending this license.')
       return
     }
     if (selectedBank.status === 'suspended') {
-      setNotice('Reactivate the suspended license before extending it.')
+      toast.warning('Reactivate the suspended license before extending it.')
       return
     }
     const payload = customDate
@@ -267,7 +264,7 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
     if (!justification.trim()) {
       chooseBank(bank, true)
       setAuthorityModalOpen(true)
-      setNotice('Add a justification before changing license status.')
+      toast.warning('Add a justification before changing license status.')
       return
     }
     const suspend = bank.status !== 'suspended'
@@ -296,7 +293,10 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
               B
             </span>
             <span className="admin-brand-name">
-              <strong>Billsr</strong>
+              <span className="admin-brand-title-wrap">
+                <strong>Billsr</strong>
+                <span className="admin-role-pill">ADMIN</span>
+              </span>
               <small>CONSOLE</small>
             </span>
           </a>
@@ -327,27 +327,6 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
           >
             <img src={banksIcon} alt="" />
             <span>Banks &amp; Licenses</span>
-          </a>
-          <a
-            className="admin-nav-item"
-            href="#registry"
-            onClick={(e) => {
-              e.preventDefault()
-              setActiveNav('banks')
-              setMobileNavOpen(false)
-              window.location.hash = '#registry'
-            }}
-          >
-            <img src={complianceIcon} alt="" />
-            <span>License Audit &amp; Compliance</span>
-          </a>
-          <a className="admin-nav-item" href="#billing" onClick={() => setMobileNavOpen(false)}>
-            <img src={billingIcon} alt="" />
-            <span>Platform Billing &amp; SaaS Tiers</span>
-          </a>
-          <a className="admin-nav-item" href="#telemetry" onClick={() => setMobileNavOpen(false)}>
-            <img src={telemetryIcon} alt="" />
-            <span>System Telemetry &amp; Health</span>
           </a>
           <a
             className={`admin-nav-item ${activeNav === 'security' ? 'admin-nav-active' : ''}`}
@@ -507,7 +486,6 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
                       onClick={() => {
                         chooseBank(bank, true)
                         setAuthorityModalOpen(true)
-                        setNotice(`Manage selected for ${bank.name}.`)
                       }}
                     >
                       <td>
@@ -531,7 +509,6 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
                               event.stopPropagation()
                               chooseBank(bank, true)
                               setAuthorityModalOpen(true)
-                              setNotice(`${statusActions[bank.status]} selected for ${bank.name}.`)
                             }}
                             type="button"
                           >
@@ -547,7 +524,7 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
                                 event.stopPropagation()
                                 chooseBank(bank, true)
                                 setAuthorityModalOpen(true)
-                                setNotice(`${bank.name} is in a grace period.`)
+                                toast.info(`${bank.name} is in a grace period.`)
                               }}
                               type="button"
                               aria-label={`View lock status for ${bank.name}`}
@@ -576,7 +553,6 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
                               event.stopPropagation()
                               chooseBank(bank, true)
                               setAuthorityModalOpen(true)
-                              setNotice(`Manage selected for ${bank.name}.`)
                             }}
                             type="button"
                             aria-label={`More actions for ${bank.name}`}
@@ -722,7 +698,6 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
                   <span>Custom Date</span>
                 </button>
               </div>
-              {notice && <p className="admin-notice" role="status">{notice}</p>}
             </div>
           </aside>
         </div>

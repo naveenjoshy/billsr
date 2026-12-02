@@ -11,7 +11,7 @@ import { Route } from '../models/Route.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
-import { startsNewCycle, computeReportOpening } from '../utils/schemeOpening.js'
+import { roundMoney, startsNewCycle, computeReportOpening } from '../utils/schemeOpening.js'
 import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
@@ -20,7 +20,6 @@ import { withTxLock } from '../utils/txLock.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const num = (value) => (value == null ? 0 : Number(value.toString()))
-const roundMoney = (value) => Math.round(Number(value) * 100) / 100
 
 const sumBy = (rows, type) =>
   rows.filter((row) => row.transact_type === type).reduce((sum, row) => sum + num(row.transact_amt), 0)
@@ -356,11 +355,38 @@ export async function getAgentHome(req, res) {
   })
 }
 
+function formatAgentTransactionResponse(populated, overrides = {}) {
+  return {
+    _id: String(populated._id),
+    receiptNo: populated.receipt_no,
+    clientTxId: populated.client_tx_id || null,
+    customer: populated.customer_id?.name || populated.customer_id?.shop_name || null,
+    shopName: populated.customer_id?.shop_name || '',
+    accountNo: populated.customer_id?.account_no ?? null,
+    phone: populated.customer_id?.phone || '',
+    scheme: populated.scheme_id?.scheme_name || null,
+    receiptConfig: populated.scheme_id?.receipt_config || null,
+    amount: Number(populated.transact_amt),
+    type: populated.transact_type,
+    mode: populated.transact_mode,
+    openingBalance: overrides.openingBalance ?? num(populated.balance_snapshot?.opening_bal),
+    newBalance: overrides.newBalance ?? num(populated.balance_snapshot?.new_balance),
+    status: populated.transaction_status,
+    at: populated.collect_date,
+    transactTime: populated.collect_date,
+    transactionTime: populated.collect_date,
+  }
+}
+
 export async function createAgentTransaction(req, res) {
   const agent = await Agent.findOne({ user_id: req.auth.sub })
   if (!agent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
 
-  const { customerId, schemeId, amount, type = 'D', mode = 'C' } = req.body ?? {}
+  const { customerId, schemeId, amount, type = 'D', mode = 'C', clientTxId } = req.body ?? {}
+  const normalizedClientTxId = typeof clientTxId === 'string' && clientTxId.trim() ? clientTxId.trim() : null
+  if (normalizedClientTxId && normalizedClientTxId.length > 100) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid client transaction ID.' })
+  }
   if (!customerId || !mongoose.isValidObjectId(customerId)) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid customer ID is required.' })
   }
@@ -405,6 +431,23 @@ export async function createAgentTransaction(req, res) {
   const customer = await Customer.findOne({ _id: customerId, agent_id: agent._id })
   if (!customer) {
     return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found or not assigned to you.' })
+  }
+
+  if (normalizedClientTxId) {
+    const existing = await Transaction.findOne({
+      agent_id: agent._id,
+      client_tx_id: normalizedClientTxId,
+    })
+      .populate('customer_id', 'name shop_name account_no phone address')
+      .populate('scheme_id', 'scheme_name scheme_description receipt_config')
+      .lean()
+    if (existing) {
+      return res.status(HTTP_STATUS.OK).json({
+        message: 'Transaction already recorded.',
+        idempotent: true,
+        transaction: formatAgentTransactionResponse(existing),
+      })
+    }
   }
 
   // Check customer status and bank approval
@@ -527,54 +570,48 @@ export async function createAgentTransaction(req, res) {
         new_balance: newBalance,
       },
       collect_date: txTime,
+      ...(normalizedClientTxId && { client_tx_id: normalizedClientTxId }),
     }
 
     let transaction
+    let idempotentHit = false
     try {
       transaction = await Transaction.create({ ...txPayload, receipt_no: makeReceiptNo() })
     } catch (err) {
-      if (err?.code === 11000 && (err?.keyPattern?.receipt_no || String(err?.message || '').includes('receipt_no'))) {
+      if (err?.code === 11000 && (err?.keyPattern?.client_tx_id || String(err?.message || '').includes('client_tx_id'))) {
+        transaction = await Transaction.findOne({ agent_id: agent._id, client_tx_id: normalizedClientTxId })
+        if (!transaction) throw err
+        idempotentHit = true
+      } else if (err?.code === 11000 && (err?.keyPattern?.receipt_no || String(err?.message || '').includes('receipt_no'))) {
         transaction = await Transaction.create({ ...txPayload, receipt_no: makeReceiptNo() })
       } else {
         throw err
       }
     }
 
-    return { transaction, openingBal, newBalance }
+    return { transaction, openingBal, newBalance, idempotentHit }
   })
 
   if (result.errorStatus) {
     return res.status(result.errorStatus).json({ message: result.errorMessage })
   }
 
-  const { transaction, openingBal, newBalance } = result
+  const { transaction, openingBal, newBalance, idempotentHit } = result
 
   const populated = await Transaction.findById(transaction._id)
     .populate('customer_id', 'name shop_name account_no phone address')
     .populate('scheme_id', 'scheme_name scheme_description receipt_config')
     .lean()
 
-  res.status(HTTP_STATUS.CREATED).json({
-    message: 'Transaction successfully processed and recorded.',
-    transaction: {
-      _id: String(populated._id),
-      receiptNo: populated.receipt_no,
-      customer: populated.customer_id?.name || populated.customer_id?.shop_name || null,
-      shopName: populated.customer_id?.shop_name || '',
-      accountNo: populated.customer_id?.account_no ?? null,
-      phone: populated.customer_id?.phone || '',
-      scheme: populated.scheme_id?.scheme_name || null,
-      receiptConfig: populated.scheme_id?.receipt_config || null,
-      amount: Number(populated.transact_amt),
-      type: populated.transact_type,
-      mode: populated.transact_mode,
+  res.status(idempotentHit ? HTTP_STATUS.OK : HTTP_STATUS.CREATED).json({
+    message: idempotentHit
+      ? 'Transaction already recorded.'
+      : 'Transaction successfully processed and recorded.',
+    ...(idempotentHit && { idempotent: true }),
+    transaction: formatAgentTransactionResponse(populated, {
       openingBalance: openingBal,
-      newBalance: newBalance,
-      status: populated.transaction_status,
-      at: populated.collect_date,
-      transactTime: populated.collect_date,
-      transactionTime: populated.collect_date,
-    },
+      newBalance,
+    }),
   })
 }
 
@@ -1208,11 +1245,45 @@ export async function getAgentCustomersList(req, res) {
     ])
 
     const customerIds = customers.map((c) => c._id)
-    const [customerSchemes, allCustomerTxs] = await Promise.all([
+    const now = new Date()
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+    const isMonthDeposit = {
+      $and: [{ $eq: ['$transact_type', 'D'] }, { $gte: ['$collect_date', monthStart] }],
+    }
+    // The database sums each customer's history, so only one summary row per customer comes back.
+    const [customerSchemes, txTotals, latestBalances] = await Promise.all([
       CustomerScheme.find({ customer_id: { $in: customerIds } }).populate('scheme_id').lean(),
-      Transaction.find({ customer_id: { $in: customerIds }, transaction_status: { $ne: 'C' } })
-        .sort({ collect_date: -1, _id: -1 })
-        .lean(),
+      Transaction.aggregate([
+        { $match: { customer_id: { $in: customerIds }, transaction_status: { $ne: 'C' } } },
+        {
+          $group: {
+            _id: '$customer_id',
+            totalDeposits: { $sum: { $cond: [{ $eq: ['$transact_type', 'D'] }, { $toDouble: '$transact_amt' }, 0] } },
+            totalWithdrawals: { $sum: { $cond: [{ $eq: ['$transact_type', 'W'] }, { $toDouble: '$transact_amt' }, 0] } },
+            monthCollections: { $sum: { $cond: [isMonthDeposit, { $toDouble: '$transact_amt' }, 0] } },
+            monthTxCount: { $sum: { $cond: [isMonthDeposit, 1, 0] } },
+            txCount: { $sum: 1 },
+            lastTxDate: { $max: '$collect_date' },
+          },
+        },
+      ]),
+      // Latest non-empty balance per customer and scheme, newest entry first.
+      Transaction.aggregate([
+        {
+          $match: {
+            customer_id: { $in: customerIds },
+            transaction_status: { $ne: 'C' },
+            'balance_snapshot.new_balance': { $ne: null },
+          },
+        },
+        { $sort: { collect_date: -1, _id: -1 } },
+        {
+          $group: {
+            _id: { customer_id: '$customer_id', scheme_id: '$scheme_id' },
+            balance: { $first: '$balance_snapshot.new_balance' },
+          },
+        },
+      ]),
     ])
 
     const custSchemeGroup = new Map()
@@ -1222,44 +1293,10 @@ export async function getAgentCustomersList(req, res) {
       custSchemeGroup.get(cid).push(cs)
     })
 
-    const schemeBalMap = new Map()
-    const custStatsMap = new Map()
-    const now = new Date()
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
-
-    allCustomerTxs.forEach((tx) => {
-      const cid = String(tx.customer_id)
-      const sid = String(tx.scheme_id)
-      const key = `${cid}_${sid}`
-      if (!schemeBalMap.has(key) && tx.balance_snapshot?.new_balance != null) {
-        schemeBalMap.set(key, Number(tx.balance_snapshot.new_balance))
-      }
-
-      if (!custStatsMap.has(cid)) {
-        custStatsMap.set(cid, {
-          totalDeposits: 0,
-          totalWithdrawals: 0,
-          monthCollections: 0,
-          monthTxCount: 0,
-          txCount: 0,
-          lastTxDate: tx.collect_date,
-        })
-      }
-      const st = custStatsMap.get(cid)
-      st.txCount += 1
-      const amt = Number(tx.transact_amt) || 0
-      const txDate = tx.collect_date
-      const isThisMonth = txDate ? new Date(txDate) >= monthStart : false
-      if (tx.transact_type === 'D') {
-        st.totalDeposits += amt
-        if (isThisMonth) {
-          st.monthCollections += amt
-          st.monthTxCount += 1
-        }
-      } else if (tx.transact_type === 'W') {
-        st.totalWithdrawals += amt
-      }
-    })
+    const schemeBalMap = new Map(
+      latestBalances.map((b) => [`${b._id.customer_id}_${b._id.scheme_id}`, Number(b.balance)]),
+    )
+    const custStatsMap = new Map(txTotals.map(({ _id, ...stats }) => [String(_id), stats]))
 
     const formattedCustomers = await Promise.all(customers.map(async (c) => {
       const cid = String(c._id)
@@ -1415,9 +1452,25 @@ export async function updateAgentCustomer(req, res) {
 
     const agentUser = await User.findById(req.auth.sub).select('name userID').lean()
 
-    const { name, shopName, phone, email, emailVerificationToken, address, enrolledSchemeIds, schemeTargets, customerPhotoUrl, shopPhotoUrl } = req.body ?? {}
+    const { name, shopName, phone, email, emailVerificationToken, address, enrolledSchemeIds, schemeTargets, latitude, longitude, customerPhotoUrl, shopPhotoUrl } = req.body ?? {}
     if (!isPhotoKeyOrEmpty('customer_photo', customerPhotoUrl) || !isPhotoKeyOrEmpty('shop_photo', shopPhotoUrl)) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Photos must be uploaded images.' })
+    }
+
+    const toFiniteNumber = (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? Number(v) : NaN)
+    const hasLat = latitude !== undefined && latitude !== null && String(latitude).trim() !== ''
+    const hasLng = longitude !== undefined && longitude !== null && String(longitude).trim() !== ''
+    let nextLocation
+    if (hasLat || hasLng) {
+      const lat = toFiniteNumber(latitude)
+      const lng = toFiniteNumber(longitude)
+      if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid GPS latitude is required.' })
+      }
+      if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid GPS longitude is required.' })
+      }
+      nextLocation = { type: 'Point', coordinates: [lng, lat] }
     }
 
     const previousEmail = normalizeEmail(customer.email)
@@ -1452,6 +1505,7 @@ export async function updateAgentCustomer(req, res) {
       schemeTargets: typeof schemeTargets === 'object' && schemeTargets !== null ? schemeTargets : {},
       ...(customerPhotoUrl !== undefined && { customer_photo_url: customerPhotoUrl || null }),
       ...(shopPhotoUrl !== undefined && { shop_photo_url: shopPhotoUrl || null }),
+      ...(nextLocation && { location: nextLocation }),
       requested_at: new Date(),
       requested_by: req.auth.sub,
       requested_by_name: agentUser?.name || null,

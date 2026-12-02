@@ -1,28 +1,28 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useMemo } from 'react'
+import { useDispatch, useSelector } from 'react-redux'
 import Toast from '../components/Toast'
+import { addToast, dismissToast as dismissToastAction } from '../store/uiSlice'
 
 const ToastContext = createContext(null)
 
 export function ToastProvider({ children }) {
-  const [toasts, setToasts] = useState([])
+  const dispatch = useDispatch()
+  const toasts = useSelector((state) => state.ui.toasts)
 
-  const dismissToast = useCallback((id) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id))
-  }, [])
+  const dismissToast = useCallback(
+    (id) => {
+      dispatch(dismissToastAction(id))
+    },
+    [dispatch],
+  )
 
   const showToast = useCallback(
     ({ message, type = 'info', title = '', duration = 4000 }) => {
       const id = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
-      const newToast = { id, message, type, title, duration }
-      // Same message already on screen (e.g. a load that fails twice under StrictMode): show it once
-      setToasts((prev) =>
-        prev.some((t) => t.message === message && t.type === type && t.title === title)
-          ? prev
-          : [...prev, newToast],
-      )
+      dispatch(addToast({ id, message, type, title, duration }))
       return id
     },
-    [],
+    [dispatch],
   )
 
   const toastHelpers = useMemo(

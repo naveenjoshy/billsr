@@ -217,6 +217,11 @@ describe('session management', () => {
     }))
     const deleteChallengeMock = t.mock.method(OtpChallenge, 'deleteOne', async () => ({ deletedCount: 1 }))
     const deleteSessionsMock = t.mock.method(Session, 'deleteMany', async () => ({ deletedCount: 1 }))
+    t.mock.method(OtpChallenge, 'findOneAndUpdate', async () => ({ ...challengeDoc, attempts: 1 }))
+    t.mock.method(User, 'findByIdAndUpdate', async () => {
+      userDoc.reset_otp_attempts = (userDoc.reset_otp_attempts || 0) + 1
+      return userDoc
+    })
 
     const badResetRes = createMockRes()
     await resetPassword(
@@ -323,6 +328,15 @@ describe('session management', () => {
     t.mock.method(OtpChallenge, 'findOne', () => ({ sort: async () => freshChallenge }))
     const deleteChallengeMock = t.mock.method(OtpChallenge, 'deleteOne', async () => ({ deletedCount: 1 }))
     const createChallengeMock = t.mock.method(OtpChallenge, 'create', async (doc) => doc)
+    t.mock.method(OtpChallenge, 'findOneAndUpdate', async () => ({ ...freshChallenge, attempts: 1 }))
+    t.mock.method(User, 'findByIdAndUpdate', async () => {
+      userDoc.reset_otp_attempts += 1
+      return userDoc
+    })
+    t.mock.method(User, 'updateOne', async (_filter, update) => {
+      Object.assign(userDoc, update.$set)
+      return { modifiedCount: 1 }
+    })
 
     // 5th total wrong guess (even on a fresh challenge with attempts: 0) triggers 429 lockout
     const res = createMockRes()
