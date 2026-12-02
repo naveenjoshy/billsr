@@ -37,8 +37,7 @@ export const resetPassword = (email, otp, newPassword, confirmPassword) =>
 export const logoutUser = () => post('/api/auth/logout', {})
 
 export async function updateProfile(payload) {
-  const data = await patch('/api/auth/profile', payload)
-  return data.user
+  return patch('/api/auth/profile', payload)
 }
 
 export async function setFirstPassword(newPassword, confirmPassword) {

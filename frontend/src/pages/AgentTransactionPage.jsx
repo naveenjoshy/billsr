@@ -1,9 +1,11 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { getAgentHome, createAgentTransaction } from '../services/agentService'
 import { useToast } from '../context/ToastContext'
+import { usePersistedRouteId } from '../hooks/usePersistedRouteId'
 import AgentTransactionConfirmationPage from './AgentTransactionConfirmationPage'
 import QrScannerModal from '../components/QrScannerModal'
 import { decodeCustomerQr } from '../utils/qrPayload'
+import { googleMapsDirectionsUrl } from '../utils/maps'
 import './AgentTransactionPage.css'
 
 // Agent Transaction Figma Assets
@@ -47,7 +49,7 @@ export default function AgentTransactionPage({
 
   // Live Agent & Bank Data
   const [agentData, setAgentData] = useState(null)
-  const [selectedRouteId, setSelectedRouteId] = useState('')
+  const [selectedRouteId, setSelectedRouteId] = usePersistedRouteId(user)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -613,6 +615,29 @@ export default function AgentTransactionPage({
                       </span>
                     </div>
                   </div>
+
+                  {(currentCustomer.phone || googleMapsDirectionsUrl(currentCustomer.location)) && (
+                    <div className="merchant-quick-actions">
+                      {currentCustomer.phone && (
+                        <a
+                          className="merchant-action-pill"
+                          href={`tel:${currentCustomer.phone}`}
+                        >
+                          📞 Call {currentCustomer.phone}
+                        </a>
+                      )}
+                      {googleMapsDirectionsUrl(currentCustomer.location) && (
+                        <a
+                          className="merchant-action-pill"
+                          href={googleMapsDirectionsUrl(currentCustomer.location)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          🧭 Navigate to Shop
+                        </a>
+                      )}
+                    </div>
+                  )}
 
                   <div className="merchant-sub-bar" data-node-id="4:4892">
                     <div className="merchant-scheme-info">

@@ -873,6 +873,7 @@ export async function listAgents(req, res) {
           customers,
           passwordResetPending: agent.password_reset_flag === true,
           lastPasswordChange: agent.last_password_change_date ?? null,
+          pendingUpdate: agent.pending_update?.requested_at ? agent.pending_update : null,
           printerId: `BT-PRN-${(agent.user_id?.userID || String(agent._id)).slice(-4).toUpperCase()}`,
           gpsPing: `12m ago (${branchName.split(' ')[0] || 'Market'})`,
           recent: recent.map((tx) => ({
@@ -998,6 +999,119 @@ export async function updateAgentLimit(req, res) {
   } catch (error) {
     console.error('Update agent limit error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.BANK.AGENT_LIMIT_UPDATE_FAILED })
+  }
+}
+
+export async function approveAgentUpdate(req, res) {
+  try {
+    const bank = await findOwnBank(req, res)
+    if (!bank) return
+
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid agent ID' })
+    }
+
+    const agent = await Agent.findOne({ _id: id, bank_id: bank._id })
+    if (!agent) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.BANK.AGENT_NOT_FOUND })
+    }
+    if (!agent.pending_update?.requested_at) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'No pending update found for this agent' })
+    }
+
+    const user = await User.findById(agent.user_id)
+    if (!user) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.BANK.AGENT_NOT_FOUND })
+    }
+
+    const pending = agent.pending_update
+    if (pending.email && pending.email !== user.email) {
+      const clash = await User.findOne({ email: pending.email, _id: { $ne: user._id } }).lean()
+      if (clash) {
+        return res.status(HTTP_STATUS.CONFLICT).json({ message: MESSAGES.BANK.EMAIL_IN_USE })
+      }
+      user.email = pending.email
+      user.email_verified = true
+      user.email_verified_at = new Date()
+    }
+    if (pending.name) user.name = pending.name
+    user.set('audit_trail.modified_at', new Date())
+    await user.save()
+
+    if (pending.phone_no) agent.phone_no = pending.phone_no
+    if (pending.address) agent.address = pending.address
+    if (pending.agent_id_type !== undefined) agent.agent_id_type = pending.agent_id_type
+    if (pending.agent_id_number !== undefined) agent.agent_id_number = pending.agent_id_number
+    agent.pending_update = undefined
+    agent.audit_trail = {
+      ...agent.audit_trail,
+      modified_by: req.auth.sub,
+      modified_at: new Date(),
+    }
+    await agent.save()
+
+    await AuditLog.create({
+      bank_id: bank._id,
+      collection_name: 'agents',
+      document_id: agent._id,
+      action: 'APPROVE',
+      description: `Bank approved profile details update for agent ${user.name} (${user.userID})`,
+      changed_field: 'pending_update',
+      new_value: pending,
+      updated_by: req.auth.sub,
+    })
+
+    res.json({ message: `Approved profile update for ${user.name}.` })
+  } catch (error) {
+    console.error('approveAgentUpdate error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Failed to approve agent update' })
+  }
+}
+
+export async function rejectAgentUpdate(req, res) {
+  try {
+    const bank = await findOwnBank(req, res)
+    if (!bank) return
+
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid agent ID' })
+    }
+
+    const agent = await Agent.findOne({ _id: id, bank_id: bank._id }).populate('user_id', 'name userID')
+    if (!agent) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.BANK.AGENT_NOT_FOUND })
+    }
+    if (!agent.pending_update?.requested_at) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'No pending update found for this agent' })
+    }
+
+    const rejected = agent.pending_update
+    const reason = typeof req.body?.reason === 'string' && req.body.reason.trim() ? req.body.reason.trim() : 'Rejected by bank'
+    agent.pending_update = undefined
+    agent.audit_trail = {
+      ...agent.audit_trail,
+      modified_by: req.auth.sub,
+      modified_at: new Date(),
+    }
+    await agent.save()
+
+    await AuditLog.create({
+      bank_id: bank._id,
+      collection_name: 'agents',
+      document_id: agent._id,
+      action: 'REJECT',
+      description: `Bank rejected profile details update for agent ${agent.user_id?.name || ''} (${agent.user_id?.userID || ''}): ${reason}`,
+      changed_field: 'pending_update',
+      previous_value: rejected,
+      updated_by: req.auth.sub,
+    })
+
+    res.json({ message: `Rejected profile update for ${agent.user_id?.name || 'agent'}.` })
+  } catch (error) {
+    console.error('rejectAgentUpdate error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Failed to reject agent update' })
   }
 }
 
@@ -2044,6 +2158,7 @@ export async function approveCustomerUpdate(req, res) {
     if (pu.address !== undefined) customer.address = pu.address
     if (pu.customer_photo_url !== undefined) customer.customer_photo_url = pu.customer_photo_url
     if (pu.shop_photo_url !== undefined) customer.shop_photo_url = pu.shop_photo_url
+    if (pu.location?.coordinates?.length === 2) customer.location = pu.location
 
     // Handle enrolled schemes if requested with individual monthly targets
     if (Array.isArray(pu.enrolledSchemeIds) && pu.enrolledSchemeIds.length > 0) {
@@ -2173,9 +2288,25 @@ export async function updateBankCustomer(req, res) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
     }
 
-    const { name, shopName, phone, email, emailVerificationToken, address, enrolledSchemeIds, schemeTargets, agentId, customerPhotoUrl, shopPhotoUrl } = req.body ?? {}
+    const { name, shopName, phone, email, emailVerificationToken, address, enrolledSchemeIds, schemeTargets, agentId, latitude, longitude, customerPhotoUrl, shopPhotoUrl } = req.body ?? {}
     if (!isPhotoKeyOrEmpty('customer_photo', customerPhotoUrl) || !isPhotoKeyOrEmpty('shop_photo', shopPhotoUrl)) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Photos must be uploaded images.' })
+    }
+
+    const toFiniteNumber = (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? Number(v) : NaN)
+    const hasLat = latitude !== undefined && latitude !== null && String(latitude).trim() !== ''
+    const hasLng = longitude !== undefined && longitude !== null && String(longitude).trim() !== ''
+    let nextLocation
+    if (hasLat || hasLng) {
+      const lat = toFiniteNumber(latitude)
+      const lng = toFiniteNumber(longitude)
+      if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid GPS latitude is required.' })
+      }
+      if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid GPS longitude is required.' })
+      }
+      nextLocation = { type: 'Point', coordinates: [lng, lat] }
     }
 
     const previousEmail = normalizeEmail(customer.email)
@@ -2222,6 +2353,7 @@ export async function updateBankCustomer(req, res) {
     if (address !== undefined) customer.address = address.trim()
     if (customerPhotoUrl !== undefined) customer.customer_photo_url = customerPhotoUrl || null
     if (shopPhotoUrl !== undefined) customer.shop_photo_url = shopPhotoUrl || null
+    if (nextLocation) customer.location = nextLocation
 
     // Agent Reallocation if agentId is passed
     if (agentId && mongoose.isValidObjectId(agentId) && String(agentId) !== String(customer.agent_id)) {

@@ -19,6 +19,8 @@ import { googleMapsDirectionsUrl } from '../utils/maps'
 import { normalizePhoneDigits, toStoredPhone, validatePhone } from '../utils/validators'
 import PhoneInput from '../components/PhoneInput'
 import EmailOtpVerify from '../components/EmailOtpVerify'
+import ImageEditField from '../components/ImageEditField'
+import LocationEditField from '../components/LocationEditField'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
 import './BankCustomersPage.css'
 
@@ -99,13 +101,25 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
   const [editEmail, setEditEmail] = useState('')
   const [editEmailVerificationToken, setEditEmailVerificationToken] = useState('')
   const [editAddress, setEditAddress] = useState('')
+  const [editLatitude, setEditLatitude] = useState(null)
+  const [editLongitude, setEditLongitude] = useState(null)
   const [editAgentId, setEditAgentId] = useState('')
   const [editEnrolledSchemeIds, setEditEnrolledSchemeIds] = useState([])
   const [editSchemeTargets, setEditSchemeTargets] = useState({})
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false)
   const [editCustomerPhotoKey, setEditCustomerPhotoKey] = useState(null)
   const [editShopPhotoKey, setEditShopPhotoKey] = useState(null)
+  const [editCustomerPhotoPreview, setEditCustomerPhotoPreview] = useState('')
+  const [editShopPhotoPreview, setEditShopPhotoPreview] = useState('')
   const [uploadingEditPhoto, setUploadingEditPhoto] = useState('')
+
+  useEffect(() => () => {
+    if (editCustomerPhotoPreview) URL.revokeObjectURL(editCustomerPhotoPreview)
+  }, [editCustomerPhotoPreview])
+
+  useEffect(() => () => {
+    if (editShopPhotoPreview) URL.revokeObjectURL(editShopPhotoPreview)
+  }, [editShopPhotoPreview])
 
   // Reallocate Customer Modal State
   const [reallocatingCustomer, setReallocatingCustomer] = useState(null)
@@ -302,9 +316,13 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
     setEditEmail(cust.email || '')
     setEditEmailVerificationToken('')
     setEditAddress(cust.address || '')
+    setEditLatitude(Number.isFinite(cust.location?.lat) ? cust.location.lat : null)
+    setEditLongitude(Number.isFinite(cust.location?.lng) ? cust.location.lng : null)
     setEditAgentId(cust.assignedAgent?._id || '')
     setEditCustomerPhotoKey(null)
     setEditShopPhotoKey(null)
+    setEditCustomerPhotoPreview('')
+    setEditShopPhotoPreview('')
     const enrolledIds = cust.enrolledSchemeIds || []
     setEditEnrolledSchemeIds(enrolledIds)
     const targets = {}
@@ -341,8 +359,14 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
     setUploadingEditPhoto(field)
     try {
       const key = await uploadPhoto(purpose, file)
-      if (field === 'customer') setEditCustomerPhotoKey(key)
-      else setEditShopPhotoKey(key)
+      const preview = URL.createObjectURL(file)
+      if (field === 'customer') {
+        setEditCustomerPhotoKey(key)
+        setEditCustomerPhotoPreview(preview)
+      } else {
+        setEditShopPhotoKey(key)
+        setEditShopPhotoPreview(preview)
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Photo upload failed.', 'Upload Error')
     } finally {
@@ -393,6 +417,10 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
         schemeTargets: editSchemeTargets,
         ...(editCustomerPhotoKey && { customerPhotoUrl: editCustomerPhotoKey }),
         ...(editShopPhotoKey && { shopPhotoUrl: editShopPhotoKey }),
+        ...(Number.isFinite(editLatitude) && Number.isFinite(editLongitude) && {
+          latitude: editLatitude,
+          longitude: editLongitude,
+        }),
       })
       toast.success(`Master details for "${editName}" updated successfully.`, 'Customer Updated')
       setEditingCustomer(null)
@@ -853,13 +881,41 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
                               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                 <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
                               </svg>
-                              <span>{cust.phone}</span>
+                              {cust.phone ? (
+                                <a href={`tel:${cust.phone}`} style={{ color: 'inherit', textDecoration: 'none' }} title={`Call ${cust.phone}`}>
+                                  {cust.phone}
+                                </a>
+                              ) : (
+                                <span>—</span>
+                              )}
                             </div>
                             {cust.email && <span className="bcp-sub-text">{cust.email}</span>}
                             {cust.address && (
                               googleMapsDirectionsUrl(cust.location)
                                 ? <a className="bcp-address-text" href={googleMapsDirectionsUrl(cust.location)} target="_blank" rel="noopener noreferrer" title="Open in Google Maps">{cust.address}</a>
                                 : <span className="bcp-address-text">{cust.address}</span>
+                            )}
+                            {(cust.phone || googleMapsDirectionsUrl(cust.location)) && (
+                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                                {cust.phone && (
+                                  <a
+                                    href={`tel:${cust.phone}`}
+                                    style={{ fontSize: 11, fontWeight: 600, color: '#38bdf8', textDecoration: 'none' }}
+                                  >
+                                    📞 Call
+                                  </a>
+                                )}
+                                {googleMapsDirectionsUrl(cust.location) && (
+                                  <a
+                                    href={googleMapsDirectionsUrl(cust.location)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{ fontSize: 11, fontWeight: 600, color: '#34d399', textDecoration: 'none' }}
+                                  >
+                                    🧭 Navigate
+                                  </a>
+                                )}
+                              </div>
                             )}
                           </div>
                         </td>
@@ -1334,50 +1390,58 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
                 />
               </div>
 
+              <div className="bcp-form-group">
+                <LocationEditField
+                  latitude={editLatitude}
+                  longitude={editLongitude}
+                  disabled={isSubmittingEdit}
+                  onChange={(lat, lng) => {
+                    setEditLatitude(lat)
+                    setEditLongitude(lng)
+                    toast.success('Shop GPS coordinates updated.', 'Location Captured')
+                  }}
+                  onError={(msg) => toast.error(msg, 'GPS Error')}
+                />
+              </div>
+
               <div className="bcp-form-row">
                 <div className="bcp-form-group">
-                  <label htmlFor="edit-customer-photo">Owner Photo (optional, JPG/PNG/GIF/WEBP, max 2 MB)</label>
-                  {editingCustomer.customerPhotoUrl && !editCustomerPhotoKey && (
-                    <img src={editingCustomer.customerPhotoUrl} alt="Current owner" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} />
-                  )}
-                  <input
+                  <ImageEditField
                     id="edit-customer-photo"
-                    type="file"
+                    label="Owner Photo (optional, JPG/PNG/GIF/WEBP, max 2 MB)"
+                    existingUrl={editingCustomer.customerPhotoUrl}
+                    previewUrl={editCustomerPhotoPreview}
+                    hasReplacement={Boolean(editCustomerPhotoKey)}
+                    uploading={uploadingEditPhoto === 'customer'}
+                    disabled={isSubmittingEdit || Boolean(uploadingEditPhoto)}
                     accept={ALLOWED_IMAGE_TYPES.join(',')}
-                    disabled={isSubmittingEdit || uploadingEditPhoto === 'customer'}
                     onChange={handleEditPhotoChange('customer', 'customer_photo')}
+                    onRevert={() => {
+                      setEditCustomerPhotoKey(null)
+                      setEditCustomerPhotoPreview('')
+                    }}
+                    alt="owner photo"
+                    emptyText="No photo yet"
                   />
-                  <small style={{ color: '#64748b' }}>
-                    {uploadingEditPhoto === 'customer'
-                      ? 'Uploading…'
-                      : editCustomerPhotoKey
-                        ? 'New photo uploaded — will replace the current one on save'
-                        : editingCustomer.customerPhotoUrl
-                          ? 'Current photo shown above'
-                          : 'No photo yet'}
-                  </small>
                 </div>
                 <div className="bcp-form-group">
-                  <label htmlFor="edit-shop-photo">Shop Photo (optional, JPG/PNG/GIF/WEBP, max 2 MB)</label>
-                  {editingCustomer.shopPhotoUrl && !editShopPhotoKey && (
-                    <img src={editingCustomer.shopPhotoUrl} alt="Current shop" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} />
-                  )}
-                  <input
+                  <ImageEditField
                     id="edit-shop-photo"
-                    type="file"
+                    label="Shop Photo (optional, JPG/PNG/GIF/WEBP, max 2 MB)"
+                    existingUrl={editingCustomer.shopPhotoUrl}
+                    previewUrl={editShopPhotoPreview}
+                    hasReplacement={Boolean(editShopPhotoKey)}
+                    uploading={uploadingEditPhoto === 'shop'}
+                    disabled={isSubmittingEdit || Boolean(uploadingEditPhoto)}
                     accept={ALLOWED_IMAGE_TYPES.join(',')}
-                    disabled={isSubmittingEdit || uploadingEditPhoto === 'shop'}
                     onChange={handleEditPhotoChange('shop', 'shop_photo')}
+                    onRevert={() => {
+                      setEditShopPhotoKey(null)
+                      setEditShopPhotoPreview('')
+                    }}
+                    alt="shop photo"
+                    emptyText="No photo yet"
                   />
-                  <small style={{ color: '#64748b' }}>
-                    {uploadingEditPhoto === 'shop'
-                      ? 'Uploading…'
-                      : editShopPhotoKey
-                        ? 'New photo uploaded — will replace the current one on save'
-                        : editingCustomer.shopPhotoUrl
-                          ? 'Current photo shown above'
-                          : 'No photo yet'}
-                  </small>
                 </div>
               </div>
 
@@ -1456,9 +1520,50 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
                 >
                   Cancel
                 </button>
-                <button type="submit" className="bcp-btn bcp-btn-primary" disabled={isSubmittingEdit}>
-                  {isSubmittingEdit ? 'Saving Master...' : 'Save Customer Changes'}
-                </button>
+                {(() => {
+                  const origSchemeIds = editingCustomer.enrolledSchemeIds || []
+                  const schemesChanged =
+                    editEnrolledSchemeIds.length !== origSchemeIds.length ||
+                    editEnrolledSchemeIds.some((id) => !origSchemeIds.includes(id)) ||
+                    (editingCustomer.enrolledSchemes || []).some(
+                      (s) =>
+                        String(editSchemeTargets[s.schemeId || s._id] ?? '') !==
+                        String(s.monthlyTarget != null ? s.monthlyTarget : 15000),
+                    )
+                  const origLat = Number.isFinite(editingCustomer.location?.lat) ? editingCustomer.location.lat : null
+                  const origLng = Number.isFinite(editingCustomer.location?.lng) ? editingCustomer.location.lng : null
+                  const hasChanges =
+                    editName.trim() !== (editingCustomer.name || '').trim() ||
+                    editShopName.trim() !== (editingCustomer.shopName || '').trim() ||
+                    editPhone !== normalizePhoneDigits(editingCustomer.phone || '') ||
+                    editEmail.trim().toLowerCase() !== (editingCustomer.email || '').trim().toLowerCase() ||
+                    editAddress.trim() !== (editingCustomer.address || '').trim() ||
+                    editAgentId !== (editingCustomer.assignedAgent?._id || '') ||
+                    editLatitude !== origLat ||
+                    editLongitude !== origLng ||
+                    Boolean(editCustomerPhotoKey) ||
+                    Boolean(editShopPhotoKey) ||
+                    schemesChanged
+                  const editEmailChanged =
+                    editEmail.trim().toLowerCase() !== (editingCustomer.email || '').trim().toLowerCase()
+                  const editOtpPending = editEmailChanged && Boolean(editEmail.trim()) && !editEmailVerificationToken
+                  return (
+                    <button
+                      type="submit"
+                      className="bcp-btn bcp-btn-primary"
+                      disabled={isSubmittingEdit || !hasChanges || editOtpPending}
+                      title={
+                        !hasChanges
+                          ? 'No changes made'
+                          : editOtpPending
+                            ? 'Complete Email OTP verification to enable saving'
+                            : undefined
+                      }
+                    >
+                      {isSubmittingEdit ? 'Saving Master...' : 'Save Customer Changes'}
+                    </button>
+                  )
+                })()}
               </div>
             </form>
           </div>

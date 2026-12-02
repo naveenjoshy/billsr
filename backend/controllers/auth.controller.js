@@ -4,6 +4,8 @@ import jwt from 'jsonwebtoken'
 import { Buffer } from 'node:buffer'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
+import { AuditLog } from '../models/AuditLog.js'
+import { Bank } from '../models/Bank.js'
 import { OtpChallenge } from '../models/OtpChallenge.js'
 import { Session, SESSION_COOKIE_OPTS, SESSION_INACTIVITY_MS } from '../models/Session.js'
 import { User } from '../models/User.js'
@@ -130,6 +132,34 @@ const publicUser = (user, extra = {}) => ({
   role: user.role,
   ...extra,
 })
+
+async function loadRoleDetails(user) {
+  if (user.role === 'Agent') {
+    const agent = await Agent.findOne({ user_id: user._id })
+      .select('phone_no address agent_id_type agent_id_number pending_update')
+      .lean()
+    if (!agent) return {}
+    return {
+      phone: agent.phone_no ?? '',
+      address: agent.address ?? '',
+      agentIdType: agent.agent_id_type ?? '',
+      agentIdNumber: agent.agent_id_number ?? '',
+      pendingUpdate: agent.pending_update?.requested_at ? agent.pending_update : null,
+    }
+  }
+  if (user.role === 'Bank') {
+    const bank = await Bank.findOne({ user_id: user._id })
+      .select('bank_name contact_number address')
+      .lean()
+    if (!bank) return {}
+    return {
+      bankName: bank.bank_name ?? '',
+      phone: bank.contact_number ?? '',
+      address: bank.address ?? '',
+    }
+  }
+  return {}
+}
 
 export function passwordStrengthError(password) {
   if (typeof password !== 'string') return 'Password is required.'
@@ -295,8 +325,12 @@ export async function me(req, res) {
   if (!user || !user.is_active) {
     return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.UNAUTHORIZED_ACCESS })
   }
+  const roleDetails = await loadRoleDetails(user)
   res.json({
-    user: publicUser(user, req.auth.pwdPending ? { mustChangePassword: true } : {}),
+    user: publicUser(user, {
+      ...roleDetails,
+      ...(req.auth.pwdPending ? { mustChangePassword: true } : {}),
+    }),
   })
 }
 
@@ -482,7 +516,16 @@ const profileSpec = {
 
 export async function updateProfile(req, res) {
   try {
-    const { currentPassword, emailVerificationToken, ...rest } = req.body ?? {}
+    const {
+      currentPassword,
+      emailVerificationToken,
+      phone,
+      address,
+      bankName,
+      agentIdType,
+      agentIdNumber,
+      ...rest
+    } = req.body ?? {}
     const { errors, output } = validateSection(rest, profileSpec, 'profile')
     if (Object.keys(errors).length) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.GENERAL.VALIDATION_ERROR, errors })
@@ -491,6 +534,20 @@ export async function updateProfile(req, res) {
     const user = await User.findById(req.auth.sub)
     if (!user || !user.is_active) {
       return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.UNAUTHORIZED_ACCESS })
+    }
+
+    // Email OTP is mandatory for every profile save.
+    if (
+      !verifyEmailVerificationToken(emailVerificationToken, {
+        email: output.email,
+        purpose: 'user_email_change',
+        requestedBy: req.auth.sub,
+      })
+    ) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
+        message: 'Email verification via OTP is required to save changes.',
+        errors: { 'profile.email': 'Email verification via OTP is required' },
+      })
     }
 
     const emailChanged = output.email !== user.email
@@ -504,18 +561,6 @@ export async function updateProfile(req, res) {
           errors: { 'profile.currentPassword': 'Current password is incorrect' },
         })
       }
-      if (
-        !verifyEmailVerificationToken(emailVerificationToken, {
-          email: output.email,
-          purpose: 'user_email_change',
-          requestedBy: req.auth.sub,
-        })
-      ) {
-        return res.status(HTTP_STATUS.BAD_REQUEST).json({
-          message: 'Please verify your new email address with OTP before saving.',
-          errors: { 'profile.email': 'Email verification via OTP is required' },
-        })
-      }
       const clash = await User.findOne({ email: output.email, _id: { $ne: user._id } }).lean()
       if (clash) {
         return res.status(HTTP_STATUS.CONFLICT).json({
@@ -523,15 +568,103 @@ export async function updateProfile(req, res) {
           errors: { 'profile.email': MESSAGES.BANK.EMAIL_IN_USE },
         })
       }
+    }
+
+    const cleanPhone = typeof phone === 'string' ? phone.trim() : undefined
+    const cleanAddress = typeof address === 'string' ? address.trim() : undefined
+    const cleanBankName = typeof bankName === 'string' ? bankName.trim() : undefined
+    const cleanIdType = typeof agentIdType === 'string' ? agentIdType.trim() : undefined
+    const cleanIdNumber = typeof agentIdNumber === 'string' ? agentIdNumber.trim() : undefined
+
+    if (cleanPhone !== undefined && cleanPhone !== '') {
+      const digits = cleanPhone.replace(/\D/g, '')
+      const tenDigits = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits
+      if (!/^[6-9]\d{9}$/.test(tenDigits)) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({
+          message: MESSAGES.GENERAL.VALIDATION_ERROR,
+          errors: { 'profile.phone': 'Phone number must be a valid 10-digit mobile number' },
+        })
+      }
+    }
+
+    if (user.role === 'Agent') {
+      const agent = await Agent.findOne({ user_id: user._id })
+      if (!agent) {
+        return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Agent profile not found.' })
+      }
+      const pendingUpdate = {
+        name: output.name,
+        email: output.email,
+        phone_no: cleanPhone || agent.phone_no,
+        address: cleanAddress || agent.address,
+        agent_id_type: cleanIdType !== undefined ? cleanIdType : (agent.agent_id_type ?? ''),
+        agent_id_number: cleanIdNumber !== undefined ? cleanIdNumber : (agent.agent_id_number ?? ''),
+        requested_at: new Date(),
+      }
+      agent.pending_update = pendingUpdate
+      agent.set('audit_trail.modified_at', new Date())
+      agent.set('audit_trail.modified_by', user._id)
+      await agent.save()
+
+      await AuditLog.create({
+        bank_id: agent.bank_id,
+        collection_name: 'agents',
+        document_id: agent._id,
+        description: `Agent ${user.name} (${user.userID}) requested profile changes - Awaiting Bank Approval`,
+        changed_field: 'pending_update',
+        previous_value: {
+          name: user.name,
+          email: user.email,
+          phone_no: agent.phone_no,
+          address: agent.address,
+          agent_id_type: agent.agent_id_type ?? '',
+          agent_id_number: agent.agent_id_number ?? '',
+        },
+        new_value: pendingUpdate,
+        updated_by: user._id,
+      }).catch(() => null)
+
+      const roleDetails = await loadRoleDetails(user)
+      return res.json({
+        pendingApproval: true,
+        message: 'Your details change has been submitted for bank approval.',
+        user: {
+          id: user.id,
+          userID: user.userID,
+          name: user.name,
+          email: user.email,
+          emailVerified: Boolean(user.email_verified),
+          emailVerifiedAt: user.email_verified_at ?? null,
+          role: user.role,
+          ...roleDetails,
+        },
+      })
+    }
+
+    if (emailChanged) {
       user.email_verified = true
       user.email_verified_at = new Date()
     }
-
     user.name = output.name
     user.email = output.email
     user.set('audit_trail.modified_at', new Date())
     await user.save()
+
+    if (user.role === 'Bank') {
+      const bank = await Bank.findOne({ user_id: user._id })
+      if (bank) {
+        if (cleanBankName) bank.bank_name = cleanBankName
+        if (cleanPhone) bank.contact_number = cleanPhone
+        if (cleanAddress) bank.address = cleanAddress
+        bank.set('audit_trail.modified_at', new Date())
+        await bank.save()
+      }
+    }
+
+    const roleDetails = await loadRoleDetails(user)
     res.json({
+      pendingApproval: false,
+      message: MESSAGES.AUTH.PROFILE_UPDATED,
       user: {
         id: user.id,
         userID: user.userID,
@@ -540,6 +673,7 @@ export async function updateProfile(req, res) {
         emailVerified: Boolean(user.email_verified),
         emailVerifiedAt: user.email_verified_at ?? null,
         role: user.role,
+        ...roleDetails,
       },
     })
   } catch (error) {

@@ -16,6 +16,15 @@ const AgentSchema = new mongoose.Schema({
   cash_holding_limit: { type: mongoose.Schema.Types.Decimal128, required: true },
   cash_holding_days: { type: Number, required: true }, // Representing integer parameters
   last_handover_date: { type: Date, default: null }, // Date of last completed cash handover
+  pending_update: {
+    name: { type: String },
+    email: { type: String },
+    phone_no: { type: String },
+    address: { type: String },
+    agent_id_type: { type: String },
+    agent_id_number: { type: String },
+    requested_at: { type: Date },
+  },
   audit_trail: {
     created_at: { type: Date, default: Date.now },
     created_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

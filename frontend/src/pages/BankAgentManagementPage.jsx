@@ -6,8 +6,9 @@ import SuspendAgent from '../components/SuspendAgent'
 import BankShell from '../components/BankShell'
 import BankPagination from '../components/BankPagination'
 import PhoneInput from '../components/PhoneInput'
+import ImageEditField from '../components/ImageEditField'
 import { dateText, initials, money } from '../components/bankShellUtils'
-import { getBankAgents, updateAgent, updateAgentLimit } from '../services/bankService'
+import { approveAgentUpdate, getBankAgents, rejectAgentUpdate, updateAgent, updateAgentLimit } from '../services/bankService'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
 import { toStoredPhone, validatePhone } from '../utils/validators'
 import { useToast } from '../context/ToastContext'
@@ -58,7 +59,6 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
   const [page, setPage] = useState(1)
   const [selectedId, setSelectedId] = useState(null)
   const [adding, setAdding] = useState(false)
-  const [notice, setNotice] = useState('')
   const [warningTriggerActive, setWarningTriggerActive] = useState(true)
 
   // Suspend & Reallocate modal state
@@ -80,7 +80,17 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
   const [editIdNumber, setEditIdNumber] = useState('')
   const [editPhotoKey, setEditPhotoKey] = useState(undefined)
   const [editIdKey, setEditIdKey] = useState(undefined)
-  const [uploadingEditPhoto, setUploadingEditPhoto] = useState(false)
+  const [editPhotoPreview, setEditPhotoPreview] = useState('')
+  const [editIdPreview, setEditIdPreview] = useState('')
+  const [uploadingEditPhoto, setUploadingEditPhoto] = useState('')
+
+  useEffect(() => () => {
+    if (editPhotoPreview) URL.revokeObjectURL(editPhotoPreview)
+  }, [editPhotoPreview])
+
+  useEffect(() => () => {
+    if (editIdPreview) URL.revokeObjectURL(editIdPreview)
+  }, [editIdPreview])
   const [editSaving, setEditSaving] = useState(false)
   const [editError, setEditError] = useState('')
   const [editLimitInput, setEditLimitInput] = useState('')
@@ -206,12 +216,14 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
     setEditIdNumber(agentToEdit.idNumber || '')
     setEditPhotoKey(undefined)
     setEditIdKey(undefined)
+    setEditPhotoPreview('')
+    setEditIdPreview('')
     setEditLimitInput(String(agentToEdit.limit ?? 0))
     setEditDaysInput(String(agentToEdit.holdingDays ?? 0))
     setEditError('')
   }
 
-  const handleEditUpload = async (e, purpose, setKey) => {
+  const handleEditUpload = async (e, purpose, setKey, setPreview) => {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
@@ -221,13 +233,14 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
       return
     }
     setEditError('')
-    setUploadingEditPhoto(true)
+    setUploadingEditPhoto(purpose)
     try {
       setKey(await uploadPhoto(purpose, file))
+      setPreview(URL.createObjectURL(file))
     } catch (err) {
       setEditError(err.message || 'Upload failed')
     } finally {
-      setUploadingEditPhoto(false)
+      setUploadingEditPhoto('')
     }
   }
 
@@ -276,7 +289,6 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
         }
       }
       const msg = `${editingAgent.name} updated successfully`
-      setNotice(msg)
       toast.success(msg, 'Agent Updated')
       setEditingAgent(null)
       await load()
@@ -309,7 +321,6 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
         holdingDays: numDays,
       })
       const msg = `Updated cash parameters for ${adjustingAgent.name}.`
-      setNotice(msg)
       toast.success(msg, 'Parameters Updated')
       setAdjustingAgent(null)
       await load()
@@ -324,9 +335,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
   const handleRequestSettlement = () => {
     if (!selected) return
     const msg = `Immediate settlement demand push notification dispatched to ${selected.name} (${selected.agentCode}).`
-    setNotice(msg)
     toast.info(msg, 'Settlement Demanded')
-    setTimeout(() => setNotice(''), 6000)
   }
 
   return (
@@ -425,13 +434,6 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
             </button>
           </div>
         </header>
-
-        {notice && (
-          <div className="am-toast-banner" role="status">
-            <span>{notice}</span>
-            <button type="button" onClick={() => setNotice('')}>✕</button>
-          </div>
-        )}
 
         {error && (
           <div className="am-error-banner" role="alert">
@@ -1034,6 +1036,51 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                   </button>
                 </div>
 
+                {selected.pendingUpdate && (
+                  <div className="telemetry-custody-card custody-warning" style={{ marginTop: 12 }}>
+                    <div className="custody-header">
+                      <span>PENDING PROFILE UPDATE</span>
+                    </div>
+                    <p className="custody-desc" style={{ marginBottom: 8 }}>
+                      Name: {selected.pendingUpdate.name || '—'} • Email: {selected.pendingUpdate.email || '—'}
+                      <br />
+                      Phone: {selected.pendingUpdate.phone_no || '—'} • Address: {selected.pendingUpdate.address || '—'}
+                    </p>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        type="button"
+                        className="telemetry-btn-adjust"
+                        onClick={async () => {
+                          try {
+                            const res = await approveAgentUpdate(selected._id)
+                            toast.success(res.message || 'Agent update approved', 'Approved')
+                            await load()
+                          } catch (err) {
+                            toast.error(err.message || 'Failed to approve update', 'Error')
+                          }
+                        }}
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        className="telemetry-btn-adjust"
+                        onClick={async () => {
+                          try {
+                            const res = await rejectAgentUpdate(selected._id)
+                            toast.info(res.message || 'Agent update rejected', 'Rejected')
+                            await load()
+                          } catch (err) {
+                            toast.error(err.message || 'Failed to reject update', 'Error')
+                          }
+                        }}
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Audit & System Event Log Launch Button */}
                 <div className="telemetry-log-trigger-wrap">
                   <button
@@ -1067,7 +1114,6 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
           onCreated={(created) => {
             setAdding(false)
             const msg = `Agent ${created.name} (${created.userID}) onboarded successfully.`
-            setNotice(msg)
             toast.success(msg, 'Agent Onboarded')
             setSelectedId(created._id)
             load()
@@ -1087,7 +1133,6 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
             setReallocatingAgent(target)
           }}
           onSuccess={(msg) => {
-            setNotice(msg)
             toast.warning(msg, 'Agent Suspended')
             setSuspendingAgent(null)
             load()
@@ -1102,7 +1147,6 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
           action="reactivate"
           onClose={() => setReactivatingAgent(null)}
           onSuccess={(msg) => {
-            setNotice(msg)
             toast.success(msg, 'Agent Reactivated')
             setReactivatingAgent(null)
             load()
@@ -1117,7 +1161,6 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
           agents={agents}
           onClose={() => setReallocatingAgent(null)}
           onSuccess={(msg) => {
-            setNotice(msg)
             toast.success(msg, 'Routes Reallocated')
             setReallocatingAgent(null)
             load()
@@ -1259,31 +1302,41 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
               </div>
 
               <div className="am-modal-field">
-                <label htmlFor="edit-photo">Agent Photo</label>
-                <input
+                <ImageEditField
                   id="edit-photo"
-                  type="file"
+                  label="Agent Photo"
+                  existingUrl={editingAgent.photoUrl}
+                  previewUrl={editPhotoPreview}
+                  hasReplacement={Boolean(editPhotoKey)}
+                  uploading={uploadingEditPhoto === 'agent_photo'}
+                  disabled={editSaving || Boolean(uploadingEditPhoto)}
                   accept={ALLOWED_IMAGE_TYPES.join(',')}
-                  disabled={uploadingEditPhoto}
-                  onChange={(e) => handleEditUpload(e, 'agent_photo', setEditPhotoKey)}
+                  onChange={(e) => handleEditUpload(e, 'agent_photo', setEditPhotoKey, setEditPhotoPreview)}
+                  onRevert={() => {
+                    setEditPhotoKey(undefined)
+                    setEditPhotoPreview('')
+                  }}
+                  alt="agent photo"
                 />
-                <span className="am-modal-hint">
-                  {editPhotoKey === undefined ? 'Unchanged' : editPhotoKey ? 'New photo uploaded' : 'Will be cleared'}
-                </span>
               </div>
 
               <div className="am-modal-field">
-                <label htmlFor="edit-id-doc">ID Document</label>
-                <input
+                <ImageEditField
                   id="edit-id-doc"
-                  type="file"
+                  label="ID Document"
+                  existingUrl={editingAgent.idUrl}
+                  previewUrl={editIdPreview}
+                  hasReplacement={Boolean(editIdKey)}
+                  uploading={uploadingEditPhoto === 'agent_id'}
+                  disabled={editSaving || Boolean(uploadingEditPhoto)}
                   accept={ALLOWED_IMAGE_TYPES.join(',')}
-                  disabled={uploadingEditPhoto}
-                  onChange={(e) => handleEditUpload(e, 'agent_id', setEditIdKey)}
+                  onChange={(e) => handleEditUpload(e, 'agent_id', setEditIdKey, setEditIdPreview)}
+                  onRevert={() => {
+                    setEditIdKey(undefined)
+                    setEditIdPreview('')
+                  }}
+                  alt="ID document"
                 />
-                <span className="am-modal-hint">
-                  {editIdKey === undefined ? 'Unchanged' : editIdKey ? 'New ID document uploaded' : 'Will be cleared'}
-                </span>
               </div>
 
               <div className="am-modal-field">
@@ -1325,13 +1378,27 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                 >
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className="am-modal-btn-save"
-                  disabled={editSaving || uploadingEditPhoto}
-                >
-                  {editSaving ? 'Saving…' : uploadingEditPhoto ? 'Uploading…' : 'Save Changes'}
-                </button>
+                {(() => {
+                  const hasAgentChanges =
+                    editAddress.trim() !== (editingAgent.address || '').trim() ||
+                    editPhone !== String(editingAgent.phone || '').replace(/^\+91/, '') ||
+                    editIdType.trim() !== (editingAgent.idType || '').trim() ||
+                    editIdNumber.trim() !== (editingAgent.idNumber || '').trim() ||
+                    editPhotoKey !== undefined ||
+                    editIdKey !== undefined ||
+                    Number(editLimitInput) !== Number(editingAgent.limit ?? 0) ||
+                    Number(editDaysInput) !== Number(editingAgent.holdingDays ?? 0)
+                  return (
+                    <button
+                      type="submit"
+                      className="am-modal-btn-save"
+                      disabled={editSaving || Boolean(uploadingEditPhoto) || !hasAgentChanges}
+                      title={!hasAgentChanges ? 'No changes made' : undefined}
+                    >
+                      {editSaving ? 'Saving…' : uploadingEditPhoto ? 'Uploading…' : 'Save Changes'}
+                    </button>
+                  )
+                })()}
               </div>
             </form>
           </div>

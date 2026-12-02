@@ -80,7 +80,6 @@ export default function BankTransactionLedgerPage({
 
   // Interactive UI State
   const [reviewTxn, setReviewTxn] = useState(null)
-  const [actionNotice, setActionNotice] = useState(null)
   const [actionLoading, setActionLoading] = useState(false)
   const [forensicTxn, setForensicTxn] = useState(null)
   const [copiedId, setCopiedId] = useState(null)
@@ -226,14 +225,12 @@ export default function BankTransactionLedgerPage({
     try {
       const res = await cancelBankTransaction(targetTxn._id, targetTxn.cancellationReason || 'Admin approved cancellation')
       const msg = res.message || `Cancellation approved for receipt ${targetTxn.receiptNo}. Funds reversed.`
-      setActionNotice({ type: 'success', text: msg })
       toast.success(msg, 'Cancellation Approved')
       setReviewTxn(null)
       notifyCancellationsChanged()
       await fetchLedger()
     } catch (err) {
       const errText = err.message || 'Failed to approve cancellation'
-      setActionNotice({ type: 'error', text: errText })
       toast.error(errText, 'Cancellation Error')
     } finally {
       setActionLoading(false)
@@ -248,14 +245,12 @@ export default function BankTransactionLedgerPage({
     try {
       const res = await rejectBankCancellation(targetTxn._id)
       const msg = res.message || `Cancellation rejected. Receipt ${targetTxn.receiptNo} marked accepted.`
-      setActionNotice({ type: 'info', text: msg })
       toast.info(msg, 'Cancellation Rejected')
       setReviewTxn(null)
       notifyCancellationsChanged()
       await fetchLedger()
     } catch (err) {
       const errText = err.message || 'Failed to reject cancellation'
-      setActionNotice({ type: 'error', text: errText })
       toast.error(errText, 'Cancellation Error')
     } finally {
       setActionLoading(false)
@@ -558,20 +553,6 @@ export default function BankTransactionLedgerPage({
             </div>
           </div>
         </div>
-
-        {/* Global Action Notice Banner */}
-        {actionNotice && (
-          <div className={`action-notice-banner banner-${actionNotice.type}`}>
-            <span>{actionNotice.text}</span>
-            <button
-              type="button"
-              className="notice-dismiss-btn"
-              onClick={() => setActionNotice(null)}
-            >
-              ✕
-            </button>
-          </div>
-        )}
 
         {/* Filter Toolbar */}
         <div className="ledger-filter-toolbar">

@@ -106,6 +106,10 @@ export default function BankShell({
     },
   ]
 
+  const currentPageLabel =
+    navItems.flatMap((section) => section.items).find((item) => item.view === active)?.label ||
+    'Dashboard'
+
   return (
     <div className="bank-shell">
       {mobileMenuOpen && (
@@ -119,8 +123,11 @@ export default function BankShell({
         <div className="bank-brand">
           <span className="bank-brand-mark">B</span>
           <span className="bank-brand-name">
-            <strong>Billsr</strong>
-            <small>ADMIN CORE</small>
+            <span className="bank-brand-title-wrap">
+              <strong>Billsr</strong>
+              <span className="bank-role-pill">BANK</span>
+            </span>
+            <small>{currentPageLabel}</small>
           </span>
           <span className="bank-version">v3.0</span>
           <button

@@ -1,4 +1,5 @@
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
+import { googleMapsDirectionsUrl } from '../utils/maps'
 import './CustomerCardModal.css'
 
 const formatMoney = (val) =>
@@ -20,6 +21,7 @@ export default function CustomerCardModal({
   if (!customer) return null
 
   const isApproved = customer.isApproved !== false && customer.status !== 'P'
+  const mapsUrl = googleMapsDirectionsUrl(customer.location)
 
   const enrolledSchemes = customer.enrolledSchemes ?? []
 
@@ -148,6 +150,26 @@ export default function CustomerCardModal({
             <img src={succPrinterIcon} alt="" width="15" height="15" />
             <span>Print QR</span>
           </button>
+
+          {customer.phone && (
+            <a
+              className="customer-btn btn-call"
+              href={`tel:${customer.phone}`}
+            >
+              <span>📞 Call</span>
+            </a>
+          )}
+
+          {mapsUrl && (
+            <a
+              className="customer-btn btn-navigate"
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>🧭 Navigate to Shop</span>
+            </a>
+          )}
         </div>
       </div>
     </div>

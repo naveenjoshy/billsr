@@ -173,3 +173,91 @@
   background: #fef2f2;
   border-color: #fca5a5;
 }
+
+/* ── Dark theme overrides ──────────────────────────────────── */
+[data-theme='dark'] .route-shell,
+.dark .route-shell {
+  background: #090d16;
+  color: #f1f5f9;
+}
+
+[data-theme='dark'] .route-card,
+.dark .route-card {
+  background: #111827;
+  border: 1px solid #1e293b;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme='dark'] .route-card-title,
+[data-theme='dark'] .route-subtitle,
+.dark .route-card-title,
+.dark .route-subtitle {
+  color: #f1f5f9;
+}
+
+[data-theme='dark'] .route-status,
+[data-theme='dark'] .route-empty,
+[data-theme='dark'] .route-description,
+[data-theme='dark'] .route-chip-count,
+[data-theme='dark'] .route-customer-info small,
+.dark .route-status,
+.dark .route-empty,
+.dark .route-description,
+.dark .route-chip-count,
+.dark .route-customer-info small {
+  color: #94a3b8;
+}
+
+[data-theme='dark'] .route-form input,
+.dark .route-form input {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+[data-theme='dark'] .route-form input::placeholder,
+.dark .route-form input::placeholder {
+  color: #64748b;
+}
+
+[data-theme='dark'] .route-chip,
+.dark .route-chip {
+  background: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+[data-theme='dark'] .route-chip.is-active,
+.dark .route-chip.is-active {
+  border-color: #ff633b;
+  color: #ff7854;
+  background: rgba(255, 99, 59, 0.12);
+}
+
+[data-theme='dark'] .route-order-item,
+[data-theme='dark'] .route-add-item,
+.dark .route-order-item,
+.dark .route-add-item {
+  background: #0f172a;
+  border-color: #1e293b;
+  color: #f1f5f9;
+}
+
+[data-theme='dark'] .route-moving,
+.dark .route-moving {
+  color: #fbbf24 !important;
+}
+
+[data-theme='dark'] .route-order-actions button,
+.dark .route-order-actions button {
+  background: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+[data-theme='dark'] .route-order-actions .route-remove-btn,
+.dark .route-order-actions .route-remove-btn {
+  background: rgba(220, 38, 38, 0.15);
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #f87171;
+}

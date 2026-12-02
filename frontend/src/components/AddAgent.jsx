@@ -337,7 +337,12 @@ export default function AddAgent({ onClose, onCreated }) {
 
         <div className="aa-actions">
           <button className="aa-cancel" disabled={submitting} onClick={onClose} type="button">Cancel</button>
-          <button className="aa-submit" disabled={submitting} type="submit">
+          <button
+            className="aa-submit"
+            disabled={submitting || !emailVerificationToken}
+            title={!emailVerificationToken ? 'Complete Email OTP verification to enable creating agent' : undefined}
+            type="submit"
+          >
             {submitting ? 'Creating…' : 'Create agent'}
           </button>
         </div>

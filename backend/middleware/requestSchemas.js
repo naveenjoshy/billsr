@@ -24,8 +24,13 @@ export const authSchemas = {
   updateProfile: requireStrictBody({
     name: { type: 'string', required: true },
     email: { type: 'string', required: true },
+    phone: { type: 'string' },
+    address: { type: 'string' },
+    bankName: { type: 'string' },
+    agentIdType: { type: 'string' },
+    agentIdNumber: { type: 'string' },
     currentPassword: { type: 'string' },
-    emailVerificationToken: { type: 'string' },
+    emailVerificationToken: { type: 'string', required: true },
   }),
 }
 
@@ -50,6 +55,10 @@ export const bankSchemas = {
     suspend: { type: 'boolean', required: true },
     reason: { type: 'string' },
   }),
+  approveAgentUpdate: requireEmptyBody,
+  rejectAgentUpdate: requireStrictBody({
+    reason: { type: 'string' },
+  }, { allowEmpty: true }),
   reallocateAgentCustomers: requireStrictBody({
     sourceAgentId: { type: 'string', required: true },
     targetAgentId: { type: 'string', required: true },
@@ -81,6 +90,8 @@ export const bankSchemas = {
     enrolledSchemeIds: { type: 'array' },
     schemeTargets: { type: 'object' },
     agentId: { type: 'string' },
+    latitude: { type: 'finiteNumber', nullable: true },
+    longitude: { type: 'finiteNumber', nullable: true },
     customerPhotoUrl: { type: 'string', nullable: true },
     shopPhotoUrl: { type: 'string', nullable: true },
   }),
@@ -151,6 +162,8 @@ export const agentSchemas = {
     address: { type: 'string' },
     enrolledSchemeIds: { type: 'array' },
     schemeTargets: { type: 'object' },
+    latitude: { type: 'finiteNumber', nullable: true },
+    longitude: { type: 'finiteNumber', nullable: true },
     customerPhotoUrl: { type: 'string', nullable: true },
     shopPhotoUrl: { type: 'string', nullable: true },
   }),

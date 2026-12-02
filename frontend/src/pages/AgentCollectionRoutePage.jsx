@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { getAgentHome, createAgentRoute, setAgentRouteCustomers } from '../services/agentService'
 import { useToast } from '../context/ToastContext'
+import { usePersistedRouteId } from '../hooks/usePersistedRouteId'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
 import './AgentCollectionRoutePage.css'
@@ -16,7 +17,7 @@ export default function AgentCollectionRoutePage({
   const [data, setData] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isBusy, setIsBusy] = useState(false)
-  const [selectedRouteId, setSelectedRouteId] = useState('')
+  const [selectedRouteId, setSelectedRouteId] = usePersistedRouteId(user)
   const [newName, setNewName] = useState('')
   const [newDescription, setNewDescription] = useState('')
 
@@ -68,7 +69,7 @@ export default function AgentCollectionRoutePage({
     const next = [...orderedIds]
     const target = index + step
     if (target < 0 || target >= next.length) return
-    ;[next[index], next[target]] = [next[target], next[index]]
+      ;[next[index], next[target]] = [next[target], next[index]]
     saveOrder(next)
   }
 

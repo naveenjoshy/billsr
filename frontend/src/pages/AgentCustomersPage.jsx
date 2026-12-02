@@ -7,6 +7,8 @@ import {
 import { useToast } from '../context/ToastContext'
 import PhoneInput from '../components/PhoneInput'
 import EmailOtpVerify from '../components/EmailOtpVerify'
+import ImageEditField from '../components/ImageEditField'
+import LocationEditField from '../components/LocationEditField'
 import { normalizePhoneDigits, toStoredPhone, validatePhone } from '../utils/validators'
 import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
@@ -53,13 +55,25 @@ export default function AgentCustomersPage({
   const [editEmail, setEditEmail] = useState('')
   const [editEmailVerificationToken, setEditEmailVerificationToken] = useState('')
   const [editAddress, setEditAddress] = useState('')
+  const [editLatitude, setEditLatitude] = useState(null)
+  const [editLongitude, setEditLongitude] = useState(null)
   const [editEnrolledSchemeIds, setEditEnrolledSchemeIds] = useState([])
   const [editSchemeTargets, setEditSchemeTargets] = useState({})
   const [isSavingEdit, setIsSavingEdit] = useState(false)
   // Newly uploaded photo keys; null means "keep the existing photo".
   const [editCustomerPhotoKey, setEditCustomerPhotoKey] = useState(null)
   const [editShopPhotoKey, setEditShopPhotoKey] = useState(null)
+  const [editCustomerPhotoPreview, setEditCustomerPhotoPreview] = useState('')
+  const [editShopPhotoPreview, setEditShopPhotoPreview] = useState('')
   const [uploadingEditPhoto, setUploadingEditPhoto] = useState('')
+
+  useEffect(() => () => {
+    if (editCustomerPhotoPreview) URL.revokeObjectURL(editCustomerPhotoPreview)
+  }, [editCustomerPhotoPreview])
+
+  useEffect(() => () => {
+    if (editShopPhotoPreview) URL.revokeObjectURL(editShopPhotoPreview)
+  }, [editShopPhotoPreview])
 
   // Report Modal State
   const [reportingCustomer, setReportingCustomer] = useState(null)
@@ -129,8 +143,14 @@ export default function AgentCustomersPage({
     setUploadingEditPhoto(field)
     try {
       const key = await uploadPhoto(purpose, file)
-      if (field === 'customer') setEditCustomerPhotoKey(key)
-      else setEditShopPhotoKey(key)
+      const preview = URL.createObjectURL(file)
+      if (field === 'customer') {
+        setEditCustomerPhotoKey(key)
+        setEditCustomerPhotoPreview(preview)
+      } else {
+        setEditShopPhotoKey(key)
+        setEditShopPhotoPreview(preview)
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Photo upload failed.', 'Upload Error')
     } finally {
@@ -143,12 +163,16 @@ export default function AgentCustomersPage({
     setEditingCustomer(customer)
     setEditCustomerPhotoKey(null)
     setEditShopPhotoKey(null)
+    setEditCustomerPhotoPreview('')
+    setEditShopPhotoPreview('')
     setEditName(customer.name || '')
     setEditShopName(customer.shopName || '')
     setEditPhone(normalizePhoneDigits(customer.phone || ''))
     setEditEmail(customer.email || '')
     setEditEmailVerificationToken('')
     setEditAddress(customer.address || '')
+    setEditLatitude(Number.isFinite(customer.location?.lat) ? customer.location.lat : null)
+    setEditLongitude(Number.isFinite(customer.location?.lng) ? customer.location.lng : null)
     const enrolledIds = customer.enrolledSchemes?.map((s) => s.schemeId || s._id) || []
     setEditEnrolledSchemeIds(enrolledIds.length > 0 ? enrolledIds : (customer.schemeId ? [customer.schemeId] : []))
     const targets = {}
@@ -222,6 +246,10 @@ export default function AgentCustomersPage({
         schemeTargets: editSchemeTargets,
         ...(editCustomerPhotoKey && { customerPhotoUrl: editCustomerPhotoKey }),
         ...(editShopPhotoKey && { shopPhotoUrl: editShopPhotoKey }),
+        ...(Number.isFinite(editLatitude) && Number.isFinite(editLongitude) && {
+          latitude: editLatitude,
+          longitude: editLongitude,
+        }),
       })
 
 
@@ -567,49 +595,57 @@ export default function AgentCustomersPage({
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="edit-customer-photo">Owner Photo (optional, JPG/PNG/GIF/WEBP, max 2 MB)</label>
-                  {editingCustomer.customerPhotoUrl && !editCustomerPhotoKey && (
-                    <img src={editingCustomer.customerPhotoUrl} alt="Current owner" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} />
-                  )}
-                  <input
-                    id="edit-customer-photo"
-                    type="file"
-                    accept={ALLOWED_IMAGE_TYPES.join(',')}
-                    disabled={isSavingEdit || uploadingEditPhoto === 'customer'}
-                    onChange={handleEditPhotoChange('customer', 'customer_photo')}
+                  <LocationEditField
+                    latitude={editLatitude}
+                    longitude={editLongitude}
+                    disabled={isSavingEdit}
+                    onChange={(lat, lng) => {
+                      setEditLatitude(lat)
+                      setEditLongitude(lng)
+                      toast.success('Shop GPS coordinates updated.', 'Location Captured')
+                    }}
+                    onError={(msg) => toast.error(msg, 'GPS Error')}
                   />
-                  <small style={{ color: '#64748b' }}>
-                    {uploadingEditPhoto === 'customer'
-                      ? 'Uploading…'
-                      : editCustomerPhotoKey
-                        ? 'New photo uploaded — will replace the current one on save'
-                        : editingCustomer.customerPhotoUrl
-                          ? 'Current photo shown above'
-                          : 'No photo yet'}
-                  </small>
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="edit-shop-photo">Shop Photo (optional, JPG/PNG/GIF/WEBP, max 2 MB)</label>
-                  {editingCustomer.shopPhotoUrl && !editShopPhotoKey && (
-                    <img src={editingCustomer.shopPhotoUrl} alt="Current shop" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} />
-                  )}
-                  <input
-                    id="edit-shop-photo"
-                    type="file"
+                  <ImageEditField
+                    id="edit-customer-photo"
+                    label="Owner Photo (optional, JPG/PNG/GIF/WEBP, max 2 MB)"
+                    existingUrl={editingCustomer.customerPhotoUrl}
+                    previewUrl={editCustomerPhotoPreview}
+                    hasReplacement={Boolean(editCustomerPhotoKey)}
+                    uploading={uploadingEditPhoto === 'customer'}
+                    disabled={isSavingEdit || Boolean(uploadingEditPhoto)}
                     accept={ALLOWED_IMAGE_TYPES.join(',')}
-                    disabled={isSavingEdit || uploadingEditPhoto === 'shop'}
-                    onChange={handleEditPhotoChange('shop', 'shop_photo')}
+                    onChange={handleEditPhotoChange('customer', 'customer_photo')}
+                    onRevert={() => {
+                      setEditCustomerPhotoKey(null)
+                      setEditCustomerPhotoPreview('')
+                    }}
+                    alt="owner photo"
+                    emptyText="No photo yet"
                   />
-                  <small style={{ color: '#64748b' }}>
-                    {uploadingEditPhoto === 'shop'
-                      ? 'Uploading…'
-                      : editShopPhotoKey
-                        ? 'New photo uploaded — will replace the current one on save'
-                        : editingCustomer.shopPhotoUrl
-                          ? 'Current photo shown above'
-                          : 'No photo yet'}
-                  </small>
+                </div>
+
+                <div className="form-group">
+                  <ImageEditField
+                    id="edit-shop-photo"
+                    label="Shop Photo (optional, JPG/PNG/GIF/WEBP, max 2 MB)"
+                    existingUrl={editingCustomer.shopPhotoUrl}
+                    previewUrl={editShopPhotoPreview}
+                    hasReplacement={Boolean(editShopPhotoKey)}
+                    uploading={uploadingEditPhoto === 'shop'}
+                    disabled={isSavingEdit || Boolean(uploadingEditPhoto)}
+                    accept={ALLOWED_IMAGE_TYPES.join(',')}
+                    onChange={handleEditPhotoChange('shop', 'shop_photo')}
+                    onRevert={() => {
+                      setEditShopPhotoKey(null)
+                      setEditShopPhotoPreview('')
+                    }}
+                    alt="shop photo"
+                    emptyText="No photo yet"
+                  />
                 </div>
 
                 {/* Scheme Enrollment Selection */}
@@ -675,13 +711,51 @@ export default function AgentCustomersPage({
                   >
                     Cancel
                   </button>
-                  <button
-                    type="submit"
-                    className="modal-save-btn"
-                    disabled={isSavingEdit}
-                  >
-                    {isSavingEdit ? 'Saving & Auditing...' : 'Save Changes'}
-                  </button>
+                  {(() => {
+                    const origEnrolled = editingCustomer.enrolledSchemes?.map((s) => s.schemeId || s._id) || []
+                    const origSchemeIds =
+                      origEnrolled.length > 0 ? origEnrolled : (editingCustomer.schemeId ? [editingCustomer.schemeId] : [])
+                    const schemesChanged =
+                      editEnrolledSchemeIds.length !== origSchemeIds.length ||
+                      editEnrolledSchemeIds.some((id) => !origSchemeIds.includes(id)) ||
+                      (editingCustomer.enrolledSchemes || []).some(
+                        (s) =>
+                          String(editSchemeTargets[s.schemeId || s._id] ?? '') !==
+                          String(s.monthlyTarget != null ? s.monthlyTarget : 15000),
+                      )
+                    const origLat = Number.isFinite(editingCustomer.location?.lat) ? editingCustomer.location.lat : null
+                    const origLng = Number.isFinite(editingCustomer.location?.lng) ? editingCustomer.location.lng : null
+                    const hasChanges =
+                      editName.trim() !== (editingCustomer.name || '').trim() ||
+                      editShopName.trim() !== (editingCustomer.shopName || '').trim() ||
+                      editPhone !== normalizePhoneDigits(editingCustomer.phone || '') ||
+                      editEmail.trim().toLowerCase() !== (editingCustomer.email || '').trim().toLowerCase() ||
+                      editAddress.trim() !== (editingCustomer.address || '').trim() ||
+                      editLatitude !== origLat ||
+                      editLongitude !== origLng ||
+                      Boolean(editCustomerPhotoKey) ||
+                      Boolean(editShopPhotoKey) ||
+                      schemesChanged
+                    const editEmailChanged =
+                      editEmail.trim().toLowerCase() !== (editingCustomer.email || '').trim().toLowerCase()
+                    const editOtpPending = editEmailChanged && Boolean(editEmail.trim()) && !editEmailVerificationToken
+                    return (
+                      <button
+                        type="submit"
+                        className="modal-save-btn"
+                        disabled={isSavingEdit || !hasChanges || editOtpPending}
+                        title={
+                          !hasChanges
+                            ? 'No changes made'
+                            : editOtpPending
+                              ? 'Complete Email OTP verification to enable saving'
+                              : undefined
+                        }
+                      >
+                        {isSavingEdit ? 'Saving & Auditing...' : 'Save Changes'}
+                      </button>
+                    )
+                  })()}
                 </div>
               </form>
             </div>

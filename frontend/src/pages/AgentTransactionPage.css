@@ -1123,3 +1123,35 @@
   border-radius: 8px;
   font-size: 14px;
 }
+
+.merchant-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.merchant-action-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  background: rgba(15, 118, 110, 0.12);
+  color: #0f766e;
+  border: 1px solid rgba(15, 118, 110, 0.25);
+}
+
+.merchant-action-pill:hover {
+  background: rgba(15, 118, 110, 0.2);
+}
+
+[data-theme='dark'] .merchant-action-pill,
+.dark .merchant-action-pill {
+  background: rgba(20, 184, 166, 0.14);
+  color: #5eead4;
+  border-color: rgba(20, 184, 166, 0.32);
+}

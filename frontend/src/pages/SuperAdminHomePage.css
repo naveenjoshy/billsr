@@ -75,8 +75,26 @@
 .admin-brand-name {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   line-height: 1;
+}
+
+.admin-brand-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.admin-role-pill {
+  background-color: rgba(251, 146, 60, 0.18);
+  color: #fb923c;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  border-radius: 4px;
+  padding: 1px 5px;
+  line-height: 12px;
 }
 
 .admin-brand-name strong {

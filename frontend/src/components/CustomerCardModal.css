@@ -87,6 +87,23 @@
 .cust-card-actions .customer-btn {
   width: 100%;
   justify-content: center;
+  text-decoration: none;
+}
+
+.cust-card-actions .btn-call,
+.cust-card-actions .btn-navigate {
+  background: rgba(15, 118, 110, 0.12);
+  color: #0f766e;
+  border: 1px solid rgba(15, 118, 110, 0.28);
+}
+
+[data-theme='dark'] .cust-card-actions .btn-call,
+[data-theme='dark'] .cust-card-actions .btn-navigate,
+.dark .cust-card-actions .btn-call,
+.dark .cust-card-actions .btn-navigate {
+  background: rgba(20, 184, 166, 0.14);
+  color: #5eead4;
+  border-color: rgba(20, 184, 166, 0.32);
 }
 
 .cust-card-actions .customer-btn:disabled {
