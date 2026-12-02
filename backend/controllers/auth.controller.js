@@ -317,7 +317,7 @@ export async function sendPasswordResetOtp(req, res) {
       purpose: 'password_reset',
     })
 
-    await OtpChallenge.create({
+    const challenge = await OtpChallenge.create({
       channel: 'email',
       target,
       purpose: 'password_reset',
@@ -326,9 +326,10 @@ export async function sendPasswordResetOtp(req, res) {
       expires_at: expiresAt,
     })
 
-    sendEmailOtp({ to: target, code, purpose: 'password_reset', ttlSeconds }).catch((err) =>
-      console.error('Password reset OTP email error:', err),
-    )
+    sendEmailOtp({ to: target, code, purpose: 'password_reset', ttlSeconds }).catch((err) => {
+      console.error('Password reset OTP email error:', err)
+      return OtpChallenge.deleteOne({ _id: challenge._id }).catch(() => null)
+    })
 
     return res.status(HTTP_STATUS.OK).json({
       message: 'If an active account exists for that email, a verification OTP has been sent.',

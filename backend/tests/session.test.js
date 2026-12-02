@@ -268,4 +268,33 @@ describe('session management', () => {
     assert.equal(blocked.statusCode, 429)
     assert.match(blocked.body.message, /Too many login attempts/i)
   })
+
+  it('deletes the OtpChallenge when sendPasswordResetOtp fails to send the email', async (t) => {
+    const userId = new mongoose.Types.ObjectId()
+    const challengeId = new mongoose.Types.ObjectId()
+    const email = 'retry@example.com'
+
+    t.mock.method(User, 'findOne', async () => ({ _id: userId, email, is_active: true }))
+    t.mock.method(OtpChallenge, 'findOne', () => ({
+      sort() { return this },
+      lean: async () => null,
+    }))
+    t.mock.method(OtpChallenge, 'deleteMany', async () => ({ deletedCount: 0 }))
+    t.mock.method(OtpChallenge, 'create', async (doc) => ({ _id: challengeId, ...doc }))
+    const deleteOneMock = t.mock.method(OtpChallenge, 'deleteOne', async () => ({ deletedCount: 1 }))
+
+    const prevDevLog = process.env.OTP_DEV_LOG
+    process.env.OTP_DEV_LOG = 'false'
+    try {
+      const res = createMockRes()
+      await sendPasswordResetOtp({ body: { email } }, res)
+
+      assert.equal(res.statusCode, 200)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      assert.equal(deleteOneMock.mock.callCount(), 1)
+      assert.deepEqual(deleteOneMock.mock.calls[0].arguments[0], { _id: challengeId })
+    } finally {
+      process.env.OTP_DEV_LOG = prevDevLog
+    }
+  })
 })
