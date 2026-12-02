@@ -373,6 +373,13 @@ describe('cancelTransaction handover guard', () => {
     const txId = new mongoose.Types.ObjectId().toString()
 
     t.mock.method(Bank, 'findOne', () => makeChainableQuery({ _id: bankId, user_id: userId }))
+    t.mock.method(Transaction, 'findOne', () =>
+      makeChainableQuery({
+        _id: txId,
+        customer_id: new mongoose.Types.ObjectId(),
+        scheme_id: new mongoose.Types.ObjectId(),
+      }),
+    )
     const findOneAndUpdateMock = t.mock.method(Transaction, 'findOneAndUpdate', () =>
       makeChainableQuery(null),
     )
@@ -419,7 +426,11 @@ describe('cancelTransaction handover guard', () => {
         { _id: t2Id, transact_type: 'D', transact_amt: 50 },
       ]),
     )
-    t.mock.method(Transaction, 'findOne', () => makeChainableQuery(null))
+    t.mock.method(Transaction, 'findOne', (filter) =>
+      makeChainableQuery(
+        filter?._id ? { _id: t1Id, customer_id: customerId, scheme_id: schemeId } : null,
+      ),
+    )
     t.mock.method(CustomerScheme, 'findOne', () =>
       makeChainableQuery({ scheme_opening_amount: 0 }),
     )

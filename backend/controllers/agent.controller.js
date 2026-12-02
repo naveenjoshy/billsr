@@ -14,33 +14,11 @@ import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
+import { withTxLock } from '../utils/txLock.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const num = (value) => (value == null ? 0 : Number(value.toString()))
 const roundMoney = (value) => Math.round(Number(value) * 100) / 100
-
-// Per-(customer, scheme) in-process mutex to serialize balance read-check-write.
-// IMPORTANT: Single-process only. Do NOT run multiple backend replicas/PM2 cluster instances
-// until this is migrated to MongoDB replica-set transactions (session.withTransaction).
-const txLocks = new Map()
-async function withTxLock(key, fn) {
-  const prev = txLocks.get(key) || Promise.resolve()
-  let release
-  const next = new Promise((resolve) => {
-    release = resolve
-  })
-  const queued = prev.then(() => next)
-  txLocks.set(key, queued)
-  await prev
-  try {
-    return await fn()
-  } finally {
-    release()
-    if (txLocks.get(key) === queued) {
-      txLocks.delete(key)
-    }
-  }
-}
 
 const sumBy = (rows, type) =>
   rows.filter((row) => row.transact_type === type).reduce((sum, row) => sum + num(row.transact_amt), 0)

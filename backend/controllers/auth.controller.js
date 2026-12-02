@@ -274,7 +274,7 @@ export async function me(req, res) {
   })
 }
 
-export async function verifyPasswordReset(req, res) {
+export async function sendPasswordResetOtp(req, res) {
   try {
     const target = normalizeEmail(req.body?.email)
     if (!target || !isValidEmail(target)) {
@@ -326,15 +326,14 @@ export async function verifyPasswordReset(req, res) {
       expires_at: expiresAt,
     })
 
-    const result = await sendEmailOtp({ to: target, code, purpose: 'password_reset', ttlSeconds })
+    sendEmailOtp({ to: target, code, purpose: 'password_reset', ttlSeconds }).catch((err) =>
+      console.error('Password reset OTP email error:', err),
+    )
 
     return res.status(HTTP_STATUS.OK).json({
-      message: result.devMode
-        ? 'Verification OTP logged to server console (SMTP not configured).'
-        : `Verification OTP sent to ${target}.`,
+      message: 'If an active account exists for that email, a verification OTP has been sent.',
       expiresInSeconds: ttlSeconds,
       cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
-      devMode: result.devMode,
     })
   } catch (error) {
     console.error('Password reset OTP send error:', error)

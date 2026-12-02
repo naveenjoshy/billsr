@@ -9,7 +9,7 @@ import {
   logoutUser,
   setFirstPassword,
   resetPassword,
-  verifyPasswordReset,
+  sendPasswordResetOtp,
 } from '../services/authService';
 
 export default function LoginPage({
@@ -78,7 +78,7 @@ export default function LoginPage({
           <PasswordResetForm
             onBack={() => setIsResettingPassword(false)}
             onReset={resetPassword}
-            onVerify={verifyPasswordReset}
+            onVerify={sendPasswordResetOtp}
           />
         ) : (
           <LoginForm

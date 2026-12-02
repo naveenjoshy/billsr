@@ -13,6 +13,7 @@ import { User } from '../models/User.js'
 import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
+import { withTxLock } from '../utils/txLock.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const RISK_THRESHOLD = 0.8
@@ -607,27 +608,38 @@ export async function cancelTransaction(req, res) {
 
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : 'Approved cancellation by bank admin'
 
-    const updated = await Transaction.findOneAndUpdate(
-      { _id: req.params.id, bank_id: bank._id, transaction_status: 'P', handover_status: { $ne: 'handed_over' } },
-      {
-        $set: {
-          transaction_status: 'C',
-          'cancellation_info.reviewed_by': req.auth.sub,
-          ...(req.body?.reason ? { 'cancellation_info.cancellation_reason': reason } : {}),
-        },
-      },
-      { new: true },
-    )
-      .populate('customer_id', 'name')
-      .populate('scheme_id', 'scheme_name')
-      .populate({ path: 'agent_id', select: 'user_id', populate: { path: 'user_id', select: 'name' } })
+    const txMeta = await Transaction.findOne({ _id: req.params.id, bank_id: bank._id })
+      .select('customer_id scheme_id')
       .lean()
+    if (!txMeta) {
+      return res.status(HTTP_STATUS.CONFLICT).json({ message: MESSAGES.TRANSACTION.NOT_FOUND_OR_CANCELLED })
+    }
+
+    const updated = await withTxLock(`${txMeta.customer_id}_${txMeta.scheme_id}`, async () => {
+      const row = await Transaction.findOneAndUpdate(
+        { _id: req.params.id, bank_id: bank._id, transaction_status: 'P', handover_status: { $ne: 'handed_over' } },
+        {
+          $set: {
+            transaction_status: 'C',
+            'cancellation_info.reviewed_by': req.auth.sub,
+            ...(req.body?.reason ? { 'cancellation_info.cancellation_reason': reason } : {}),
+          },
+        },
+        { new: true },
+      )
+        .populate('customer_id', 'name')
+        .populate('scheme_id', 'scheme_name')
+        .populate({ path: 'agent_id', select: 'user_id', populate: { path: 'user_id', select: 'name' } })
+        .lean()
+
+      if (!row) return null
+      await recalculateLaterBalances(row)
+      return row
+    })
 
     if (!updated) {
       return res.status(HTTP_STATUS.CONFLICT).json({ message: MESSAGES.TRANSACTION.NOT_FOUND_OR_CANCELLED })
     }
-
-    await recalculateLaterBalances(updated)
 
     await AuditLog.create({
       collection_name: 'transactions',

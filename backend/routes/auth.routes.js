@@ -9,7 +9,7 @@ import {
   resetPassword,
   setFirstPassword,
   updateProfile,
-  verifyPasswordReset,
+  sendPasswordResetOtp,
 } from '../controllers/auth.controller.js'
 import { requireAuth, requireAuthAllowPending, requireRole } from '../middleware/auth.js'
 import { authSchemas } from '../middleware/requestSchemas.js'
@@ -33,7 +33,7 @@ export const loginLimiter = rateLimit({
 router.get('/check-userid', requireAuth, requireRole('Superadmin', 'Bank'), checkUserIdAvailability)
 router.post('/login', loginLimiter, authSchemas.login, login)
 router.post('/refresh', authSchemas.refresh, refreshToken)
-router.post('/password-reset/verify', passwordResetLimiter, authSchemas.passwordResetVerify, verifyPasswordReset)
+router.post('/password-reset/send-otp', passwordResetLimiter, authSchemas.passwordResetVerify, sendPasswordResetOtp)
 router.post('/password-reset', passwordResetLimiter, authSchemas.passwordReset, resetPassword)
 router.post('/logout', authSchemas.logout, logout)
 router.get('/me', requireAuthAllowPending, me)

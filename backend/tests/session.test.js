@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import mongoose from 'mongoose'
-import { login, logout, resetPassword, verifyPasswordReset } from '../controllers/auth.controller.js'
+import { login, logout, resetPassword, sendPasswordResetOtp } from '../controllers/auth.controller.js'
 import { loginLimiter } from '../routes/auth.routes.js'
 import { requireAuth } from '../middleware/auth.js'
 import { OtpChallenge } from '../models/OtpChallenge.js'
@@ -195,7 +195,7 @@ describe('session management', () => {
     const createChallengeMock = t.mock.method(OtpChallenge, 'create', async (doc) => doc)
 
     const verifyRes = createMockRes()
-    await verifyPasswordReset({ body: { email } }, verifyRes)
+    await sendPasswordResetOtp({ body: { email } }, verifyRes)
 
     assert.equal(verifyRes.statusCode, 200)
     assert.equal(createChallengeMock.mock.callCount(), 1)
