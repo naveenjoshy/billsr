@@ -11,6 +11,7 @@ import { Session, SESSION_COOKIE_OPTS, SESSION_INACTIVITY_MS } from '../models/S
 import { User } from '../models/User.js'
 import { fieldFromSchema, NAME, USER_ID, validateEmailFormat, validateSection } from '../middleware/validate.js'
 import { sendEmailOtp } from '../utils/mailer.js'
+import { escapeRegex } from '../utils/regex.js'
 import {
   OTP_MAX_ATTEMPTS,
   OTP_RESEND_COOLDOWN_SECONDS,
@@ -183,8 +184,7 @@ export async function login(req, res) {
   const user = await User.findOne({
     $or: [
       { email: identifier.toLowerCase() },
-      { userID: identifier },
-      { userID: new RegExp(`^${identifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+      { userID: new RegExp(`^${escapeRegex(identifier)}$`, 'i') },
     ],
   })
   if (user?.login_locked_until) {

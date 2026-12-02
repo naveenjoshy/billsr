@@ -10,18 +10,17 @@ import { Handover } from '../models/Handover.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
-import { startsNewCycle, computeReportOpening } from '../utils/schemeOpening.js'
+import { applyEntry, roundMoney, startsNewCycle, computeReportOpening } from '../utils/schemeOpening.js'
 import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { withTxLock } from '../utils/txLock.js'
+import { escapeRegex } from '../utils/regex.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const RISK_THRESHOLD = 0.8
 const num = (value) => (value == null ? 0 : Number(value.toString()))
-const roundMoney = (value) => Math.round(Number(value) * 100) / 100
 const money = (val) => '₹' + Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 export function parseDateBounds(dateStr) {
   let targetDate
@@ -587,12 +586,8 @@ async function recalculateLaterBalances(cancelledTx) {
 
   let prevDate = priorTx?.collect_date
   const ops = laterTxs.map((tx) => {
-    const amt = roundMoney(num(tx.transact_amt))
     const openingBal = startsNewCycle(prevDate, tx.collect_date, resetMonthly) ? 0 : runningBal
-    const newBalance =
-      tx.transact_type === 'D'
-        ? roundMoney(openingBal + amt)
-        : Math.max(roundMoney(openingBal - amt), 0)
+    const newBalance = applyEntry(openingBal, tx)
     runningBal = newBalance
     prevDate = tx.collect_date
     return {

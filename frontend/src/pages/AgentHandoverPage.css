@@ -162,6 +162,13 @@
   }
 }
 
+/* Stack From/To below 640px so the two date inputs cannot run past the card on phones. */
+@media (max-width: 640px) {
+  .ahp-date-card {
+    grid-template-columns: 1fr;
+  }
+}
+
 .ahp-date-input:focus {
   border-color: var(--ahp-accent);
 }

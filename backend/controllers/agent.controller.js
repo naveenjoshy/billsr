@@ -11,7 +11,7 @@ import { Route } from '../models/Route.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
-import { startsNewCycle, computeReportOpening } from '../utils/schemeOpening.js'
+import { roundMoney, startsNewCycle, computeReportOpening } from '../utils/schemeOpening.js'
 import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
@@ -20,7 +20,6 @@ import { withTxLock } from '../utils/txLock.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const num = (value) => (value == null ? 0 : Number(value.toString()))
-const roundMoney = (value) => Math.round(Number(value) * 100) / 100
 
 const sumBy = (rows, type) =>
   rows.filter((row) => row.transact_type === type).reduce((sum, row) => sum + num(row.transact_amt), 0)
@@ -1246,11 +1245,45 @@ export async function getAgentCustomersList(req, res) {
     ])
 
     const customerIds = customers.map((c) => c._id)
-    const [customerSchemes, allCustomerTxs] = await Promise.all([
+    const now = new Date()
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+    const isMonthDeposit = {
+      $and: [{ $eq: ['$transact_type', 'D'] }, { $gte: ['$collect_date', monthStart] }],
+    }
+    // The database sums each customer's history, so only one summary row per customer comes back.
+    const [customerSchemes, txTotals, latestBalances] = await Promise.all([
       CustomerScheme.find({ customer_id: { $in: customerIds } }).populate('scheme_id').lean(),
-      Transaction.find({ customer_id: { $in: customerIds }, transaction_status: { $ne: 'C' } })
-        .sort({ collect_date: -1, _id: -1 })
-        .lean(),
+      Transaction.aggregate([
+        { $match: { customer_id: { $in: customerIds }, transaction_status: { $ne: 'C' } } },
+        {
+          $group: {
+            _id: '$customer_id',
+            totalDeposits: { $sum: { $cond: [{ $eq: ['$transact_type', 'D'] }, { $toDouble: '$transact_amt' }, 0] } },
+            totalWithdrawals: { $sum: { $cond: [{ $eq: ['$transact_type', 'W'] }, { $toDouble: '$transact_amt' }, 0] } },
+            monthCollections: { $sum: { $cond: [isMonthDeposit, { $toDouble: '$transact_amt' }, 0] } },
+            monthTxCount: { $sum: { $cond: [isMonthDeposit, 1, 0] } },
+            txCount: { $sum: 1 },
+            lastTxDate: { $max: '$collect_date' },
+          },
+        },
+      ]),
+      // Latest non-empty balance per customer and scheme, newest entry first.
+      Transaction.aggregate([
+        {
+          $match: {
+            customer_id: { $in: customerIds },
+            transaction_status: { $ne: 'C' },
+            'balance_snapshot.new_balance': { $ne: null },
+          },
+        },
+        { $sort: { collect_date: -1, _id: -1 } },
+        {
+          $group: {
+            _id: { customer_id: '$customer_id', scheme_id: '$scheme_id' },
+            balance: { $first: '$balance_snapshot.new_balance' },
+          },
+        },
+      ]),
     ])
 
     const custSchemeGroup = new Map()
@@ -1260,44 +1293,10 @@ export async function getAgentCustomersList(req, res) {
       custSchemeGroup.get(cid).push(cs)
     })
 
-    const schemeBalMap = new Map()
-    const custStatsMap = new Map()
-    const now = new Date()
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
-
-    allCustomerTxs.forEach((tx) => {
-      const cid = String(tx.customer_id)
-      const sid = String(tx.scheme_id)
-      const key = `${cid}_${sid}`
-      if (!schemeBalMap.has(key) && tx.balance_snapshot?.new_balance != null) {
-        schemeBalMap.set(key, Number(tx.balance_snapshot.new_balance))
-      }
-
-      if (!custStatsMap.has(cid)) {
-        custStatsMap.set(cid, {
-          totalDeposits: 0,
-          totalWithdrawals: 0,
-          monthCollections: 0,
-          monthTxCount: 0,
-          txCount: 0,
-          lastTxDate: tx.collect_date,
-        })
-      }
-      const st = custStatsMap.get(cid)
-      st.txCount += 1
-      const amt = Number(tx.transact_amt) || 0
-      const txDate = tx.collect_date
-      const isThisMonth = txDate ? new Date(txDate) >= monthStart : false
-      if (tx.transact_type === 'D') {
-        st.totalDeposits += amt
-        if (isThisMonth) {
-          st.monthCollections += amt
-          st.monthTxCount += 1
-        }
-      } else if (tx.transact_type === 'W') {
-        st.totalWithdrawals += amt
-      }
-    })
+    const schemeBalMap = new Map(
+      latestBalances.map((b) => [`${b._id.customer_id}_${b._id.scheme_id}`, Number(b.balance)]),
+    )
+    const custStatsMap = new Map(txTotals.map(({ _id, ...stats }) => [String(_id), stats]))
 
     const formattedCustomers = await Promise.all(customers.map(async (c) => {
       const cid = String(c._id)
