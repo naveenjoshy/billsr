@@ -1,4 +1,6 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect } from 'react'
+import { useDispatch, useSelector } from 'react-redux'
+import { setTheme as setThemeAction, toggleTheme as toggleThemeAction } from '../store/uiSlice'
 
 const ThemeContext = createContext({
   theme: 'light',
@@ -9,15 +11,8 @@ const ThemeContext = createContext({
 const THEME_KEY = 'billsr_theme'
 
 export function ThemeProvider({ children }) {
-  const [theme, setThemeState] = useState(() => {
-    try {
-      const stored = localStorage.getItem(THEME_KEY)
-      if (stored === 'light' || stored === 'dark') return stored
-      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-    } catch {
-      return 'light'
-    }
-  })
+  const dispatch = useDispatch()
+  const theme = useSelector((state) => state.ui.theme)
 
   useEffect(() => {
     try {
@@ -33,15 +28,16 @@ export function ThemeProvider({ children }) {
     }
   }, [theme])
 
-  const toggleTheme = () => {
-    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'))
-  }
+  const toggleTheme = useCallback(() => {
+    dispatch(toggleThemeAction())
+  }, [dispatch])
 
-  const setTheme = (newTheme) => {
-    if (newTheme === 'dark' || newTheme === 'light') {
-      setThemeState(newTheme)
-    }
-  }
+  const setTheme = useCallback(
+    (newTheme) => {
+      dispatch(setThemeAction(newTheme))
+    },
+    [dispatch],
+  )
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>

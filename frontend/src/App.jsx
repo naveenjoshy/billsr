@@ -1,5 +1,12 @@
-import { useEffect, useState } from 'react'
-import { getCurrentUser } from './services/authService'
+import { useCallback, useEffect } from 'react'
+import { useDispatch, useSelector } from 'react-redux'
+import {
+  checkSession,
+  loggedOut,
+  setAccessMessage,
+  setCurrentUser,
+} from './store/authSlice'
+import { resetBankNavigation, setBankNavigation } from './store/uiSlice'
 import LoginPage from './pages/LoginPage'
 import SuperAdminHomePage from './pages/SuperAdminHomePage'
 import BankHomePage from './pages/BankHomePage'
@@ -12,55 +19,33 @@ import AgentHomePage from './pages/AgentHomePage'
 import { UserUpdateContext } from './context/UserUpdateContext'
 import './App.css'
 
-const HOME_ROLES = ['Superadmin', 'Bank', 'Agent']
-
 function App() {
-  const [currentUser, setCurrentUser] = useState(null)
-  const [isCheckingSession, setIsCheckingSession] = useState(true)
-  const [bankView, setBankView] = useState('dashboard')
-  const [ledgerFilters, setLedgerFilters] = useState(null)
-  const [accessMessage, setAccessMessage] = useState('')
+  const dispatch = useDispatch()
+  const { currentUser, isCheckingSession, accessMessage } = useSelector((state) => state.auth)
+  const { bankView, ledgerFilters } = useSelector((state) => state.ui)
 
-  const handleBankNavigate = (view, params = null) => {
-    setBankView(view)
-    setLedgerFilters(params)
-  }
+  const handleBankNavigate = useCallback(
+    (view, params = null) => {
+      dispatch(setBankNavigation({ view, params }))
+    },
+    [dispatch],
+  )
+
+  const handleUserUpdated = useCallback(
+    (user) => {
+      dispatch(setCurrentUser(user))
+    },
+    [dispatch],
+  )
 
   useEffect(() => {
-    let isMounted = true
+    dispatch(checkSession())
+  }, [dispatch])
 
-    getCurrentUser()
-      .then((user) => {
-        if (!isMounted) return
-        setCurrentUser(user)
-        if (user && !HOME_ROLES.includes(user.role)) {
-          setAccessMessage('This account role cannot sign in here.')
-        }
-      })
-      .catch((error) => {
-        if (isMounted) {
-          setAccessMessage(
-            error instanceof Error
-              ? error.message
-              : 'Unable to verify the current session. Please sign in.',
-          )
-        }
-      })
-      .finally(() => {
-        if (isMounted) setIsCheckingSession(false)
-      })
-
-    return () => {
-      isMounted = false
-    }
-  }, [])
-
-  const handleLoggedOut = () => {
-    setAccessMessage('')
-    setBankView('dashboard')
-    setLedgerFilters(null)
-    setCurrentUser(null)
-  }
+  const handleLoggedOut = useCallback(() => {
+    dispatch(resetBankNavigation())
+    dispatch(loggedOut())
+  }, [dispatch])
 
   if (isCheckingSession) {
     return (
@@ -76,7 +61,7 @@ function App() {
     return (
       <SuperAdminHomePage
         onLoggedOut={handleLoggedOut}
-        onUserUpdated={setCurrentUser}
+        onUserUpdated={handleUserUpdated}
         user={currentUser}
       />
     )
@@ -88,7 +73,7 @@ function App() {
         <BankAgentManagementPage
           onNavigate={handleBankNavigate}
           onLoggedOut={handleLoggedOut}
-          onUserUpdated={setCurrentUser}
+          onUserUpdated={handleUserUpdated}
           user={currentUser}
         />
       )
@@ -102,7 +87,7 @@ function App() {
           initialFilters={ledgerFilters}
           onNavigate={handleBankNavigate}
           onLoggedOut={handleLoggedOut}
-          onUserUpdated={setCurrentUser}
+          onUserUpdated={handleUserUpdated}
           user={currentUser}
         />
       )
@@ -113,7 +98,7 @@ function App() {
         <BankCustomersPage
           onNavigate={handleBankNavigate}
           onLoggedOut={handleLoggedOut}
-          onUserUpdated={setCurrentUser}
+          onUserUpdated={handleUserUpdated}
           user={currentUser}
         />
       )
@@ -124,7 +109,7 @@ function App() {
         <BankSchemesReceiptsPage
           onNavigate={handleBankNavigate}
           onLoggedOut={handleLoggedOut}
-          onUserUpdated={setCurrentUser}
+          onUserUpdated={handleUserUpdated}
           user={currentUser}
         />
       )
@@ -135,7 +120,7 @@ function App() {
         <BankHandoverSummaryPage
           onNavigate={handleBankNavigate}
           onLoggedOut={handleLoggedOut}
-          onUserUpdated={setCurrentUser}
+          onUserUpdated={handleUserUpdated}
           user={currentUser}
         />
       )
@@ -145,7 +130,7 @@ function App() {
       <BankHomePage
         onNavigate={handleBankNavigate}
         onLoggedOut={handleLoggedOut}
-        onUserUpdated={setCurrentUser}
+        onUserUpdated={handleUserUpdated}
         user={currentUser}
       />
     )
@@ -153,7 +138,7 @@ function App() {
 
   if (session?.role === 'Agent') {
     return (
-      <UserUpdateContext.Provider value={setCurrentUser}>
+      <UserUpdateContext.Provider value={handleUserUpdated}>
         <AgentHomePage
           onLoggedOut={handleLoggedOut}
           user={currentUser}
@@ -167,8 +152,8 @@ function App() {
       accessMessage={accessMessage}
       pendingUser={currentUser?.mustChangePassword ? currentUser : null}
       onAuthenticated={(user) => {
-        setAccessMessage('')
-        setCurrentUser(user)
+        dispatch(setAccessMessage(''))
+        dispatch(setCurrentUser(user))
       }}
     />
   )
