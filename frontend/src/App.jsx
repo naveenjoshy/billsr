@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { lazy, useCallback, useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import {
   checkSession,
@@ -8,14 +8,15 @@ import {
 } from './store/authSlice'
 import { resetBankNavigation, setBankNavigation } from './store/uiSlice'
 import LoginPage from './pages/LoginPage'
-import SuperAdminHomePage from './pages/SuperAdminHomePage'
-import BankHomePage from './pages/BankHomePage'
-import BankAgentManagementPage from './pages/BankAgentManagementPage'
-import BankTransactionLedgerPage from './pages/BankTransactionLedgerPage'
-import BankSchemesReceiptsPage from './pages/BankSchemesReceiptsPage'
-import BankHandoverSummaryPage from './pages/BankHandoverSummaryPage'
-import BankCustomersPage from './pages/BankCustomersPage'
-import AgentHomePage from './pages/AgentHomePage'
+// Role screens load on demand so the login page does not download the whole app.
+const SuperAdminHomePage = lazy(() => import('./pages/SuperAdminHomePage'))
+const BankHomePage = lazy(() => import('./pages/BankHomePage'))
+const BankAgentManagementPage = lazy(() => import('./pages/BankAgentManagementPage'))
+const BankTransactionLedgerPage = lazy(() => import('./pages/BankTransactionLedgerPage'))
+const BankSchemesReceiptsPage = lazy(() => import('./pages/BankSchemesReceiptsPage'))
+const BankHandoverSummaryPage = lazy(() => import('./pages/BankHandoverSummaryPage'))
+const BankCustomersPage = lazy(() => import('./pages/BankCustomersPage'))
+const AgentHomePage = lazy(() => import('./pages/AgentHomePage'))
 import { UserUpdateContext } from './context/UserUpdateContext'
 import './App.css'
 

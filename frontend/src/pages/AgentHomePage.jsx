@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { lazy, useState, useEffect, useCallback, useMemo } from 'react'
 import {
   getAgentHome,
   getAgentTransaction,
@@ -6,10 +6,11 @@ import {
   withdrawCancellationRequest,
 } from '../services/agentService'
 import { useToast } from '../context/ToastContext'
-import AgentCustomerOnboardingPage from './AgentCustomerOnboardingPage'
-import AgentTransactionPage from './AgentTransactionPage'
-import AgentTransactionConfirmationPage from './AgentTransactionConfirmationPage'
-import AgentLedgerPage from './AgentLedgerPage'
+// Sub-screens load on demand; the nearest Suspense boundary (in main.jsx) shows the fallback.
+const AgentCustomerOnboardingPage = lazy(() => import('./AgentCustomerOnboardingPage'))
+const AgentTransactionPage = lazy(() => import('./AgentTransactionPage'))
+const AgentTransactionConfirmationPage = lazy(() => import('./AgentTransactionConfirmationPage'))
+const AgentLedgerPage = lazy(() => import('./AgentLedgerPage'))
 import './AgentHomePage.css'
 
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
@@ -28,9 +29,9 @@ import printSlipIcon from '../assets/agent/print-slip.svg'
 import handoverIcon from '../assets/agent/handover.svg'
 import storeCheckIcon from '../assets/agent/store-check.svg'
 import storeNextIcon from '../assets/agent/store-next.svg'
-import AgentCustomersPage from './AgentCustomersPage'
-import AgentCollectionRoutePage from './AgentCollectionRoutePage'
-import AgentHandoverPage from './AgentHandoverPage'
+const AgentCustomersPage = lazy(() => import('./AgentCustomersPage'))
+const AgentCollectionRoutePage = lazy(() => import('./AgentCollectionRoutePage'))
+const AgentHandoverPage = lazy(() => import('./AgentHandoverPage'))
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
 import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'

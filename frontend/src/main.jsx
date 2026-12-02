@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'
 import './index.css'
@@ -12,7 +12,9 @@ createRoot(document.getElementById('root')).render(
     <Provider store={store}>
       <ThemeProvider>
         <ToastProvider>
-          <App />
+          <Suspense fallback={<p role="status">Loading...</p>}>
+            <App />
+          </Suspense>
         </ToastProvider>
       </ThemeProvider>
     </Provider>
