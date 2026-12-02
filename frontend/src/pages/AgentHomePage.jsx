@@ -12,6 +12,8 @@ const AgentTransactionPage = lazy(() => import('./AgentTransactionPage'))
 const AgentTransactionConfirmationPage = lazy(() => import('./AgentTransactionConfirmationPage'))
 const AgentLedgerPage = lazy(() => import('./AgentLedgerPage'))
 import './AgentHomePage.css'
+// The handover popup's backdrop and card styles live in this file.
+import './AgentCustomersPage.css'
 
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
 import succDigitalReceiptIcon from '../assets/agent/succ-digital-receipt.svg'
