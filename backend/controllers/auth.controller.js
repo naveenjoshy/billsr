@@ -26,6 +26,7 @@ import {
 
 const ACCESS_COOKIE = 'accessToken'
 const REFRESH_COOKIE = 'refreshToken'
+const REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 const MAX_FAILED_LOGINS = 5
 const LOGIN_LOCKOUT_MS = 15 * 60 * 1000
 
@@ -116,7 +117,7 @@ function issueTokens(res, user, { sid, pending = false } = {}) {
   if (refreshToken) {
     res.cookie(REFRESH_COOKIE, refreshToken, {
       ...cookieBaseOpts,
-      maxAge: SESSION_INACTIVITY_MS,
+      maxAge: REFRESH_COOKIE_MAX_AGE_MS,
     })
   } else {
     res.clearCookie(REFRESH_COOKIE, cookieBaseOpts)

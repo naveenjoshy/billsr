@@ -81,6 +81,8 @@ export const bankSchemas = {
     reason: { type: 'string' },
   }, { allowEmpty: true }),
   updateBankCustomer: requireStrictBody({
+    accountNo: { type: 'string' },
+    category: { type: 'string' },
     name: { type: 'string' },
     shopName: { type: 'string' },
     phone: { type: 'string' },
@@ -155,6 +157,8 @@ export const agentSchemas = {
     monthlyTarget: { type: 'finiteNumber', nullable: true },
   }),
   updateCustomer: requireStrictBody({
+    accountNo: { type: 'string' },
+    category: { type: 'string' },
     name: { type: 'string' },
     shopName: { type: 'string' },
     phone: { type: 'string' },

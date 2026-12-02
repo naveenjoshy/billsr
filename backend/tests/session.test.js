@@ -59,7 +59,7 @@ function makeChainableQuery(result) {
 describe('session management', () => {
   afterEach((t) => t.mock.restoreAll())
 
-  it('regenerates session ID on login and sets HttpOnly, Secure, SameSite=Strict cookies with 10m maxAge', async (t) => {
+  it('regenerates session ID on login and sets HttpOnly, Secure, SameSite=Strict cookies with 10m access and 7d refresh maxAge', async (t) => {
     const userId = new mongoose.Types.ObjectId()
     const oldSid = 'old_session_id_123'
     const oldToken = jwt.sign({ sub: String(userId), role: 'Agent', sid: oldSid }, process.env.JWT_SECRET)
@@ -106,7 +106,10 @@ describe('session management', () => {
       assert.equal(c.opts.httpOnly, true)
       assert.equal(c.opts.secure, true)
       assert.equal(c.opts.sameSite, 'strict')
-      assert.equal(c.opts.maxAge, 10 * 60 * 1000)
+      assert.equal(
+        c.opts.maxAge,
+        cookieName === 'refreshToken' ? 7 * 24 * 60 * 60 * 1000 : 10 * 60 * 1000,
+      )
     }
 
     const decoded = jwt.verify(res.cookies.accessToken.val, process.env.JWT_SECRET)

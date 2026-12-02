@@ -53,6 +53,13 @@ function authenticate({ allowPending }) {
           .status(HTTP_STATUS.UNAUTHORIZED)
           .json({ message: MESSAGES.AUTH.UNAUTHORIZED_ACCESS })
       }
+
+      if (req.cookies?.accessToken) {
+        res.cookie('accessToken', req.cookies.accessToken, {
+          ...SESSION_COOKIE_OPTS,
+          maxAge: SESSION_INACTIVITY_MS,
+        })
+      }
     } catch {
       return res
         .status(HTTP_STATUS.INTERNAL_SERVER_ERROR)

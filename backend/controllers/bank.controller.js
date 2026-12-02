@@ -1169,7 +1169,7 @@ export async function updateAgent(req, res) {
       updated_by: req.auth.sub,
     })
 
-    await Promise.all([
+    void Promise.all([
       deletePhotoIfReplaced('agent_photo', previous.agent_photo_url, agent.agent_photo_url),
       deletePhotoIfReplaced('agent_id', previous.agent_id_url, agent.agent_id_url),
     ])
@@ -2153,6 +2153,8 @@ export async function approveCustomerUpdate(req, res) {
     const oldCustomerPhotoUrl = customer.customer_photo_url ?? null
     const oldShopPhotoUrl = customer.shop_photo_url ?? null
     const oldValues = {
+      account_no: customer.account_no,
+      type: customer.type,
       name: customer.name,
       shop_name: customer.shop_name,
       phone: customer.phone,
@@ -2160,6 +2162,14 @@ export async function approveCustomerUpdate(req, res) {
       address: customer.address,
     }
 
+    if (pu.account_no && pu.account_no !== customer.account_no) {
+      const acctClash = await Customer.findOne({ account_no: pu.account_no, _id: { $ne: customer._id } }).lean()
+      if (acctClash) {
+        return res.status(HTTP_STATUS.CONFLICT).json({ message: 'That account number is already assigned to another customer.' })
+      }
+      customer.account_no = pu.account_no
+    }
+    if (pu.type !== undefined) customer.type = pu.type
     if (pu.name) customer.name = pu.name
     if (pu.shop_name !== undefined) customer.shop_name = pu.shop_name
     if (pu.phone) customer.phone = pu.phone
@@ -2235,7 +2245,7 @@ export async function approveCustomerUpdate(req, res) {
       updated_by: req.auth.sub,
     })
 
-    await Promise.all([
+    void Promise.all([
       deletePhotoIfReplaced('customer_photo', oldCustomerPhotoUrl, customer.customer_photo_url),
       deletePhotoIfReplaced('shop_photo', oldShopPhotoUrl, customer.shop_photo_url),
     ])
@@ -2282,7 +2292,7 @@ export async function rejectCustomerUpdate(req, res) {
       updated_by: req.auth.sub,
     })
 
-    await Promise.all([
+    void Promise.all([
       deletePhotoIfReplaced('customer_photo', rejectedUpdate?.customer_photo_url, customer.customer_photo_url),
       deletePhotoIfReplaced('shop_photo', rejectedUpdate?.shop_photo_url, customer.shop_photo_url),
     ])
@@ -2309,9 +2319,24 @@ export async function updateBankCustomer(req, res) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
     }
 
-    const { name, shopName, phone, email, emailVerificationToken, address, enrolledSchemeIds, schemeTargets, agentId, latitude, longitude, customerPhotoUrl, shopPhotoUrl } = req.body ?? {}
+    const { accountNo, category, name, shopName, phone, email, emailVerificationToken, address, enrolledSchemeIds, schemeTargets, agentId, latitude, longitude, customerPhotoUrl, shopPhotoUrl } = req.body ?? {}
     if (!isPhotoKeyOrEmpty('customer_photo', customerPhotoUrl) || !isPhotoKeyOrEmpty('shop_photo', shopPhotoUrl)) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Photos must be uploaded images.' })
+    }
+
+    let nextAccountNo = customer.account_no
+    if (accountNo !== undefined) {
+      const trimmedAcct = typeof accountNo === 'string' ? accountNo.trim() : ''
+      if (!/^[A-Za-z0-9-]{1,20}$/.test(trimmedAcct)) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Account number must be 1–20 letters, digits, or hyphens.' })
+      }
+      if (trimmedAcct !== customer.account_no) {
+        const acctClash = await Customer.findOne({ account_no: trimmedAcct, _id: { $ne: customer._id } }).lean()
+        if (acctClash) {
+          return res.status(HTTP_STATUS.CONFLICT).json({ message: 'That account number is already assigned to another customer.' })
+        }
+      }
+      nextAccountNo = trimmedAcct
     }
 
     const toFiniteNumber = (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? Number(v) : NaN)
@@ -2351,6 +2376,8 @@ export async function updateBankCustomer(req, res) {
     }
 
     const oldDetails = {
+      account_no: customer.account_no,
+      type: customer.type,
       name: customer.name,
       shop_name: customer.shop_name,
       phone: customer.phone,
@@ -2361,6 +2388,8 @@ export async function updateBankCustomer(req, res) {
       shop_photo_url: customer.shop_photo_url ?? null,
     }
 
+    if (accountNo !== undefined) customer.account_no = nextAccountNo
+    if (typeof category === 'string' && category.trim()) customer.type = category.trim()
     if (name && name.trim()) customer.name = name.trim()
     if (shopName !== undefined) customer.shop_name = shopName.trim()
     if (phone && phone.trim()) customer.phone = phone.trim()
@@ -2460,7 +2489,7 @@ export async function updateBankCustomer(req, res) {
       updated_by: req.auth.sub,
     })
 
-    await Promise.all([
+    void Promise.all([
       deletePhotoIfReplaced('customer_photo', oldDetails.customer_photo_url, customer.customer_photo_url),
       deletePhotoIfReplaced('shop_photo', oldDetails.shop_photo_url, customer.shop_photo_url),
       deletePhotoIfReplaced('customer_photo', pendingBeforeDirect?.customer_photo_url, customer.customer_photo_url),

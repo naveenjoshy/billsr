@@ -95,6 +95,8 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
 
   // Direct Edit Modal State
   const [editingCustomer, setEditingCustomer] = useState(null)
+  const [editAccountNo, setEditAccountNo] = useState('')
+  const [editCategory, setEditCategory] = useState('Retail Daily Pigmy (MBS)')
   const [editName, setEditName] = useState('')
   const [editShopName, setEditShopName] = useState('')
   const [editPhone, setEditPhone] = useState('')
@@ -310,6 +312,8 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
   // --- ACTIONS: Direct Master Edit ---
   const handleOpenEdit = (cust) => {
     setEditingCustomer(cust)
+    setEditAccountNo(cust.accountNo || '')
+    setEditCategory(cust.type || cust.category || 'Retail Daily Pigmy (MBS)')
     setEditName(cust.name || '')
     setEditShopName(cust.shopName || '')
     setEditPhone(normalizePhoneDigits(cust.phone || ''))
@@ -377,6 +381,10 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
   const handleSaveEdit = async (e) => {
     e.preventDefault()
     if (!editingCustomer) return
+    if (!/^[A-Za-z0-9-]{1,20}$/.test(editAccountNo.trim())) {
+      toast.error('Account Number is required (1–20 letters, digits, or hyphens).', 'Validation Error')
+      return
+    }
     if (!editName.trim()) {
       toast.error('Customer name is required', 'Validation Error')
       return
@@ -406,6 +414,8 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
     setIsSubmittingEdit(true)
     try {
       await updateBankCustomer(editingCustomer._id, {
+        accountNo: editAccountNo.trim(),
+        category: editCategory,
         name: editName.trim(),
         shopName: editShopName.trim(),
         phone: toStoredPhone(editPhone),
@@ -1329,6 +1339,36 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
             <form onSubmit={handleSaveEdit} className="bcp-modal-form">
               <div className="bcp-form-row">
                 <div className="bcp-form-group">
+                  <label htmlFor="edit-account-no">Account Number *</label>
+                  <input
+                    id="edit-account-no"
+                    type="text"
+                    maxLength={20}
+                    value={editAccountNo}
+                    onChange={(e) => setEditAccountNo(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="bcp-form-group">
+                  <label htmlFor="edit-category">Business Category</label>
+                  <select
+                    id="edit-category"
+                    className="bcp-form-select"
+                    value={editCategory}
+                    onChange={(e) => setEditCategory(e.target.value)}
+                  >
+                    <option value="Retail Daily Pigmy (MBS)">Retail Daily Pigmy (MBS)</option>
+                    <option value="Grocery / Provisions">Grocery / Provisions</option>
+                    <option value="Textile / Garments">Textile / Garments</option>
+                    <option value="Electronics / Mobile">Electronics / Mobile</option>
+                    <option value="Medical / Pharmacy">Medical / Pharmacy</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="bcp-form-row">
+                <div className="bcp-form-group">
                   <label htmlFor="edit-name">Full Customer Name *</label>
                   <input
                     id="edit-name"
@@ -1533,6 +1573,8 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
                   const origLat = Number.isFinite(editingCustomer.location?.lat) ? editingCustomer.location.lat : null
                   const origLng = Number.isFinite(editingCustomer.location?.lng) ? editingCustomer.location.lng : null
                   const hasChanges =
+                    editAccountNo.trim() !== (editingCustomer.accountNo || '').trim() ||
+                    editCategory !== (editingCustomer.type || editingCustomer.category || 'Retail Daily Pigmy (MBS)') ||
                     editName.trim() !== (editingCustomer.name || '').trim() ||
                     editShopName.trim() !== (editingCustomer.shopName || '').trim() ||
                     editPhone !== normalizePhoneDigits(editingCustomer.phone || '') ||

@@ -16,7 +16,19 @@ export async function getCurrentUser() {
     if (!data?.user) throw new Error('Invalid response from server')
     return data.user
   } catch (err) {
-    if (err?.response?.status === 401) return null
+    if (err?.response?.status === 401) {
+      try {
+        await api.post('/api/auth/refresh', {})
+        const { data: retryData } = await api.get('/api/auth/me')
+        return retryData?.user || null
+      } catch (refreshErr) {
+        if (refreshErr?.response?.status === 401) return null
+        if (refreshErr?.response?.data?.message) {
+          throw new Error(refreshErr.response.data.message, { cause: refreshErr })
+        }
+        throw new Error('Unable to verify the current session. Please sign in.', { cause: refreshErr })
+      }
+    }
     if (err?.response?.data?.message) {
       throw new Error(err.response.data.message, { cause: err })
     }

@@ -49,6 +49,8 @@ export default function AgentCustomersPage({
 
   // Edit Modal State
   const [editingCustomer, setEditingCustomer] = useState(null)
+  const [editAccountNo, setEditAccountNo] = useState('')
+  const [editCategory, setEditCategory] = useState('Retail Daily Pigmy (MBS)')
   const [editName, setEditName] = useState('')
   const [editShopName, setEditShopName] = useState('')
   const [editPhone, setEditPhone] = useState('')
@@ -165,6 +167,8 @@ export default function AgentCustomersPage({
     setEditShopPhotoKey(null)
     setEditCustomerPhotoPreview('')
     setEditShopPhotoPreview('')
+    setEditAccountNo(customer.accountNo || '')
+    setEditCategory(customer.category || customer.type || 'Retail Daily Pigmy (MBS)')
     setEditName(customer.name || '')
     setEditShopName(customer.shopName || '')
     setEditPhone(normalizePhoneDigits(customer.phone || ''))
@@ -207,6 +211,10 @@ export default function AgentCustomersPage({
   // Save Edit Customer
   const handleSaveEdit = async (e) => {
     if (e) e.preventDefault()
+    if (!/^[A-Za-z0-9-]{1,20}$/.test(editAccountNo.trim())) {
+      toast.error('Account Number is required (1–20 letters, digits, or hyphens).', 'Validation Error')
+      return
+    }
     if (!editName.trim()) {
       toast.error('Customer name is required.', 'Validation Error')
       return
@@ -236,6 +244,8 @@ export default function AgentCustomersPage({
     setIsSavingEdit(true)
     try {
       await updateAgentCustomer(editingCustomer._id, {
+        accountNo: editAccountNo.trim(),
+        category: editCategory,
         name: editName.trim(),
         shopName: editShopName.trim(),
         phone: toStoredPhone(editPhone),
@@ -537,6 +547,34 @@ export default function AgentCustomersPage({
 
               <form onSubmit={handleSaveEdit} className="modal-form">
                 <div className="form-group">
+                  <label htmlFor="edit-account-no">Account Number *</label>
+                  <input
+                    id="edit-account-no"
+                    type="text"
+                    maxLength={20}
+                    value={editAccountNo}
+                    onChange={(e) => setEditAccountNo(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="edit-category">Business Category</label>
+                  <select
+                    id="edit-category"
+                    value={editCategory}
+                    onChange={(e) => setEditCategory(e.target.value)}
+                  >
+                    <option value="Retail Daily Pigmy (MBS)">Retail Daily Pigmy (MBS)</option>
+                    <option value="Grocery / Provisions">Grocery / Provisions</option>
+                    <option value="Textile / Garments">Textile / Garments</option>
+                    <option value="Electronics / Mobile">Electronics / Mobile</option>
+                    <option value="Medical / Pharmacy">Medical / Pharmacy</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+
+                <div className="form-group">
                   <label htmlFor="edit-name">Full Name *</label>
                   <input
                     id="edit-name"
@@ -726,6 +764,8 @@ export default function AgentCustomersPage({
                     const origLat = Number.isFinite(editingCustomer.location?.lat) ? editingCustomer.location.lat : null
                     const origLng = Number.isFinite(editingCustomer.location?.lng) ? editingCustomer.location.lng : null
                     const hasChanges =
+                      editAccountNo.trim() !== (editingCustomer.accountNo || '').trim() ||
+                      editCategory !== (editingCustomer.category || editingCustomer.type || 'Retail Daily Pigmy (MBS)') ||
                       editName.trim() !== (editingCustomer.name || '').trim() ||
                       editShopName.trim() !== (editingCustomer.shopName || '').trim() ||
                       editPhone !== normalizePhoneDigits(editingCustomer.phone || '') ||

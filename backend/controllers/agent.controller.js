@@ -433,9 +433,9 @@ export async function createAgentTransaction(req, res) {
           .lean()
         effectiveCutoffMs = latestHandover?.confirmed_at
           ? new Date(latestHandover.confirmed_at).getTime()
-          : 0
+          : lastHandoverMs
       }
-      if (effectiveCutoffMs > 0 && parsed.getTime() <= effectiveCutoffMs) {
+      if (parsed.getTime() <= effectiveCutoffMs) {
         return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transaction date falls within an already confirmed handover period.' })
       }
     }
@@ -1467,9 +1467,24 @@ export async function updateAgentCustomer(req, res) {
 
     const agentUser = await User.findById(req.auth.sub).select('name userID').lean()
 
-    const { name, shopName, phone, email, emailVerificationToken, address, enrolledSchemeIds, schemeTargets, latitude, longitude, customerPhotoUrl, shopPhotoUrl } = req.body ?? {}
+    const { accountNo, category, name, shopName, phone, email, emailVerificationToken, address, enrolledSchemeIds, schemeTargets, latitude, longitude, customerPhotoUrl, shopPhotoUrl } = req.body ?? {}
     if (!isPhotoKeyOrEmpty('customer_photo', customerPhotoUrl) || !isPhotoKeyOrEmpty('shop_photo', shopPhotoUrl)) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Photos must be uploaded images.' })
+    }
+
+    let nextAccountNo = customer.account_no
+    if (accountNo !== undefined) {
+      const trimmedAcct = typeof accountNo === 'string' ? accountNo.trim() : ''
+      if (!/^[A-Za-z0-9-]{1,20}$/.test(trimmedAcct)) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Account number must be 1–20 letters, digits, or hyphens.' })
+      }
+      if (trimmedAcct !== customer.account_no) {
+        const acctClash = await Customer.findOne({ account_no: trimmedAcct, _id: { $ne: customer._id } }).lean()
+        if (acctClash) {
+          return res.status(HTTP_STATUS.CONFLICT).json({ message: 'That account number is already assigned to another customer.' })
+        }
+      }
+      nextAccountNo = trimmedAcct
     }
 
     const toFiniteNumber = (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? Number(v) : NaN)
@@ -1509,6 +1524,8 @@ export async function updateAgentCustomer(req, res) {
     }
 
     const pendingUpdateData = {
+      account_no: nextAccountNo,
+      type: typeof category === 'string' && category.trim() ? category.trim() : customer.type,
       name: name && name.trim() ? name.trim() : customer.name,
       shop_name: shopName !== undefined && shopName.trim() ? shopName.trim() : customer.shop_name,
       phone: phone && phone.trim() ? phone.trim() : customer.phone,
@@ -1553,7 +1570,7 @@ export async function updateAgentCustomer(req, res) {
     })
 
     // If the agent superseded an earlier pending photo (not the active customer photo), clean it up from S3.
-    await Promise.all([
+    void Promise.all([
       previousPending?.customer_photo_url &&
         previousPending.customer_photo_url !== customer.customer_photo_url &&
         deletePhotoIfReplaced(
