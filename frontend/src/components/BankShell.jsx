@@ -169,6 +169,7 @@ export default function BankShell({
   const currentPageLabel =
     navItems.flatMap((section) => section.items).find((item) => item.view === active)?.label ||
     'Dashboard'
+  const bankName = bank?.name || user?.bankName || 'Bank Portal'
 
   return (
     <div className="bank-shell">
@@ -240,46 +241,48 @@ export default function BankShell({
               <span />
               <span />
             </button>
-            <span className="bank-chip">{bank?.name ?? 'Loading…'}</span>
+            <span className="bank-chip">{bankName}</span>
             {bank && (
               <span className={`bank-license bank-license-${bank.status}`}>
                 {licenseLabels[bank.status]}: Expires {dateText(bank.licenseExpiry)} ({Math.max(bank.daysLeft, 0)} Days)
               </span>
             )}
           </div>
-          {onRefresh && (
-            <button
-              type="button"
-              className="bank-topbar-refresh"
-              onClick={onRefresh}
-              disabled={isRefreshing}
-              title="Reload live transactions & metrics"
-            >
-              <svg
-                className={`bank-refresh-icon ${isRefreshing ? 'is-spinning' : ''}`}
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+          <div className="bank-topbar-right">
+            {onRefresh && (
+              <button
+                type="button"
+                className="bank-topbar-refresh"
+                onClick={onRefresh}
+                disabled={isRefreshing}
+                title="Reload live transactions & metrics"
               >
-                <polyline points="23 4 23 10 17 10" />
-                <polyline points="1 20 1 14 7 14" />
-                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-              </svg>
-              <span>{isRefreshing ? 'Refreshing…' : 'Refresh'}</span>
-            </button>
-          )}
-          <UserMenu
-            onLoggedOut={onLoggedOut}
-            onUserUpdated={onUserUpdated}
-            subtitle={designation || bank?.name || ''}
-            title={displayName}
-            user={user ?? {}}
-          />
+                <svg
+                  className={`bank-refresh-icon ${isRefreshing ? 'is-spinning' : ''}`}
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <polyline points="23 4 23 10 17 10" />
+                  <polyline points="1 20 1 14 7 14" />
+                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                </svg>
+                <span>{isRefreshing ? 'Refreshing…' : 'Refresh'}</span>
+              </button>
+            )}
+            <UserMenu
+              onLoggedOut={onLoggedOut}
+              onUserUpdated={onUserUpdated}
+              subtitle={designation || bankName}
+              title={displayName}
+              user={user ?? {}}
+            />
+          </div>
         </header>
         {children}
       </div>

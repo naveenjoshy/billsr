@@ -130,7 +130,8 @@
 }
 
 .ahp-root-popup .ahp-screen-content {
-  padding: 12px 0 4px;
+  flex: none;
+  padding: 12px 0 12px;
 }
 
 .ahp-root-popup .ahp-history {

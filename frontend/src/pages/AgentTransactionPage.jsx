@@ -359,19 +359,23 @@ export default function AgentTransactionPage({
       amount: parsedAmount,
       type: effectiveTransactType,
       mode: transactMode,
-      transactTime: new Date().toISOString(),
       clientTxId: generateClientTxId(),
     }
 
     const saveOfflineFallback = async () => {
-      const queued = await enqueueOfflineTransaction(user, txPayload, {
-        customerName: currentCustomer.name,
-        shopName: currentCustomer.shopName || '',
-        accountNo: currentCustomer.accountNo || '',
-        phone: currentCustomer.phone || '',
-        schemeName: currentScheme?.name || currentCustomer.schemeName || 'Standard Scheme',
-        receiptConfig: currentScheme?.receiptConfig || null,
-      })
+      const offlineTime = new Date().toISOString()
+      const queued = await enqueueOfflineTransaction(
+        user,
+        { ...txPayload, transactTime: offlineTime },
+        {
+          customerName: currentCustomer.name,
+          shopName: currentCustomer.shopName || '',
+          accountNo: currentCustomer.accountNo || '',
+          phone: currentCustomer.phone || '',
+          schemeName: currentScheme?.name || currentCustomer.schemeName || 'Standard Scheme',
+          receiptConfig: currentScheme?.receiptConfig || null,
+        },
+      )
       const nextBal = isDeposit
         ? currentLedgerBalance + parsedAmount
         : Math.max(currentLedgerBalance - parsedAmount, 0)
@@ -391,9 +395,9 @@ export default function AgentTransactionPage({
         openingBalance: currentLedgerBalance,
         newBalance: nextBal,
         status: 'P',
-        at: txPayload.transactTime,
-        transactTime: txPayload.transactTime,
-        transactionTime: txPayload.transactTime,
+        at: offlineTime,
+        transactTime: offlineTime,
+        transactionTime: offlineTime,
         isOfflinePending: true,
       }
       setCompletedTx(offlineTx)
