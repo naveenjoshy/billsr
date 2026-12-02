@@ -363,6 +363,57 @@ describe('createAgentTransaction withdrawal limit check', () => {
     assert.equal(res.body.transaction.newBalance, 500)
     assert.equal(createMock.mock.callCount(), 0)
   })
+
+  it('allows a live transaction later today even when a handover for today set last_handover_date to end of day', async (t) => {
+    const endOfToday = new Date()
+    endOfToday.setHours(23, 59, 59, 999)
+    const earlierToday = new Date(Date.now() - 10 * 60 * 1000)
+
+    stubActiveContext(t, { lastBalance: 500 })
+    t.mock.method(Agent, 'findOne', async () => ({
+      _id: ids.agentId,
+      bank_id: ids.bankId,
+      last_handover_date: endOfToday,
+    }))
+    t.mock.method(Handover, 'findOne', () =>
+      makeChainableQuery({ confirmed_at: earlierToday }),
+    )
+    const txId = new mongoose.Types.ObjectId()
+    const createMock = t.mock.method(Transaction, 'create', async (payload) => ({
+      _id: txId,
+      ...payload,
+    }))
+    t.mock.method(Transaction, 'findById', () =>
+      makeChainableQuery({
+        _id: txId,
+        receipt_no: 'REC-2026-TODAY001',
+        customer_id: { name: 'Test Customer', shop_name: '', phone: '' },
+        scheme_id: { scheme_name: 'Daily', receipt_config: null },
+        transact_amt: 500,
+        transact_type: 'D',
+        transact_mode: 'C',
+        transaction_status: 'A',
+        collect_date: new Date(),
+      }),
+    )
+
+    const req = {
+      auth: { sub: ids.userId },
+      body: {
+        customerId: ids.customerId,
+        schemeId: ids.schemeId,
+        amount: 500,
+        type: 'D',
+        mode: 'C',
+        transactTime: new Date().toISOString(),
+      },
+    }
+    const res = createMockRes()
+    await createAgentTransaction(req, res)
+
+    assert.equal(res.statusCode, 201)
+    assert.equal(createMock.mock.callCount(), 1)
+  })
 })
 
 describe('confirmHandover idempotent re-run', () => {

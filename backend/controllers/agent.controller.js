@@ -13,7 +13,7 @@ import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { roundMoney, startsNewCycle, computeReportOpening } from '../utils/schemeOpening.js'
 import { toLatLng } from '../utils/geo.js'
-import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
+import { deletePhotoIfReplaced, getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
 import { withTxLock } from '../utils/txLock.js'
@@ -421,8 +421,23 @@ export async function createAgentTransaction(req, res) {
     if (parsed.getTime() < now.getTime() - DAY_MS) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transactions can only be backdated up to 1 day.' })
     }
-    if (agent.last_handover_date && parsed.getTime() <= new Date(agent.last_handover_date).getTime()) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transaction date falls within an already confirmed handover period.' })
+    if (agent.last_handover_date) {
+      const lastHandoverMs = new Date(agent.last_handover_date).getTime()
+      let effectiveCutoffMs = lastHandoverMs
+      // When a handover was confirmed for today, last_handover_date is 23:59:59.999 of today;
+      // allow collections made after the latest handover's actual confirmed_at timestamp.
+      if (lastHandoverMs > now.getTime()) {
+        const latestHandover = await Handover.findOne({ agent_id: agent._id })
+          .sort({ confirmed_at: -1 })
+          .select('confirmed_at')
+          .lean()
+        effectiveCutoffMs = latestHandover?.confirmed_at
+          ? new Date(latestHandover.confirmed_at).getTime()
+          : 0
+      }
+      if (effectiveCutoffMs > 0 && parsed.getTime() <= effectiveCutoffMs) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transaction date falls within an already confirmed handover period.' })
+      }
     }
     txTime = parsed
   }
@@ -1511,6 +1526,7 @@ export async function updateAgentCustomer(req, res) {
       requested_by_name: agentUser?.name || null,
     }
 
+    const previousPending = customer.pending_update
     customer.pending_update = pendingUpdateData
     customer.approval_status = 'PENDING_UPDATE'
     if (!customer.audit_trail) customer.audit_trail = {}
@@ -1535,6 +1551,24 @@ export async function updateAgentCustomer(req, res) {
       new_value: pendingUpdateData,
       updated_by: req.auth.sub,
     })
+
+    // If the agent superseded an earlier pending photo (not the active customer photo), clean it up from S3.
+    await Promise.all([
+      previousPending?.customer_photo_url &&
+        previousPending.customer_photo_url !== customer.customer_photo_url &&
+        deletePhotoIfReplaced(
+          'customer_photo',
+          previousPending.customer_photo_url,
+          pendingUpdateData.customer_photo_url ?? null,
+        ),
+      previousPending?.shop_photo_url &&
+        previousPending.shop_photo_url !== customer.shop_photo_url &&
+        deletePhotoIfReplaced(
+          'shop_photo',
+          previousPending.shop_photo_url,
+          pendingUpdateData.shop_photo_url ?? null,
+        ),
+    ])
 
     res.json({
       message: 'Customer changes submitted successfully. Awaiting bank review and authorization.',

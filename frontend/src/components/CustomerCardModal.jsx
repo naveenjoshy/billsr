@@ -167,7 +167,7 @@ export default function CustomerCardModal({
               target="_blank"
               rel="noopener noreferrer"
             >
-              <span>🧭 Navigate to Shop</span>
+              <span>🧭 Directions</span>
             </a>
           )}
         </div>

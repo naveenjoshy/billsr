@@ -707,7 +707,7 @@ export default function AgentTransactionPage({
                           className="merchant-action-pill"
                           href={`tel:${currentCustomer.phone}`}
                         >
-                          📞 Call {currentCustomer.phone}
+                          📞 Call
                         </a>
                       )}
                       {googleMapsDirectionsUrl(currentCustomer.location) && (
@@ -717,7 +717,7 @@ export default function AgentTransactionPage({
                           target="_blank"
                           rel="noopener noreferrer"
                         >
-                          🧭 Navigate to Shop
+                          🧭 Directions
                         </a>
                       )}
                     </div>

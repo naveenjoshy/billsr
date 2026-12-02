@@ -12,7 +12,7 @@ import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { applyEntry, roundMoney, startsNewCycle, computeReportOpening } from '../utils/schemeOpening.js'
 import { toLatLng } from '../utils/geo.js'
-import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
+import { deletePhotoIfReplaced, getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { withTxLock } from '../utils/txLock.js'
 import { escapeRegex } from '../utils/regex.js'
@@ -1169,6 +1169,11 @@ export async function updateAgent(req, res) {
       updated_by: req.auth.sub,
     })
 
+    await Promise.all([
+      deletePhotoIfReplaced('agent_photo', previous.agent_photo_url, agent.agent_photo_url),
+      deletePhotoIfReplaced('agent_id', previous.agent_id_url, agent.agent_id_url),
+    ])
+
     res.json({ message: MESSAGES.BANK.AGENT_UPDATE_SUCCESS, agent })
   } catch (error) {
     console.error('Update agent error:', error)
@@ -2145,6 +2150,8 @@ export async function approveCustomerUpdate(req, res) {
     }
 
     const pu = customer.pending_update
+    const oldCustomerPhotoUrl = customer.customer_photo_url ?? null
+    const oldShopPhotoUrl = customer.shop_photo_url ?? null
     const oldValues = {
       name: customer.name,
       shop_name: customer.shop_name,
@@ -2228,6 +2235,11 @@ export async function approveCustomerUpdate(req, res) {
       updated_by: req.auth.sub,
     })
 
+    await Promise.all([
+      deletePhotoIfReplaced('customer_photo', oldCustomerPhotoUrl, customer.customer_photo_url),
+      deletePhotoIfReplaced('shop_photo', oldShopPhotoUrl, customer.shop_photo_url),
+    ])
+
     res.json({ message: 'Customer profile updates approved and committed.', customer })
   } catch (error) {
     console.error('approveCustomerUpdate error:', error)
@@ -2269,6 +2281,11 @@ export async function rejectCustomerUpdate(req, res) {
       new_value: null,
       updated_by: req.auth.sub,
     })
+
+    await Promise.all([
+      deletePhotoIfReplaced('customer_photo', rejectedUpdate?.customer_photo_url, customer.customer_photo_url),
+      deletePhotoIfReplaced('shop_photo', rejectedUpdate?.shop_photo_url, customer.shop_photo_url),
+    ])
 
     res.json({ message: 'Customer changes rejected.', customer })
   } catch (error) {
@@ -2414,6 +2431,7 @@ export async function updateBankCustomer(req, res) {
       }
     }
 
+    const pendingBeforeDirect = customer.pending_update
     // Direct bank update automatically resolves any pending agent update
     customer.pending_update = null
     customer.approval_status = 'APPROVED'
@@ -2441,6 +2459,13 @@ export async function updateBankCustomer(req, res) {
       },
       updated_by: req.auth.sub,
     })
+
+    await Promise.all([
+      deletePhotoIfReplaced('customer_photo', oldDetails.customer_photo_url, customer.customer_photo_url),
+      deletePhotoIfReplaced('shop_photo', oldDetails.shop_photo_url, customer.shop_photo_url),
+      deletePhotoIfReplaced('customer_photo', pendingBeforeDirect?.customer_photo_url, customer.customer_photo_url),
+      deletePhotoIfReplaced('shop_photo', pendingBeforeDirect?.shop_photo_url, customer.shop_photo_url),
+    ])
 
     res.json({ message: 'Customer details updated successfully.', customer })
   } catch (error) {
