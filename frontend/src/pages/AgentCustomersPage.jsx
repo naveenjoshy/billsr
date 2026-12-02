@@ -12,6 +12,7 @@ import LocationEditField from '../components/LocationEditField'
 import { normalizePhoneDigits, toStoredPhone, validatePhone } from '../utils/validators'
 import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
+import { CUSTOMER_CATEGORIES, DEFAULT_CUSTOMER_CATEGORY } from '../constants/customerCategories'
 import './AgentCustomersPage.css'
 import '../styles/thermal-print.css'
 
@@ -50,7 +51,7 @@ export default function AgentCustomersPage({
   // Edit Modal State
   const [editingCustomer, setEditingCustomer] = useState(null)
   const [editAccountNo, setEditAccountNo] = useState('')
-  const [editCategory, setEditCategory] = useState('Retail Daily Pigmy (MBS)')
+  const [editCategory, setEditCategory] = useState(DEFAULT_CUSTOMER_CATEGORY)
   const [editName, setEditName] = useState('')
   const [editShopName, setEditShopName] = useState('')
   const [editPhone, setEditPhone] = useState('')
@@ -168,7 +169,7 @@ export default function AgentCustomersPage({
     setEditCustomerPhotoPreview('')
     setEditShopPhotoPreview('')
     setEditAccountNo(customer.accountNo || '')
-    setEditCategory(customer.category || customer.type || 'Retail Daily Pigmy (MBS)')
+    setEditCategory(customer.category || customer.type || DEFAULT_CUSTOMER_CATEGORY)
     setEditName(customer.name || '')
     setEditShopName(customer.shopName || '')
     setEditPhone(normalizePhoneDigits(customer.phone || ''))
@@ -565,12 +566,9 @@ export default function AgentCustomersPage({
                     value={editCategory}
                     onChange={(e) => setEditCategory(e.target.value)}
                   >
-                    <option value="Retail Daily Pigmy (MBS)">Retail Daily Pigmy (MBS)</option>
-                    <option value="Grocery / Provisions">Grocery / Provisions</option>
-                    <option value="Textile / Garments">Textile / Garments</option>
-                    <option value="Electronics / Mobile">Electronics / Mobile</option>
-                    <option value="Medical / Pharmacy">Medical / Pharmacy</option>
-                    <option value="Other">Other</option>
+                    {CUSTOMER_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
                   </select>
                 </div>
 
@@ -765,7 +763,7 @@ export default function AgentCustomersPage({
                     const origLng = Number.isFinite(editingCustomer.location?.lng) ? editingCustomer.location.lng : null
                     const hasChanges =
                       editAccountNo.trim() !== (editingCustomer.accountNo || '').trim() ||
-                      editCategory !== (editingCustomer.category || editingCustomer.type || 'Retail Daily Pigmy (MBS)') ||
+                      editCategory !== (editingCustomer.category || editingCustomer.type || DEFAULT_CUSTOMER_CATEGORY) ||
                       editName.trim() !== (editingCustomer.name || '').trim() ||
                       editShopName.trim() !== (editingCustomer.shopName || '').trim() ||
                       editPhone !== normalizePhoneDigits(editingCustomer.phone || '') ||

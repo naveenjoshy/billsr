@@ -13,6 +13,7 @@ import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { roundMoney, startsNewCycle, computeReportOpening } from '../utils/schemeOpening.js'
 import { toLatLng } from '../utils/geo.js'
+import { checkAccountNo } from '../utils/accountNo.js'
 import { deletePhotoIfReplaced, getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
@@ -1474,17 +1475,9 @@ export async function updateAgentCustomer(req, res) {
 
     let nextAccountNo = customer.account_no
     if (accountNo !== undefined) {
-      const trimmedAcct = typeof accountNo === 'string' ? accountNo.trim() : ''
-      if (!/^[A-Za-z0-9-]{1,20}$/.test(trimmedAcct)) {
-        return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Account number must be 1–20 letters, digits, or hyphens.' })
-      }
-      if (trimmedAcct !== customer.account_no) {
-        const acctClash = await Customer.findOne({ account_no: trimmedAcct, _id: { $ne: customer._id } }).lean()
-        if (acctClash) {
-          return res.status(HTTP_STATUS.CONFLICT).json({ message: 'That account number is already assigned to another customer.' })
-        }
-      }
-      nextAccountNo = trimmedAcct
+      const acct = await checkAccountNo(accountNo, { currentAccountNo: customer.account_no, customerId: customer._id })
+      if (acct.error) return res.status(acct.error.status).json({ message: acct.error.message })
+      nextAccountNo = acct.value
     }
 
     const toFiniteNumber = (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? Number(v) : NaN)
@@ -1603,6 +1596,9 @@ export async function updateAgentCustomer(req, res) {
       },
     })
   } catch (error) {
+    if (error?.code === 11000 && error.keyPattern?.account_no) {
+      return res.status(HTTP_STATUS.CONFLICT).json({ message: 'That account number is already assigned to another customer.' })
+    }
     console.error('updateAgentCustomer error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to submit customer updates.' })
   }

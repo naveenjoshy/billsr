@@ -3,6 +3,7 @@ import BankShell from '../components/BankShell'
 import BankPagination from '../components/BankPagination'
 import { initials, money } from '../components/bankShellUtils'
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormat'
+import { CUSTOMER_CATEGORIES, DEFAULT_CUSTOMER_CATEGORY } from '../constants/customerCategories'
 import {
   getBankCustomers,
   updateBankCustomer,
@@ -96,7 +97,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
   // Direct Edit Modal State
   const [editingCustomer, setEditingCustomer] = useState(null)
   const [editAccountNo, setEditAccountNo] = useState('')
-  const [editCategory, setEditCategory] = useState('Retail Daily Pigmy (MBS)')
+  const [editCategory, setEditCategory] = useState(DEFAULT_CUSTOMER_CATEGORY)
   const [editName, setEditName] = useState('')
   const [editShopName, setEditShopName] = useState('')
   const [editPhone, setEditPhone] = useState('')
@@ -313,7 +314,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
   const handleOpenEdit = (cust) => {
     setEditingCustomer(cust)
     setEditAccountNo(cust.accountNo || '')
-    setEditCategory(cust.type || cust.category || 'Retail Daily Pigmy (MBS)')
+    setEditCategory(cust.type || cust.category || DEFAULT_CUSTOMER_CATEGORY)
     setEditName(cust.name || '')
     setEditShopName(cust.shopName || '')
     setEditPhone(normalizePhoneDigits(cust.phone || ''))
@@ -1357,12 +1358,9 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
                     value={editCategory}
                     onChange={(e) => setEditCategory(e.target.value)}
                   >
-                    <option value="Retail Daily Pigmy (MBS)">Retail Daily Pigmy (MBS)</option>
-                    <option value="Grocery / Provisions">Grocery / Provisions</option>
-                    <option value="Textile / Garments">Textile / Garments</option>
-                    <option value="Electronics / Mobile">Electronics / Mobile</option>
-                    <option value="Medical / Pharmacy">Medical / Pharmacy</option>
-                    <option value="Other">Other</option>
+                    {CUSTOMER_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -1574,7 +1572,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
                   const origLng = Number.isFinite(editingCustomer.location?.lng) ? editingCustomer.location.lng : null
                   const hasChanges =
                     editAccountNo.trim() !== (editingCustomer.accountNo || '').trim() ||
-                    editCategory !== (editingCustomer.type || editingCustomer.category || 'Retail Daily Pigmy (MBS)') ||
+                    editCategory !== (editingCustomer.type || editingCustomer.category || DEFAULT_CUSTOMER_CATEGORY) ||
                     editName.trim() !== (editingCustomer.name || '').trim() ||
                     editShopName.trim() !== (editingCustomer.shopName || '').trim() ||
                     editPhone !== normalizePhoneDigits(editingCustomer.phone || '') ||

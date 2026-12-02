@@ -7,6 +7,7 @@ import { toStoredPhone, validatePhone } from '../utils/validators'
 import PhoneInput from '../components/PhoneInput'
 import EmailOtpVerify from '../components/EmailOtpVerify'
 import { uploadPhoto, validateImageFile } from '../services/uploadService'
+import { CUSTOMER_CATEGORIES, DEFAULT_CUSTOMER_CATEGORY } from '../constants/customerCategories'
 import './AgentCustomerOnboardingPage.css'
 import '../styles/thermal-print.css'
 
@@ -38,7 +39,7 @@ export default function AgentCustomerOnboardingPage({
   const [emailVerificationToken, setEmailVerificationToken] = useState('')
   const [shopName, setShopName] = useState('')
   const [address, setAddress] = useState('')
-  const [category, setCategory] = useState('Retail Daily Pigmy (MBS)')
+  const [category, setCategory] = useState(DEFAULT_CUSTOMER_CATEGORY)
   const [fieldErrors, setFieldErrors] = useState({})
   const [selectedSchemeIds, setSelectedSchemeIds] = useState([])
   const [schemeTargets, setSchemeTargets] = useState({})
@@ -590,12 +591,9 @@ export default function AgentCustomerOnboardingPage({
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
                   >
-                    <option value="Retail Daily Pigmy (MBS)">Retail Daily Pigmy (MBS)</option>
-                    <option value="Grocery / Provisions">Grocery / Provisions</option>
-                    <option value="Textile / Garments">Textile / Garments</option>
-                    <option value="Electronics / Mobile">Electronics / Mobile</option>
-                    <option value="Medical / Pharmacy">Medical / Pharmacy</option>
-                    <option value="Other">Other</option>
+                    {CUSTOMER_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
                   </select>
                 </div>
               </div>
