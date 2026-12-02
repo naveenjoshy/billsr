@@ -1,4 +1,4 @@
-import { lazy, useState, useEffect, useCallback, useMemo } from 'react'
+import { lazy, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   getAgentHome,
   getAgentTransaction,
@@ -84,6 +84,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
   const [isWithdrawingCancel, setIsWithdrawingCancel] = useState(false)
 
   const { toast } = useToast()
+  const lastLimitAlertAtRef = useRef(0)
 
   const reloadHomeData = useCallback(async () => {
     try {
@@ -93,6 +94,48 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       setError(err instanceof Error ? err.message : 'Unable to connect to live agent dashboard.')
     }
   }, [])
+
+  // Notify the agent every 5 minutes while cash holding amount or holding days limit is exceeded.
+  useEffect(() => {
+    const LIMIT_ALERT_INTERVAL_MS = 5 * 60 * 1000
+    const cashHold = homeData?.cashHold
+    if (!cashHold) return undefined
+
+    const held = Number(cashHold.held || 0)
+    const limit = Number(cashHold.limit || 0)
+    const dayNumber = Number(cashHold.dayNumber || 0)
+    const holdingDays = Number(cashHold.holdingDays || 0)
+
+    const cashLimitOver = limit > 0 && held > limit
+    const daysLimitOver = held > 0 && holdingDays > 0 && dayNumber > holdingDays
+
+    if (!cashLimitOver && !daysLimitOver) {
+      lastLimitAlertAtRef.current = 0
+      return undefined
+    }
+
+    const notifyLimitOver = () => {
+      const msg =
+        cashLimitOver && daysLimitOver
+          ? `Cash holding limit (${moneyShort(held)} / ${moneyShort(limit)}) and holding days limit (Day ${dayNumber} of ${holdingDays}) exceeded. Please complete bank handover.`
+          : cashLimitOver
+            ? `Cash holding limit exceeded: ${moneyShort(held)} held (limit ${moneyShort(limit)}). Please complete bank handover.`
+            : `Cash holding days limit exceeded: Day ${dayNumber} of ${holdingDays} max. Please complete bank handover.`
+
+      toast.warning(msg, 'Holding Limit Exceeded', 8000)
+      lastLimitAlertAtRef.current = Date.now()
+    }
+
+    if (Date.now() - lastLimitAlertAtRef.current >= LIMIT_ALERT_INTERVAL_MS) {
+      notifyLimitOver()
+    }
+
+    const timer = window.setInterval(() => {
+      notifyLimitOver()
+    }, LIMIT_ALERT_INTERVAL_MS)
+
+    return () => window.clearInterval(timer)
+  }, [homeData?.cashHold, toast])
 
   const handleRefresh = async () => {
     setIsRefreshing(true)
@@ -799,6 +842,9 @@ export default function AgentHomePage({ user, onLoggedOut }) {
         onNavigateLedger={() => {
           setActiveTab('ledger')
         }}
+        onTransactionSuccess={() => {
+          reloadHomeData()
+        }}
       />
     )
   }
@@ -824,6 +870,9 @@ export default function AgentHomePage({ user, onLoggedOut }) {
         }}
         onNavigateLedger={() => {
           setActiveTab('ledger')
+        }}
+        onTransactionSuccess={() => {
+          reloadHomeData()
         }}
       />
     )

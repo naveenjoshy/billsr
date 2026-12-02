@@ -331,13 +331,6 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
     }
   }
 
-  // Request Settlement Dispatch Alert
-  const handleRequestSettlement = () => {
-    if (!selected) return
-    const msg = `Immediate settlement demand push notification dispatched to ${selected.name} (${selected.agentCode}).`
-    toast.info(msg, 'Settlement Demanded')
-  }
-
   return (
     <BankShell
       active="agents"
@@ -925,20 +918,6 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
 
                 {/* Stacked Action Buttons */}
                 <div className="telemetry-actions-stack">
-                  {/* Button 1: Request Settlement */}
-                  {selected.isActive && (
-                    <button
-                      type="button"
-                      className="telemetry-btn-demand"
-                      onClick={handleRequestSettlement}
-                    >
-                      <svg viewBox="0 0 20 20" fill="currentColor">
-                        <path d="M10 2a6 6 0 00-6 6v3.586l-.707.707A1 1 0 004 14h12a1 1 0 00.707-1.707L16 11.586V8a6 6 0 00-6-6zM10 18a3 3 0 01-3-3h6a3 3 0 01-3 3z" />
-                      </svg>
-                      Request Immediate Settlement Deposit
-                    </button>
-                  )}
-
                   {/* Button 2: Reallocate Customers */}
                   <button
                     type="button"

@@ -2,7 +2,15 @@ import { useEffect, useState } from 'react'
 import '../pages/BankHomePage.css'
 import UserMenu from './UserMenu'
 import { dateText, licenseLabels } from './bankShellUtils'
-import { getPendingCancellationsCount, getPendingCustomerApprovalsCount } from '../services/bankService'
+import {
+  getBankAgents,
+  getPendingCancellationsCount,
+  getPendingCustomerApprovalsCount,
+} from '../services/bankService'
+import { useToast } from '../context/ToastContext'
+
+const BANK_LIMIT_ALERT_INTERVAL_MS = 5 * 60 * 1000
+let lastBankLimitAlertAt = 0
 
 export default function BankShell({
   active,
@@ -22,6 +30,58 @@ export default function BankShell({
   const [polledCount, setPolledCount] = useState(null)
   const [polledCustCount, setPolledCustCount] = useState(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const { toast } = useToast()
+
+  useEffect(() => {
+    let mounted = true
+
+    const checkAgentLimits = async (force = false) => {
+      try {
+        const res = await getBankAgents().catch(() => null)
+        if (!mounted || !Array.isArray(res?.agents)) return
+
+        const overLimit = res.agents.filter((a) => {
+          const held = Number(a.held || 0)
+          const limit = Number(a.limit || 0)
+          const durationDays = Number(a.durationDays || 0)
+          const holdingDays = Number(a.holdingDays || 0)
+          const cashOver = limit > 0 && held > limit
+          const daysOver = held > 0 && holdingDays > 0 && durationDays > holdingDays
+          return cashOver || daysOver
+        })
+
+        if (overLimit.length === 0) {
+          lastBankLimitAlertAt = 0
+          return
+        }
+
+        const now = Date.now()
+        if (!force && now - lastBankLimitAlertAt < BANK_LIMIT_ALERT_INTERVAL_MS) {
+          return
+        }
+
+        const msg =
+          overLimit.length === 1
+            ? `Agent ${overLimit[0].name} (${overLimit[0].agentCode}) has exceeded cash/days holding limit.`
+            : `${overLimit.length} agents have exceeded holding limits: ${overLimit
+                .slice(0, 3)
+                .map((a) => a.name)
+                .join(', ')}${overLimit.length > 3 ? '…' : ''}.`
+
+        toast.warning(msg, 'Agent Limit Exceeded', 8000)
+        lastBankLimitAlertAt = now
+      } catch {
+        // Ignore transient network errors
+      }
+    }
+
+    checkAgentLimits(false)
+    const timer = window.setInterval(() => checkAgentLimits(true), BANK_LIMIT_ALERT_INTERVAL_MS)
+    return () => {
+      mounted = false
+      window.clearInterval(timer)
+    }
+  }, [toast])
 
   useEffect(() => {
     let active = true
