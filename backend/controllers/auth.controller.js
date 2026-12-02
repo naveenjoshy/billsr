@@ -434,6 +434,8 @@ export async function resetPassword(req, res) {
       }
       user.reset_otp_attempts = 0
       user.reset_otp_locked_until = null
+      // Persist the unlock now: the attempt counter below increments in the database, not on this copy.
+      await User.updateOne({ _id: user._id }, { $set: { reset_otp_attempts: 0, reset_otp_locked_until: null } })
     }
 
     const challenge = user
@@ -448,11 +450,23 @@ export async function resetPassword(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid or expired OTP.' })
     }
 
-    if ((challenge.attempts || 0) >= OTP_MAX_ATTEMPTS || (user.reset_otp_attempts || 0) >= OTP_MAX_ATTEMPTS) {
+    const tooManyAttempts = () => res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
+      message: 'Too many failed OTP attempts. Please request a new code.',
+    })
+    if ((user.reset_otp_attempts || 0) >= OTP_MAX_ATTEMPTS) {
       await OtpChallenge.deleteOne({ _id: challenge._id })
-      return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
-        message: 'Too many failed OTP attempts. Please request a new code.',
-      })
+      return tooManyAttempts()
+    }
+
+    // Count the attempt in the database before checking the code, so parallel guesses cannot all pass.
+    const claimed = await OtpChallenge.findOneAndUpdate(
+      { _id: challenge._id, attempts: { $lt: OTP_MAX_ATTEMPTS } },
+      { $inc: { attempts: 1 } },
+      { new: true },
+    )
+    if (!claimed) {
+      await OtpChallenge.deleteOne({ _id: challenge._id })
+      return tooManyAttempts()
     }
 
     const valid = verifyOtpHash({
@@ -463,16 +477,16 @@ export async function resetPassword(req, res) {
     })
 
     if (!valid) {
-      challenge.attempts = (challenge.attempts || 0) + 1
-      user.reset_otp_attempts = (user.reset_otp_attempts || 0) + 1
-      if (user.reset_otp_attempts >= OTP_MAX_ATTEMPTS) {
-        user.reset_otp_locked_until = new Date(Date.now() + 15 * 60 * 1000)
-        await Promise.all([user.save(), OtpChallenge.deleteOne({ _id: challenge._id })])
+      const failed = await User.findByIdAndUpdate(user._id, { $inc: { reset_otp_attempts: 1 } }, { new: true })
+      if (failed.reset_otp_attempts >= OTP_MAX_ATTEMPTS) {
+        await Promise.all([
+          User.updateOne({ _id: user._id }, { $set: { reset_otp_locked_until: new Date(Date.now() + 15 * 60 * 1000) } }),
+          OtpChallenge.deleteOne({ _id: challenge._id }),
+        ])
         return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
           message: 'Too many failed OTP attempts. Please try again later.',
         })
       }
-      await Promise.all([challenge.save(), user.save()])
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid OTP.' })
     }
 

@@ -110,7 +110,13 @@ export async function verifyEmailOtpController(req, res) {
       })
     }
 
-    if (challenge.attempts >= OTP_MAX_ATTEMPTS) {
+    // Count the attempt in the database before checking the code, so parallel guesses cannot all pass.
+    const claimed = await OtpChallenge.findOneAndUpdate(
+      { _id: challenge._id, attempts: { $lt: OTP_MAX_ATTEMPTS } },
+      { $inc: { attempts: 1 } },
+      { new: true },
+    )
+    if (!claimed) {
       await OtpChallenge.deleteOne({ _id: challenge._id })
       return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
         message: 'Too many invalid attempts. Please request a new OTP.',
@@ -125,9 +131,7 @@ export async function verifyEmailOtpController(req, res) {
     })
 
     if (!valid) {
-      challenge.attempts += 1
-      await challenge.save()
-      const remaining = Math.max(0, OTP_MAX_ATTEMPTS - challenge.attempts)
+      const remaining = Math.max(0, OTP_MAX_ATTEMPTS - claimed.attempts)
       return res.status(HTTP_STATUS.BAD_REQUEST).json({
         message: remaining > 0
           ? `Invalid OTP code. ${remaining} attempt(s) remaining.`

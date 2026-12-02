@@ -641,7 +641,16 @@ export async function cancelTransaction(req, res) {
         .lean()
 
       if (!row) return null
-      await recalculateLaterBalances(row)
+      try {
+        await recalculateLaterBalances(row)
+      } catch (err) {
+        // Put the entry back to pending so the balances and status never disagree; the admin can retry.
+        await Transaction.updateOne(
+          { _id: row._id },
+          { $set: { transaction_status: 'P', 'cancellation_info.reviewed_by': null } },
+        )
+        throw err
+      }
       return row
     })
 

@@ -595,3 +595,51 @@ describe('cancelTransaction handover guard', () => {
     assert.deepEqual(createTxMock.mock.calls[0].arguments[0].balance_snapshot, { opening_bal: 50, new_balance: 75 })
   })
 })
+
+describe('cancelTransaction rollback', () => {
+  beforeEach((t) => stubDistributedTxLock(t))
+  afterEach((t) => restoreDistributedTxLock(t))
+
+  it('puts the entry back to pending when balance recalculation fails', async (t) => {
+    const userId = new mongoose.Types.ObjectId().toString()
+    const bankId = new mongoose.Types.ObjectId()
+    const customerId = new mongoose.Types.ObjectId()
+    const schemeId = new mongoose.Types.ObjectId()
+    const t1Id = new mongoose.Types.ObjectId()
+
+    t.mock.method(Bank, 'findOne', () => makeChainableQuery({ _id: bankId, user_id: userId }))
+    t.mock.method(Transaction, 'findOne', () =>
+      makeChainableQuery({ _id: t1Id, customer_id: customerId, scheme_id: schemeId }),
+    )
+    t.mock.method(Transaction, 'findOneAndUpdate', () =>
+      makeChainableQuery({
+        _id: t1Id,
+        receipt_no: 'REC-2026-0001',
+        customer_id: { _id: customerId, name: 'Cust' },
+        scheme_id: { _id: schemeId, scheme_name: 'Daily' },
+        collect_date: new Date('2026-01-01T10:00:00Z'),
+        transact_type: 'D',
+        transact_amt: 100,
+      }),
+    )
+    t.mock.method(Transaction, 'find', () => makeChainableQuery([{ _id: new mongoose.Types.ObjectId(), transact_type: 'D', transact_amt: 50 }]))
+    t.mock.method(Scheme, 'findById', () => makeChainableQuery({ reset_opening_monthly: false }))
+    t.mock.method(CustomerScheme, 'findOne', () => makeChainableQuery({ scheme_opening_amount: 0 }))
+    t.mock.method(Transaction, 'bulkWrite', async () => {
+      throw new Error('db down')
+    })
+    const revertMock = t.mock.method(Transaction, 'updateOne', async () => ({ modifiedCount: 1 }))
+    const auditMock = t.mock.method(AuditLog, 'create', async () => ({}))
+
+    const res = createMockRes()
+    await cancelTransaction({ auth: { sub: userId }, params: { id: t1Id.toString() }, body: { reason: 'Wrong entry' } }, res)
+
+    assert.equal(res.statusCode, 500)
+    assert.equal(revertMock.mock.callCount(), 1)
+    assert.deepEqual(revertMock.mock.calls[0].arguments[0], { _id: t1Id })
+    assert.deepEqual(revertMock.mock.calls[0].arguments[1], {
+      $set: { transaction_status: 'P', 'cancellation_info.reviewed_by': null },
+    })
+    assert.equal(auditMock.mock.callCount(), 0)
+  })
+})
