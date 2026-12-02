@@ -4,13 +4,25 @@ import mongoose from 'mongoose'
 import { TxLock } from '../models/TxLock.js'
 import { withTxLock } from '../utils/txLock.js'
 
+const originalReadyStateDescriptor = Object.getOwnPropertyDescriptor(mongoose.connection, 'readyState')
+
+function setConnectionReadyState(val) {
+  Object.defineProperty(mongoose.connection, 'readyState', {
+    get: () => val,
+    configurable: true,
+  })
+}
+
 describe('distributed withTxLock', () => {
   afterEach((t) => {
     t.mock.restoreAll()
+    if (originalReadyStateDescriptor) {
+      Object.defineProperty(mongoose.connection, 'readyState', originalReadyStateDescriptor)
+    }
   })
 
   it('acquires a MongoDB lease and deletes only its own owner on release', async (t) => {
-    t.mock.getter(mongoose.connection, 'readyState', () => 1)
+    setConnectionReadyState(1)
 
     let capturedOwner = null
     const findUpdateMock = t.mock.method(TxLock, 'findOneAndUpdate', async (filter, update) => {
@@ -32,7 +44,7 @@ describe('distributed withTxLock', () => {
   })
 
   it('retries on E11000 contention and succeeds when the other process releases', async (t) => {
-    t.mock.getter(mongoose.connection, 'readyState', () => 1)
+    setConnectionReadyState(1)
 
     let attempts = 0
     t.mock.method(TxLock, 'findOneAndUpdate', async () => {
@@ -57,7 +69,7 @@ describe('distributed withTxLock', () => {
   })
 
   it('throws a timeout error if the distributed lock stays held past waitTimeoutMs', async (t) => {
-    t.mock.getter(mongoose.connection, 'readyState', () => 1)
+    setConnectionReadyState(1)
 
     t.mock.method(TxLock, 'findOneAndUpdate', async () => {
       const err = new Error('E11000 duplicate key error')
@@ -71,5 +83,13 @@ describe('distributed withTxLock', () => {
       /Timed out waiting for transaction lock: cust3_sch3/,
     )
     assert.equal(deleteMock.mock.callCount(), 0)
+  })
+
+  it('fails closed when MongoDB is not connected', async () => {
+    setConnectionReadyState(0)
+    await assert.rejects(
+      () => withTxLock('cust4_sch4', async () => 'never'),
+      /Database connection is not ready/,
+    )
   })
 })

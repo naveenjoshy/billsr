@@ -42,7 +42,7 @@ async function acquireDistributedLock(key, owner, { leaseMs, waitTimeoutMs, retr
 /**
  * Serializes balance read-check-write across multiple backend processes using an atomic
  * MongoDB lease lock (with TTL crash recovery) plus an in-process queue.
- * Falls back to the in-process queue only when MongoDB is disconnected (e.g. unit tests).
+ * Fails closed if MongoDB is not connected.
  */
 export async function withTxLock(
   key,
@@ -53,6 +53,10 @@ export async function withTxLock(
     retryDelayMs = DEFAULT_RETRY_DELAY_MS,
   } = {},
 ) {
+  if (mongoose.connection.readyState !== 1) {
+    throw new Error('Database connection is not ready to acquire transaction lock')
+  }
+
   const prev = localLocks.get(key) || Promise.resolve()
   let releaseLocal
   const next = new Promise((resolve) => {
@@ -62,16 +66,15 @@ export async function withTxLock(
   localLocks.set(key, queued)
   await prev
 
-  const useDistributed = mongoose.connection.readyState === 1
-  const owner = useDistributed ? crypto.randomBytes(16).toString('hex') : null
+  const owner = crypto.randomBytes(16).toString('hex')
+  let acquired = false
 
   try {
-    if (useDistributed) {
-      await acquireDistributedLock(key, owner, { leaseMs, waitTimeoutMs, retryDelayMs })
-    }
+    await acquireDistributedLock(key, owner, { leaseMs, waitTimeoutMs, retryDelayMs })
+    acquired = true
     return await fn()
   } finally {
-    if (useDistributed && owner) {
+    if (acquired) {
       await TxLock.deleteOne({ _id: key, owner }).catch(() => null)
     }
     releaseLocal()

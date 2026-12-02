@@ -1,4 +1,4 @@
-import { describe, it, afterEach } from 'node:test'
+import { describe, it, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
 import {
@@ -15,6 +15,25 @@ import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Handover } from '../models/Handover.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
+import { TxLock } from '../models/TxLock.js'
+
+const originalReadyStateDescriptor = Object.getOwnPropertyDescriptor(mongoose.connection, 'readyState')
+
+function stubDistributedTxLock(t) {
+  Object.defineProperty(mongoose.connection, 'readyState', {
+    get: () => 1,
+    configurable: true,
+  })
+  t.mock.method(TxLock, 'findOneAndUpdate', async () => ({}))
+  t.mock.method(TxLock, 'deleteOne', async () => ({ deletedCount: 1 }))
+}
+
+function restoreDistributedTxLock(t) {
+  t.mock.restoreAll()
+  if (originalReadyStateDescriptor) {
+    Object.defineProperty(mongoose.connection, 'readyState', originalReadyStateDescriptor)
+  }
+}
 
 function createMockRes() {
   return {
@@ -76,7 +95,8 @@ describe('summarizeHandoverTransactions', () => {
 })
 
 describe('createAgentTransaction withdrawal limit check', () => {
-  afterEach((t) => t.mock.restoreAll())
+  beforeEach((t) => stubDistributedTxLock(t))
+  afterEach((t) => restoreDistributedTxLock(t))
 
   const ids = {
     userId: new mongoose.Types.ObjectId().toString(),
@@ -300,6 +320,11 @@ describe('createAgentTransaction withdrawal limit check', () => {
 })
 
 describe('confirmHandover idempotent re-run', () => {
+  beforeEach((t) => {
+    t.mock.getter(mongoose.connection, 'readyState', () => 1)
+    t.mock.method(TxLock, 'findOneAndUpdate', async () => ({}))
+    t.mock.method(TxLock, 'deleteOne', async () => ({ deletedCount: 1 }))
+  })
   afterEach((t) => t.mock.restoreAll())
 
   it('re-runs transaction marking and updates agent pointer when partial-window handover already exists', async (t) => {
@@ -365,6 +390,11 @@ describe('confirmHandover idempotent re-run', () => {
 })
 
 describe('cancelTransaction handover guard', () => {
+  beforeEach((t) => {
+    t.mock.getter(mongoose.connection, 'readyState', () => 1)
+    t.mock.method(TxLock, 'findOneAndUpdate', async () => ({}))
+    t.mock.method(TxLock, 'deleteOne', async () => ({ deletedCount: 1 }))
+  })
   afterEach((t) => t.mock.restoreAll())
 
   it('returns 409 when cancelling a handed-over row and filters out handed_over status', async (t) => {
