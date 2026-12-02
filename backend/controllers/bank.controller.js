@@ -729,6 +729,27 @@ export async function getPendingCancellationsCount(req, res) {
 
 const APPROACH_THRESHOLD = 0.85
 
+async function buildBankAuditFilter(bankId, dateQuery = null) {
+  const [agentDocs, customerDocs, schemeDocs, txDocs] = await Promise.all([
+    Agent.find({ bank_id: bankId }).select('_id').lean(),
+    Customer.find({ bank_id: bankId }).select('_id').lean(),
+    Scheme.find({ bank_id: bankId }).select('_id').lean(),
+    Transaction.find({ bank_id: bankId }).select('_id').lean(),
+  ])
+  const filter = {
+    $or: [
+      { collection_name: 'agents', document_id: { $in: agentDocs.map((d) => d._id) } },
+      { collection_name: 'customers', document_id: { $in: customerDocs.map((d) => d._id) } },
+      { collection_name: 'schemes', document_id: { $in: schemeDocs.map((d) => d._id) } },
+      { collection_name: 'transactions', document_id: { $in: txDocs.map((d) => d._id) } },
+    ],
+  }
+  if (dateQuery && Object.keys(dateQuery).length > 0) {
+    filter.updated_date = dateQuery
+  }
+  return filter
+}
+
 export async function listAgents(req, res) {
   try {
     const bank = await findOwnBank(req, res)
@@ -868,15 +889,9 @@ export async function listAgents(req, res) {
     )
     rows.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
 
+    const auditFilter = await buildBankAuditFilter(bank._id)
     const [recentAuditLogs, recentSettlements] = await Promise.all([
-      AuditLog.find({
-        $or: [
-          { collection_name: 'agents' },
-          { collection_name: 'customers' },
-          { collection_name: 'schemes' },
-          { collection_name: 'transactions' },
-        ],
-      })
+      AuditLog.find(auditFilter)
         .sort({ updated_date: -1 })
         .limit(30)
         .lean(),
@@ -1534,17 +1549,7 @@ export async function getAuditEvents(req, res) {
       dateQuery.$lte = end
     }
 
-    const auditFilter = {
-      $or: [
-        { collection_name: 'agents' },
-        { collection_name: 'customers' },
-        { collection_name: 'schemes' },
-        { collection_name: 'transactions' },
-      ],
-    }
-    if (Object.keys(dateQuery).length > 0) {
-      auditFilter.updated_date = dateQuery
-    }
+    const auditFilter = await buildBankAuditFilter(bank._id, dateQuery)
 
     const txFilter = { bank_id: bank._id, transact_type: 'D' }
     if (Object.keys(dateQuery).length > 0) {

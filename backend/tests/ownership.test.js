@@ -5,6 +5,7 @@ import {
   createScheme,
   updateScheme,
   deleteScheme,
+  getAuditEvents,
   getBankCustomerTransactionReport,
 } from '../controllers/bank.controller.js'
 import {
@@ -17,6 +18,7 @@ import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'
 import { Customer } from '../models/Customer.js'
 import { Scheme } from '../models/Scheme.js'
+import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 
 function createMockRes() {
@@ -37,6 +39,7 @@ function createMockRes() {
 function makeChainableQuery(result) {
   const query = {
     sort() { return query },
+    limit() { return query },
     select() { return query },
     populate() { return query },
     lean: async () => result,
@@ -181,5 +184,62 @@ describe('cross-user ownership isolation', () => {
 
     assert.equal(nextCalled, false)
     assert.equal(res.statusCode, 403)
+  })
+
+  it('excludes other banks audit events in getAuditEvents', async (t) => {
+    const bankAUserId = new mongoose.Types.ObjectId().toString()
+    const bankAId = new mongoose.Types.ObjectId()
+    const agentAId = new mongoose.Types.ObjectId()
+    const agentBId = new mongoose.Types.ObjectId()
+
+    const allAuditLogs = [
+      {
+        _id: new mongoose.Types.ObjectId(),
+        collection_name: 'agents',
+        document_id: agentAId,
+        description: 'Bank A agent updated',
+        action: 'UPDATE',
+        updated_date: new Date('2026-01-02T10:00:00Z'),
+        updated_by: { name: 'Bank A Admin' },
+      },
+      {
+        _id: new mongoose.Types.ObjectId(),
+        collection_name: 'agents',
+        document_id: agentBId,
+        description: 'Bank B secret staff event',
+        action: 'SUSPEND',
+        updated_date: new Date('2026-01-02T11:00:00Z'),
+        updated_by: { name: 'Bank B Admin' },
+      },
+    ]
+
+    t.mock.method(Bank, 'findOne', () => makeChainableQuery({ _id: bankAId, user_id: bankAUserId }))
+    t.mock.method(Agent, 'find', () => makeChainableQuery([{ _id: agentAId }]))
+    t.mock.method(Customer, 'find', () => makeChainableQuery([]))
+    t.mock.method(Scheme, 'find', () => makeChainableQuery([]))
+    t.mock.method(Transaction, 'find', (filter) =>
+      makeChainableQuery(filter?.transact_type ? [] : []),
+    )
+
+    t.mock.method(AuditLog, 'find', (filter) => {
+      // A clause without document_id matches every row of that collection, as the database would.
+      const matched = allAuditLogs.filter((log) =>
+        filter.$or.some(
+          (clause) =>
+            clause.collection_name === log.collection_name &&
+            (!clause.document_id ||
+              clause.document_id.$in?.some((id) => String(id) === String(log.document_id))),
+        ),
+      )
+      return makeChainableQuery(matched)
+    })
+
+    const res = createMockRes()
+    await getAuditEvents({ auth: { sub: bankAUserId }, query: {} }, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.body.events.length, 1)
+    assert.equal(res.body.events[0].description, 'Bank A agent updated')
+    assert.equal(res.body.events.some((e) => e.description.includes('Bank B')), false)
   })
 })
