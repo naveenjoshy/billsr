@@ -320,12 +320,8 @@ describe('createAgentTransaction withdrawal limit check', () => {
 })
 
 describe('confirmHandover idempotent re-run', () => {
-  beforeEach((t) => {
-    t.mock.getter(mongoose.connection, 'readyState', () => 1)
-    t.mock.method(TxLock, 'findOneAndUpdate', async () => ({}))
-    t.mock.method(TxLock, 'deleteOne', async () => ({ deletedCount: 1 }))
-  })
-  afterEach((t) => t.mock.restoreAll())
+  beforeEach((t) => stubDistributedTxLock(t))
+  afterEach((t) => restoreDistributedTxLock(t))
 
   it('re-runs transaction marking and updates agent pointer when partial-window handover already exists', async (t) => {
     const userId = new mongoose.Types.ObjectId().toString()
@@ -390,12 +386,8 @@ describe('confirmHandover idempotent re-run', () => {
 })
 
 describe('cancelTransaction handover guard', () => {
-  beforeEach((t) => {
-    t.mock.getter(mongoose.connection, 'readyState', () => 1)
-    t.mock.method(TxLock, 'findOneAndUpdate', async () => ({}))
-    t.mock.method(TxLock, 'deleteOne', async () => ({ deletedCount: 1 }))
-  })
-  afterEach((t) => t.mock.restoreAll())
+  beforeEach((t) => stubDistributedTxLock(t))
+  afterEach((t) => restoreDistributedTxLock(t))
 
   it('returns 409 when cancelling a handed-over row and filters out handed_over status', async (t) => {
     const userId = new mongoose.Types.ObjectId().toString()

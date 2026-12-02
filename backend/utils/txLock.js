@@ -68,12 +68,23 @@ export async function withTxLock(
 
   const owner = crypto.randomBytes(16).toString('hex')
   let acquired = false
+  let renewTimer = null
 
   try {
     await acquireDistributedLock(key, owner, { leaseMs, waitTimeoutMs, retryDelayMs })
     acquired = true
+    const renewEveryMs = Math.max(Math.floor(leaseMs / 2), 1000)
+    renewTimer = setInterval(() => {
+      const now = new Date()
+      TxLock.updateOne(
+        { _id: key, owner },
+        { $set: { expires_at: new Date(now.getTime() + leaseMs) } },
+      ).catch(() => null)
+    }, renewEveryMs)
+    if (typeof renewTimer.unref === 'function') renewTimer.unref()
     return await fn()
   } finally {
+    if (renewTimer) clearInterval(renewTimer)
     if (acquired) {
       await TxLock.deleteOne({ _id: key, owner }).catch(() => null)
     }
