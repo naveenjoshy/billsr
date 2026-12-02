@@ -252,6 +252,7 @@ export async function getAgentHome(req, res) {
     agent: {
       name: user?.name ?? null,
       userID: user?.userID ?? '',
+      phone: agent.phone_no ?? '',
       photoUrl: await getPhotoUrl('agent_photo', agent.agent_photo_url),
       bankName: bank?.bank_name ?? '',
       last_handover_date: agent.last_handover_date ?? null,

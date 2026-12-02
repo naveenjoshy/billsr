@@ -205,7 +205,6 @@ export default function AgentLedgerPage({
   }, [transactions])
 
   const agentName = ledgerData?.agent?.name || agent?.name || user?.name || 'Collection Agent'
-  const agentId = ledgerData?.agent?.userID || agent?.userID || user?.userID || 'AGT-1021'
   const bankName =
     ledgerData?.bank?.name || agent?.bankName || 'Devicolam Taluk Agrl & Rural Development Bank'
   const isToday = selectedDate === todayStr
@@ -747,7 +746,7 @@ export default function AgentLedgerPage({
                 </div>
                 <div className="thermal-ledger-meta-row">
                   <span>AGENT:</span>
-                  <span>{agentId} ({agentName.slice(0, 14)})</span>
+                  <span>{agentName}</span>
                 </div>
                 <div className="thermal-ledger-meta-row">
                   <span>PRINTED:</span>

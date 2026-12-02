@@ -90,7 +90,7 @@ export default function AgentTransactionConfirmationPage({
   const customerAcct = transaction?.accountNo || customer?.accountNo || '—'
   const schemeName = transaction?.scheme || scheme?.name || customer?.schemeName || '—'
   const agentName = agent?.name || user?.name || '—'
-  const agentId = agent?.userID || user?.userID || '—'
+  const agentPhone = agent?.phone || user?.phone || ''
   const bankName = agent?.bankName || user?.bankName || '—'
 
   // Dynamic Scheme Receipt Config Fields
@@ -104,6 +104,13 @@ export default function AgentTransactionConfirmationPage({
     return DEFAULT_THERMAL_FIELDS
   }, [transaction, scheme])
 
+  const hasAgentPhoneField = useMemo(() => {
+    return receiptFields.some((f) => {
+      const fn = (f.field_name || '').toLowerCase()
+      return fn.includes('agent') && (fn.includes('phone') || fn.includes('mobile') || fn.includes('contact'))
+    })
+  }, [receiptFields])
+
   // Printable e-Slip message preview
   const messagePreview = useMemo(() => {
     const heading = isDuplicate
@@ -114,19 +121,19 @@ export default function AgentTransactionConfirmationPage({
       `--------------------------------\n` +
       `${heading}\n` +
       `*Receipt No:* #${receiptNo}${isDuplicate ? ' (DUPLICATE)' : ''}\n` +
-      `*Type:* ${isDeposit ? 'DEPOSIT (CREDIT)' : 'PAYOUT (DEBIT)'}\n` +
+      `*Type:* ${isDeposit ? 'DEPOSIT' : 'PAYOUT'}\n` +
       `*Mode:* ${isCash ? 'Cash' : 'Transfer'}\n` +
       `*Amount:* ${money(amountVal)}\n` +
       `*Customer:* ${customerName} (${customerAcct})\n` +
       `*Scheme:* ${schemeName}\n` +
-      `*Old Balance:* ${money(openingBal)}\n` +
+      `*Opening Balance:* ${money(openingBal)}\n` +
       `*New Balance:* ${money(newBal)}\n` +
       `*Date/Time:* ${txDate}\n` +
-      `*Agent:* ${agentName} (${agentId})\n` +
-      `--------------------------------\n` +
-      `_${isDuplicate ? 'Duplicate copy generated via Billsr CBS' : 'Instant CBS committed thermal record via Billsr'}_`
+      `*Agent:* ${agentName}\n` +
+      (hasAgentPhoneField && agentPhone ? `*Agent Phone:* ${agentPhone}\n` : '') +
+      (isDuplicate ? `--------------------------------\n_Duplicate copy generated via Billsr CBS_` : '')
     )
-  }, [bankName, isDuplicate, receiptNo, isDeposit, isCash, amountVal, customerName, customerAcct, schemeName, openingBal, newBal, txDate, agentName, agentId])
+  }, [bankName, isDuplicate, receiptNo, isDeposit, isCash, amountVal, customerName, customerAcct, schemeName, openingBal, newBal, txDate, agentName, hasAgentPhoneField, agentPhone])
 
   // Handler: Print Slip
   const handlePrintSlip = () => {
@@ -264,7 +271,7 @@ export default function AgentTransactionConfirmationPage({
             <div className="succ-audit-footer" data-node-id="4:4435">
               <div className="succ-agent-tag">
                 <img src={succAgentBadgeIcon} alt="" width="13" height="13" />
-                <span>{agentName} ({agentId})</span>
+                <span>{agentName}{hasAgentPhoneField && agentPhone ? ` • ${agentPhone}` : ''}</span>
               </div>
               <span className="succ-bank-tag">{bankName.slice(0, 24)}</span>
             </div>
@@ -330,7 +337,7 @@ export default function AgentTransactionConfirmationPage({
                   </div>
                   <div className="thermal-row">
                     <span className="thermal-label">AGENT:</span>
-                    <span className="thermal-val">{agentId} ({agentName.slice(0, 15)})</span>
+                    <span className="thermal-val">{agentName}</span>
                   </div>
                   <div className="thermal-row">
                     <span className="thermal-label">AUTH CODE:</span>
@@ -396,13 +403,22 @@ export default function AgentTransactionConfirmationPage({
                       return (
                         <div key={idx} className="thermal-balance-block">
                           <div className="thermal-row">
-                            <span className="thermal-label">OLD BALANCE:</span>
+                            <span className="thermal-label">OPENING BALANCE:</span>
                             <span className="thermal-val">{money(openingBal)}</span>
                           </div>
                           <div className="thermal-row bold">
                             <span className="thermal-label">NEW BALANCE:</span>
                             <span className="thermal-val">{money(newBal)}</span>
                           </div>
+                        </div>
+                      )
+                    }
+
+                    if (fn.includes('agent') && (fn.includes('phone') || fn.includes('mobile') || fn.includes('contact'))) {
+                      return (
+                        <div key={idx} className="thermal-row">
+                          <span className="thermal-label">AGENT PHONE:</span>
+                          <span className="thermal-val">{agentPhone || '—'}</span>
                         </div>
                       )
                     }
@@ -469,17 +485,6 @@ export default function AgentTransactionConfirmationPage({
               <div className="succ-message-preview-box">
                 <div className="succ-preview-header">
                   <span>MESSAGE PREVIEW</span>
-                  <button
-                    type="button"
-                    className="succ-copy-preview-btn"
-                    onClick={() => {
-                      if (navigator.clipboard) {
-                        navigator.clipboard.writeText(messagePreview)
-                      }
-                    }}
-                  >
-                    Copy Text
-                  </button>
                 </div>
                 <pre className="succ-message-preview-text">{messagePreview}</pre>
               </div>

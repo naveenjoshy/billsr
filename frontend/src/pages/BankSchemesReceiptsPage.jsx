@@ -18,13 +18,14 @@ const DEFAULT_THERMAL_FIELDS = [
   { field_name: 'Financial Scheme Code', data_type: 'string', is_mandatory: true, print_order: 5 },
   { field_name: 'Transaction Amount & Mode', data_type: 'currency', is_mandatory: true, print_order: 6 },
   { field_name: 'Ledger Balance Snapshot', data_type: 'currency', is_mandatory: true, print_order: 7 },
-  { field_name: 'Field Agent ID & GPS Tag', data_type: 'string', is_mandatory: false, print_order: 8 },
-  { field_name: 'Thermal Footer Disclaimer', data_type: 'string', is_mandatory: false, print_order: 9 },
+  { field_name: 'Field Agent Name & GPS Tag', data_type: 'string', is_mandatory: false, print_order: 8 },
+  { field_name: 'Agent Phone Number', data_type: 'string', is_mandatory: false, print_order: 9 },
+  { field_name: 'Thermal Footer Disclaimer', data_type: 'string', is_mandatory: false, print_order: 10 },
 ]
 
 const QUICK_FIELD_SUGGESTIONS = [
   { name: 'GSTIN / Tax ID', type: 'string' },
-  { name: 'Agent Mobile Contact', type: 'string' },
+  { name: 'Agent Phone Number', type: 'string' },
   { name: 'Penalty / Late Surcharge', type: 'currency' },
   { name: 'Deposit Passbook Page', type: 'number' },
   { name: 'Customer Shop Ward', type: 'string' },
@@ -130,9 +131,24 @@ function ThermalPaperSlip({
 
           if (fn.includes('balance') || fn.includes('ledger')) {
             return (
-              <div className="slip-row bold" key={field.field_name}>
-                <span className="slip-label">BALANCE:</span>
-                <span className="slip-val">{isWithdrawal ? '₹4,510.00' : '₹4,710.00'}</span>
+              <div key={field.field_name}>
+                <div className="slip-row">
+                  <span className="slip-label">OPENING BALANCE:</span>
+                  <span className="slip-val">{isWithdrawal ? '₹4,710.00' : '₹4,210.00'}</span>
+                </div>
+                <div className="slip-row bold">
+                  <span className="slip-label">NEW BALANCE:</span>
+                  <span className="slip-val">{isWithdrawal ? '₹4,510.00' : '₹4,710.00'}</span>
+                </div>
+              </div>
+            )
+          }
+
+          if (fn.includes('agent') && (fn.includes('phone') || fn.includes('mobile') || fn.includes('contact'))) {
+            return (
+              <div className="slip-row" key={field.field_name}>
+                <span className="slip-label">AGENT PHONE:</span>
+                <span className="slip-val">+91 98765 43210</span>
               </div>
             )
           }
@@ -142,7 +158,7 @@ function ThermalPaperSlip({
               <div key={field.field_name}>
                 <div className="slip-row">
                   <span className="slip-label">AGENT:</span>
-                  <span className="slip-val">AGT-1021 (R. Iyer)</span>
+                  <span className="slip-val">R. Iyer</span>
                 </div>
                 <div className="slip-row muted">
                   <span className="slip-label">GPS PING:</span>

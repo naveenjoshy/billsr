@@ -395,7 +395,7 @@ export default function AgentCustomersPage({
     }
 
     lines.push(`--------------------------------`)
-    lines.push(`Field Agent: ${reportData.agent?.name || agent?.name || '—'} (${reportData.agent?.userID || agent?.userID || '—'})`)
+    lines.push(`Field Agent: ${reportData.agent?.name || agent?.name || '—'}`)
     lines.push(`Generated: ${formatDateTimeDDMMYYYY(new Date())}`)
     lines.push(`Thank you for banking with us!`)
 
@@ -900,7 +900,7 @@ export default function AgentCustomersPage({
                         <div className="stmt-bank-name">{reportData.bank?.name || '—'}</div>
                         <div className="stmt-period-label">{reportData.period?.label}</div>
                         <div className="stmt-agent-info">
-                          Field Agent: {reportData.agent?.name || agent?.name || '—'} ({reportData.agent?.userID || agent?.userID || '—'})
+                          Field Agent: {reportData.agent?.name || agent?.name || '—'}
                         </div>
                       </div>
 
@@ -1023,7 +1023,7 @@ export default function AgentCustomersPage({
                         )}
                         <div className="tp-row"><span>ACCOUNT:</span><span>{reportData.customer?.accountNo}</span></div>
                         <div className="tp-row"><span>PHONE:</span><span>{reportData.customer?.phone}</span></div>
-                        <div className="tp-row"><span>AGENT:</span><span>{reportData.agent?.name} ({reportData.agent?.userID})</span></div>
+                        <div className="tp-row"><span>AGENT:</span><span>{reportData.agent?.name || agent?.name || '—'}</span></div>
                         <div className="tp-row"><span>PERIOD:</span><strong>{reportData.period?.label}</strong></div>
                         <div className="tp-divider">--------------------------------</div>
                         <div className="tp-row tp-bold">

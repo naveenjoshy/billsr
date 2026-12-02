@@ -355,20 +355,24 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       : '—'
     const customerAcct = selectedTx.customerId ? `#${String(selectedTx.customerId).slice(-6).toUpperCase()}` : '—'
     const aName = homeData?.agent?.name || user?.name || '—'
-    const aId = homeData?.agent?.userID || user?.userID || '—'
+    const openingBal =
+      selectedTx.openingBalance ??
+      selectedTx.balance_snapshot?.old_balance ??
+      selectedTx.balance_snapshot?.opening_bal
 
     return (
       `*${bName}*\n` +
       `--------------------------------\n` +
       `*DUPLICATE TRANSACTION RECEIPT*\n` +
       `*Receipt No:* #${selectedTx.receiptNo} (DUPLICATE)\n` +
-      `*Type:* ${isDeposit ? 'DEPOSIT (CREDIT)' : 'PAYOUT (DEBIT)'}\n` +
+      `*Type:* ${isDeposit ? 'DEPOSIT' : 'PAYOUT'}\n` +
       `*Mode:* ${isCash ? 'Cash' : 'Transfer'}\n` +
       `*Amount:* ${money(selectedTx.amount)}\n` +
       `*Customer:* ${selectedTx.customer} (${customerAcct})\n` +
       `*Scheme:* ${selectedTx.scheme}\n` +
+      (openingBal != null ? `*Opening Balance:* ${money(openingBal)}\n` : '') +
       `*Date/Time:* ${txDate}\n` +
-      `*Agent:* ${aName} (${aId})\n` +
+      `*Agent:* ${aName}\n` +
       `--------------------------------\n` +
       `_Duplicate copy generated via Billsr CBS_`
     )
@@ -598,17 +602,6 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                   <div className="agent-ereceipt-preview">
                     <div className="agent-ereceipt-preview-header">
                       <span>DIGITAL E-RECEIPT PREVIEW</span>
-                      <button
-                        type="button"
-                        className="agent-btn-copy-preview"
-                        onClick={() => {
-                          if (navigator.clipboard) {
-                            navigator.clipboard.writeText(selectedTxMessagePreview)
-                          }
-                        }}
-                      >
-                        Copy Text
-                      </button>
                     </div>
                     <pre className="agent-ereceipt-preview-text">{selectedTxMessagePreview}</pre>
                   </div>
