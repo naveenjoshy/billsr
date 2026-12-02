@@ -189,12 +189,14 @@ describe('cross-user ownership isolation', () => {
   it('excludes other banks audit events in getAuditEvents', async (t) => {
     const bankAUserId = new mongoose.Types.ObjectId().toString()
     const bankAId = new mongoose.Types.ObjectId()
+    const bankBId = new mongoose.Types.ObjectId()
     const agentAId = new mongoose.Types.ObjectId()
     const agentBId = new mongoose.Types.ObjectId()
 
     const allAuditLogs = [
       {
         _id: new mongoose.Types.ObjectId(),
+        bank_id: bankAId,
         collection_name: 'agents',
         document_id: agentAId,
         description: 'Bank A agent updated',
@@ -204,6 +206,7 @@ describe('cross-user ownership isolation', () => {
       },
       {
         _id: new mongoose.Types.ObjectId(),
+        bank_id: bankBId,
         collection_name: 'agents',
         document_id: agentBId,
         description: 'Bank B secret staff event',
@@ -214,22 +217,13 @@ describe('cross-user ownership isolation', () => {
     ]
 
     t.mock.method(Bank, 'findOne', () => makeChainableQuery({ _id: bankAId, user_id: bankAUserId }))
-    t.mock.method(Agent, 'find', () => makeChainableQuery([{ _id: agentAId }]))
-    t.mock.method(Customer, 'find', () => makeChainableQuery([]))
-    t.mock.method(Scheme, 'find', () => makeChainableQuery([]))
-    t.mock.method(Transaction, 'find', (filter) =>
-      makeChainableQuery(filter?.transact_type ? [] : []),
-    )
+    t.mock.method(Transaction, 'find', () => makeChainableQuery([]))
 
     t.mock.method(AuditLog, 'find', (filter) => {
-      // A clause without document_id matches every row of that collection, as the database would.
-      const matched = allAuditLogs.filter((log) =>
-        filter.$or.some(
-          (clause) =>
-            clause.collection_name === log.collection_name &&
-            (!clause.document_id ||
-              clause.document_id.$in?.some((id) => String(id) === String(log.document_id))),
-        ),
+      const matched = allAuditLogs.filter(
+        (log) =>
+          String(log.bank_id) === String(filter.bank_id) &&
+          (!filter.collection_name?.$in || filter.collection_name.$in.includes(log.collection_name)),
       )
       return makeChainableQuery(matched)
     })

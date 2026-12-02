@@ -521,6 +521,7 @@ export async function approveTransaction(req, res) {
     }
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'transactions',
       document_id: updated._id,
       description: 'Transaction approved',
@@ -642,6 +643,7 @@ export async function cancelTransaction(req, res) {
     }
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'transactions',
       document_id: updated._id,
       description: 'Transaction cancellation approved',
@@ -689,6 +691,7 @@ export async function rejectCancellation(req, res) {
     }
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'transactions',
       document_id: updated._id,
       description: 'Transaction cancellation rejected, transaction accepted',
@@ -729,20 +732,10 @@ export async function getPendingCancellationsCount(req, res) {
 
 const APPROACH_THRESHOLD = 0.85
 
-async function buildBankAuditFilter(bankId, dateQuery = null) {
-  const [agentDocs, customerDocs, schemeDocs, txDocs] = await Promise.all([
-    Agent.find({ bank_id: bankId }).select('_id').lean(),
-    Customer.find({ bank_id: bankId }).select('_id').lean(),
-    Scheme.find({ bank_id: bankId }).select('_id').lean(),
-    Transaction.find({ bank_id: bankId }).select('_id').lean(),
-  ])
+function buildBankAuditFilter(bankId, dateQuery = null) {
   const filter = {
-    $or: [
-      { collection_name: 'agents', document_id: { $in: agentDocs.map((d) => d._id) } },
-      { collection_name: 'customers', document_id: { $in: customerDocs.map((d) => d._id) } },
-      { collection_name: 'schemes', document_id: { $in: schemeDocs.map((d) => d._id) } },
-      { collection_name: 'transactions', document_id: { $in: txDocs.map((d) => d._id) } },
-    ],
+    bank_id: bankId,
+    collection_name: { $in: ['agents', 'customers', 'schemes', 'transactions'] },
   }
   if (dateQuery && Object.keys(dateQuery).length > 0) {
     filter.updated_date = dateQuery
@@ -889,7 +882,7 @@ export async function listAgents(req, res) {
     )
     rows.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
 
-    const auditFilter = await buildBankAuditFilter(bank._id)
+    const auditFilter = buildBankAuditFilter(bank._id)
     const [recentAuditLogs, recentSettlements] = await Promise.all([
       AuditLog.find(auditFilter)
         .sort({ updated_date: -1 })
@@ -983,6 +976,7 @@ export async function updateAgentLimit(req, res) {
     await agent.save()
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'agents',
       document_id: agent._id,
       description: `Cash holding parameters updated (limit: ${previousLimit} -> ${agent.cash_holding_limit}, days: ${previousDays} -> ${agent.cash_holding_days})`,
@@ -1039,6 +1033,7 @@ export async function updateAgent(req, res) {
     await agent.save()
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'agents',
       document_id: agent._id,
       description: `Agent details updated (${changedFields.join(', ')})`,
@@ -1104,6 +1099,7 @@ export async function setAgentSuspension(req, res) {
     await agent.save()
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'agents',
       document_id: agent._id,
       action: suspend ? 'SUSPEND' : 'ACTIVATE',
@@ -1233,6 +1229,7 @@ export async function reallocateAgentCustomers(req, res) {
     const justification = typeof reason === 'string' && reason.trim() ? reason.trim() : 'Customer route reallocation'
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'customers',
       document_id: targetAgent._id,
       action: 'REALLOCATE',
@@ -1314,6 +1311,7 @@ export async function createAgent(req, res) {
     })
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'agents',
       document_id: agent._id,
       description: 'Agent added',
@@ -1404,6 +1402,7 @@ export async function createScheme(req, res) {
     })
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'schemes',
       document_id: scheme._id,
       action: 'CREATE',
@@ -1462,6 +1461,7 @@ export async function updateScheme(req, res) {
     await scheme.save()
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'schemes',
       document_id: scheme._id,
       action: 'UPDATE',
@@ -1517,6 +1517,7 @@ export async function deleteScheme(req, res) {
     await Scheme.deleteOne({ _id: id, bank_id: bank._id })
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'schemes',
       document_id: id,
       action: 'DELETE',
@@ -1549,7 +1550,7 @@ export async function getAuditEvents(req, res) {
       dateQuery.$lte = end
     }
 
-    const auditFilter = await buildBankAuditFilter(bank._id, dateQuery)
+    const auditFilter = buildBankAuditFilter(bank._id, dateQuery)
 
     const txFilter = { bank_id: bank._id, transact_type: 'D' }
     if (Object.keys(dateQuery).length > 0) {
@@ -1935,6 +1936,7 @@ export async function approveCustomerEnrollment(req, res) {
     await customer.save()
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'customers',
       document_id: customer._id,
       description: `Bank authorized and approved onboarding for merchant "${customer.name}" (${customer.shop_name || 'Store'})`,
@@ -1977,6 +1979,7 @@ export async function rejectCustomerEnrollment(req, res) {
     await customer.save()
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'customers',
       document_id: customer._id,
       description: `Bank rejected enrollment for merchant "${customer.name}": ${reason}`,
@@ -2085,6 +2088,7 @@ export async function approveCustomerUpdate(req, res) {
     await customer.save()
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'customers',
       document_id: customer._id,
       description: `Bank authorized and approved profile updates for "${customer.name}"`,
@@ -2126,6 +2130,7 @@ export async function rejectCustomerUpdate(req, res) {
     await customer.save()
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'customers',
       document_id: customer._id,
       description: `Bank rejected profile changes for "${customer.name}": ${reason}`,
@@ -2270,6 +2275,7 @@ export async function updateBankCustomer(req, res) {
     await customer.save()
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'customers',
       document_id: customer._id,
       description: `Bank administrator updated master profile for "${customer.name}" (${customer.shop_name})`,
@@ -2330,6 +2336,7 @@ export async function setBankCustomerStatus(req, res) {
 
     const actionText = status === 'I' ? 'deactivated' : 'reactivated'
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'customers',
       document_id: customer._id,
       description: `Bank ${actionText} customer "${customer.name}" (${customer.shop_name}): ${reason || 'Administrative action'}`,
@@ -2375,6 +2382,7 @@ export async function reallocateSingleCustomer(req, res) {
     await customer.save()
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'customers',
       document_id: customer._id,
       description: `Customer "${customer.name}" reallocated from ${previousAgentName} to ${targetAgentName}. Reason: ${reason || 'Route rebalance'}`,

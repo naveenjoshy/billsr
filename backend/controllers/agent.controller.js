@@ -728,6 +728,7 @@ export async function onboardCustomer(req, res) {
   const schemeDocs = await Scheme.find({ _id: { $in: targetSchemeIds } }).select('scheme_name').lean()
   const enrolledSchemeNames = schemeDocs.map((s) => s.scheme_name).join(', ')
   await AuditLog.create({
+    bank_id: agent.bank_id,
     collection_name: 'customers',
     document_id: customer._id,
     description: `Customer "${customer.name}" (${customer.shop_name}) onboarded by agent ${agentUser?.name || null} with scheme(s): ${enrolledSchemeNames}`,
@@ -810,6 +811,7 @@ export async function requestTransactionCancellation(req, res) {
     await transaction.save()
 
     await AuditLog.create({
+      bank_id: agent.bank_id,
       collection_name: 'transactions',
       document_id: transaction._id,
       description: `Agent requested transaction cancellation: "${reason}"`,
@@ -877,6 +879,7 @@ export async function withdrawCancellationRequest(req, res) {
     await transaction.save()
 
     await AuditLog.create({
+      bank_id: agent.bank_id,
       collection_name: 'transactions',
       document_id: transaction._id,
       description: `Agent withdrew cancellation request (prior reason: "${priorReason}")`,
@@ -1380,6 +1383,7 @@ export async function updateAgentCustomer(req, res) {
 
     // BANK AUDIT LOG: Records pending customer update so bank admins can review and authorize
     await AuditLog.create({
+      bank_id: agent.bank_id,
       collection_name: 'customers',
       document_id: customer._id,
       description: `Agent ${agentUser?.name || null} submitted profile changes for "${customer.name}" (${customer.shop_name}) - Awaiting Bank Authorization`,

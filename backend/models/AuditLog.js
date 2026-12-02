@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 const AuditLogSchema = new mongoose.Schema({
+  bank_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Bank', default: null },
   collection_name: { type: String, required: true },
   document_id: { type: mongoose.Schema.Types.ObjectId, required: true },
   description: { type: String, required: true },
@@ -10,5 +11,7 @@ const AuditLogSchema = new mongoose.Schema({
   updated_date: { type: Date, default: Date.now },
   updated_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
 });
+
+AuditLogSchema.index({ bank_id: 1, collection_name: 1, updated_date: -1 });
 
 export const AuditLog = mongoose.model('AuditLog', AuditLogSchema);

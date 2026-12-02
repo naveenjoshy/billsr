@@ -171,6 +171,7 @@ export async function onboardBank(req, res) {
     })
 
     await AuditLog.create({
+      bank_id: bank._id,
       collection_name: 'banks',
       document_id: bank._id,
       description: 'Bank onboarded',
