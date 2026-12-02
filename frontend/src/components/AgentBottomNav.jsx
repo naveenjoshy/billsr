@@ -2,20 +2,20 @@ import './AgentBottomNav.css'
 import navHomeIcon from '../assets/Agents/Images/nav-home.svg'
 import navTransactIcon from '../assets/Agents/Images/nav-transact.svg'
 import navCustomersIcon from '../assets/Agents/Images/nav-customers.svg'
-import navOnboardIcon from '../assets/Agents/Images/nav-onboard.svg'
+import navRoutesIcon from '../assets/Agents/Images/nav-routes.svg'
 import navLedgerIcon from '../assets/Agents/Images/nav-ledger.svg'
 
 /**
  * Unified Agent Bottom Navigation Bar
  * Ensures 100% identical styling, icons, spacing, and interaction states
- * across all Agent screens (Home, Transact, Customers, Onboard, Ledger).
+ * across all Agent screens (Home, Transact, Customers, Routes, Ledger).
  */
 export default function AgentBottomNav({
   activeTab = 'home',
   onNavigateHome,
   onNavigateTransact,
   onNavigateCustomers,
-  onNavigateOnboard,
+  onNavigateRoutes,
   onNavigateLedger,
 }) {
   const navItems = [
@@ -38,10 +38,10 @@ export default function AgentBottomNav({
       onClick: onNavigateCustomers,
     },
     {
-      id: 'onboard',
-      label: 'Onboard',
-      icon: navOnboardIcon,
-      onClick: onNavigateOnboard,
+      id: 'routes',
+      label: 'Routes',
+      icon: navRoutesIcon,
+      onClick: onNavigateRoutes,
     },
     {
       id: 'ledger',

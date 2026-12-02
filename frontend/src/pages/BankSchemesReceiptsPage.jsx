@@ -200,6 +200,7 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
   const [formName, setFormName] = useState('')
   const [formDesc, setFormDesc] = useState('')
   const [formPermitted, setFormPermitted] = useState('A')
+  const [formResetMonthly, setFormResetMonthly] = useState(false)
   const [formStatus, setFormStatus] = useState('A')
   const [formReceiptFields, setFormReceiptFields] = useState(DEFAULT_THERMAL_FIELDS)
   const [newFieldName, setNewFieldName] = useState('')
@@ -252,6 +253,7 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
     setFormName('')
     setFormDesc('')
     setFormPermitted('A')
+    setFormResetMonthly(false)
     setFormStatus('A')
     setFormReceiptFields(DEFAULT_THERMAL_FIELDS)
     setIsFormOpen(true)
@@ -262,6 +264,7 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
     setFormName(scheme.scheme_name || '')
     setFormDesc(scheme.scheme_description || '')
     setFormPermitted(scheme.permitted_operation || 'A')
+    setFormResetMonthly(Boolean(scheme.reset_opening_monthly))
     setFormStatus(scheme.status || 'A')
     const fields =
       scheme.receipt_config?.fields && scheme.receipt_config.fields.length > 0
@@ -339,6 +342,7 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
       scheme_name: formName.trim(),
       scheme_description: formDesc.trim(),
       permitted_operation: formPermitted,
+      reset_opening_monthly: formResetMonthly,
       status: formStatus,
       receipt_config: {
         fields: formReceiptFields,
@@ -662,6 +666,20 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
                           value={formDesc}
                           onChange={(e) => setFormDesc(e.target.value)}
                         />
+                      </div>
+                    </div>
+
+                    <div className="form-row-2">
+                      <div className="form-field">
+                        <label htmlFor="scheme-reset-select">Opening Balance</label>
+                        <select
+                          id="scheme-reset-select"
+                          value={formResetMonthly ? 'R' : 'C'}
+                          onChange={(e) => setFormResetMonthly(e.target.value === 'R')}
+                        >
+                          <option value="C">Carry forward from previous months</option>
+                          <option value="R">Reset to 0 on the 1st of every month</option>
+                        </select>
                       </div>
                     </div>
 

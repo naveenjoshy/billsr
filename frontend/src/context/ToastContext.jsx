@@ -14,7 +14,12 @@ export function ToastProvider({ children }) {
     ({ message, type = 'info', title = '', duration = 4000 }) => {
       const id = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
       const newToast = { id, message, type, title, duration }
-      setToasts((prev) => [...prev, newToast])
+      // Same message already on screen (e.g. a load that fails twice under StrictMode): show it once
+      setToasts((prev) =>
+        prev.some((t) => t.message === message && t.type === type && t.title === title)
+          ? prev
+          : [...prev, newToast],
+      )
       return id
     },
     [],

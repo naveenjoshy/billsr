@@ -8,12 +8,11 @@ import PhoneInput from '../components/PhoneInput'
 import EmailOtpVerify from '../components/EmailOtpVerify'
 import { uploadPhoto, validateImageFile } from '../services/uploadService'
 import './AgentCustomerOnboardingPage.css'
+import '../styles/thermal-print.css'
 
 import iconGpsPin from '../assets/onboard/3e701.svg'
 import iconRefreshGps from '../assets/onboard/35ac1.svg'
-import iconQrPreview from '../assets/onboard/5f05e.svg'
 import iconPrintPass from '../assets/onboard/9c3d3.svg'
-import iconLocationPin from '../assets/onboard/26833.svg'
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
 import txShareWhatsappIcon from '../assets/agent/tx-share-whatsapp.svg'
 import AgentBottomNav from '../components/AgentBottomNav'
@@ -24,12 +23,16 @@ export default function AgentCustomerOnboardingPage({
   onNavigateHome,
   onNavigateTransact,
   onNavigateCustomers,
+  onNavigateRoutes,
   onNavigateLedger,
 }) {
   const { toast } = useToast()
 
   // Form Fields State
   const [fullName, setFullName] = useState('')
+  const [accountNo, setAccountNo] = useState('')
+  const [routeId, setRouteId] = useState('')
+  const [routes, setRoutes] = useState([])
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
   const [emailVerificationToken, setEmailVerificationToken] = useState('')
@@ -64,6 +67,7 @@ export default function AgentCustomerOnboardingPage({
   const applySchemesResult = useCallback((res) => {
     const list = Array.isArray(res?.schemes) ? res.schemes : []
     setSchemes(list)
+    setRoutes(Array.isArray(res?.routes) ? res.routes : [])
     if (list.length > 0) {
       setSelectedSchemeIds((prev) => (prev.length > 0 ? prev : [list[0]._id]))
       setSchemeTargets((prev) => {
@@ -193,6 +197,7 @@ export default function AgentCustomerOnboardingPage({
     if (phoneErr) nextErrors.phone = phoneErr
     if (!shopName.trim()) nextErrors.shopName = 'Business / Shop Name is required.'
     if (!address.trim()) nextErrors.address = 'Customer Address is required.'
+    if (!/^[A-Za-z0-9-]{1,20}$/.test(accountNo.trim())) nextErrors.accountNo = 'Account Number is required (1-20 letters, digits or hyphens).'
 
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors)
@@ -220,6 +225,8 @@ export default function AgentCustomerOnboardingPage({
     try {
       const res = await onboardCustomer({
         name: fullName,
+        accountNo: accountNo.trim(),
+        routeId: routeId || null,
         phone: toStoredPhone(phone),
         email: email.trim(),
         ...(email.trim() && emailVerificationToken && { emailVerificationToken }),
@@ -255,10 +262,6 @@ export default function AgentCustomerOnboardingPage({
     ? selectedSchemeIds.reduce((sum, id) => sum + Number(schemeTargets[id]), 0)
     : null
   const dailyEquivalent = totalMonthlyTarget === null ? null : (totalMonthlyTarget / 24).toFixed(0)
-  const selectedSchemesObjs = schemes.filter((s) => selectedSchemeIds.includes(s._id))
-  const schemeNameDisplay = selectedSchemesObjs.length > 0
-    ? selectedSchemesObjs.map((s) => s.name).join(', ')
-    : 'No scheme selected'
 
   const handlePrintCustomerQr = () => {
     window.print()
@@ -405,7 +408,7 @@ export default function AgentCustomerOnboardingPage({
             onNavigateHome={onNavigateHome}
             onNavigateTransact={onNavigateTransact || onNavigateHome}
             onNavigateCustomers={onNavigateCustomers || onNavigateHome}
-            onNavigateOnboard={() => setOnboardedCustomer(null)}
+            onNavigateRoutes={onNavigateRoutes || onNavigateHome}
             onNavigateLedger={onNavigateLedger || onNavigateHome}
           />
         </div>
@@ -461,6 +464,30 @@ export default function AgentCustomerOnboardingPage({
                   />
                 </div>
                 {fieldErrors.fullName && <span className="onboard-field-error">{fieldErrors.fullName}</span>}
+              </div>
+
+              {/* Account Number (unique customer ID) */}
+              <div className="onboard-input-wrap">
+                <label className="onboard-label" htmlFor="onboard-account-no">
+                  Account Number <span className="onboard-required-star" aria-hidden="true">*</span>
+                </label>
+                <div className={`onboard-input-box ${fieldErrors.accountNo ? 'has-error' : ''}`}>
+                  <input
+                    id="onboard-account-no"
+                    type="text"
+                    value={accountNo}
+                    maxLength={20}
+                    onChange={(e) => {
+                      setAccountNo(e.target.value)
+                      if (fieldErrors.accountNo) setFieldErrors((prev) => ({ ...prev, accountNo: '' }))
+                    }}
+                    placeholder="e.g. 1042 or ACC-1042"
+                    required
+                    aria-required="true"
+                    aria-invalid={Boolean(fieldErrors.accountNo)}
+                  />
+                </div>
+                {fieldErrors.accountNo && <span className="onboard-field-error">{fieldErrors.accountNo}</span>}
               </div>
 
               {/* Mobile Phone */}
@@ -569,6 +596,21 @@ export default function AgentCustomerOnboardingPage({
                     <option value="Electronics / Mobile">Electronics / Mobile</option>
                     <option value="Medical / Pharmacy">Medical / Pharmacy</option>
                     <option value="Other">Other</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Collection Route (optional; none saves the customer as Unassigned) */}
+              <div className="onboard-input-wrap">
+                <label className="onboard-label" htmlFor="onboard-route">
+                  Collection Route
+                </label>
+                <div className="onboard-input-box">
+                  <select id="onboard-route" value={routeId} onChange={(e) => setRouteId(e.target.value)}>
+                    <option value="">Unassigned</option>
+                    {routes.map((r) => (
+                      <option key={r._id} value={r._id}>{r.name}</option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -812,22 +854,7 @@ export default function AgentCustomerOnboardingPage({
             </div>
           </section>
 
-          {/* 6. Unique Customer ID & QR Preview Card (Sticker Thermal Preview) */}
-          <section className="onboard-ticket-card" data-node-id="4:2776">
-            <div className="onboard-ticket-qr">
-              <img src={iconQrPreview} alt="QR Code" width="52" height="52" />
-            </div>
-            <div className="onboard-ticket-info">
-              <span className="onboard-ticket-shop">{shopName}</span>
-              <span className="onboard-ticket-id">ID: {systemCustId}</span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <img src={iconLocationPin} alt="" width="10" height="12" />
-                <span className="onboard-ticket-meta">{schemeNameDisplay}</span>
-              </div>
-            </div>
-          </section>
-
-          {/* 7. Bottom Action Button */}
+          {/* 6. Bottom Action Button */}
           <button
             type="button"
             className="onboard-submit-btn"
@@ -846,7 +873,7 @@ export default function AgentCustomerOnboardingPage({
           onNavigateHome={onNavigateHome}
           onNavigateTransact={onNavigateTransact || onNavigateHome}
           onNavigateCustomers={onNavigateCustomers || onNavigateHome}
-          onNavigateOnboard={() => { }}
+          onNavigateRoutes={onNavigateRoutes || onNavigateHome}
           onNavigateLedger={onNavigateLedger || onNavigateHome}
         />
       </div>

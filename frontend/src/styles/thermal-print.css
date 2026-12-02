@@ -1,0 +1,14 @@
+/* Agent thermal slips print on a named 58mm page. A named page leaves the bank
+   pages' own @page rules untouched (an unnamed @page would apply to every page). */
+@page thermal {
+  size: 58mm auto;
+  margin: 0;
+}
+
+@media print {
+  .print-area,
+  .ahp-print-area,
+  .qr-pass-print-target {
+    page: thermal;
+  }
+}

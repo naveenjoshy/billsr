@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { getAgentLedger } from '../services/agentService'
 import { useToast } from '../context/ToastContext'
 import './AgentLedgerPage.css'
+import '../styles/thermal-print.css'
 
 // Icons
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
@@ -39,7 +40,7 @@ export default function AgentLedgerPage({
   onNavigateHome,
   onNavigateTransact,
   onNavigateCustomers,
-  onNavigateOnboard,
+  onNavigateRoutes,
   onSelectTransaction,
 }) {
   const { toast } = useToast()
@@ -1007,7 +1008,7 @@ export default function AgentLedgerPage({
           onNavigateHome={onNavigateHome}
           onNavigateTransact={onNavigateTransact}
           onNavigateCustomers={onNavigateCustomers || onNavigateHome}
-          onNavigateOnboard={onNavigateOnboard}
+          onNavigateRoutes={onNavigateRoutes}
           onNavigateLedger={() => {}}
         />
       </div>

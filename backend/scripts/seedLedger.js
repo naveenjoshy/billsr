@@ -127,6 +127,7 @@ async function seed() {
           bank_id: bank._id,
           agent_id: agents[def.agentIdx].agent._id,
           name: def.name,
+          account_no: def.custId,
           shop_name: def.shop_name,
           address: def.address,
           phone: def.phone,

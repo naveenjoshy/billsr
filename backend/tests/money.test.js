@@ -323,6 +323,40 @@ describe('confirmHandover idempotent re-run', () => {
   beforeEach((t) => stubDistributedTxLock(t))
   afterEach((t) => restoreDistributedTxLock(t))
 
+  it('creates a new handover for un-handed-over cash even when an earlier handover overlaps the window', async (t) => {
+    const userId = new mongoose.Types.ObjectId().toString()
+    const agentId = new mongoose.Types.ObjectId()
+    const pendingAt = new Date('2026-01-05T10:00:00.000Z')
+    const agentDoc = {
+      _id: agentId,
+      bank_id: new mongoose.Types.ObjectId(),
+      user_id: userId,
+      last_handover_date: new Date('2026-01-03T23:59:59.999Z'),
+      audit_trail: {},
+      async save() {},
+    }
+
+    t.mock.method(Agent, 'findOne', async () => agentDoc)
+    t.mock.method(Handover, 'findOne', () =>
+      makeChainableQuery({ _id: new mongoose.Types.ObjectId(), agent_id: agentId, to_date: new Date('2026-01-04T18:29:59.999Z'), requested_to_date: new Date('2026-01-04T23:59:59.999Z'), confirmed_at: new Date('2026-01-04T20:00:00.000Z') }),
+    )
+    t.mock.method(Transaction, 'updateMany', async () => ({ modifiedCount: 0 }))
+    t.mock.method(Transaction, 'find', () =>
+      makeChainableQuery([{ transact_type: 'D', transact_mode: 'C', transact_amt: 500, collect_date: pendingAt }]),
+    )
+    const createHandoverMock = t.mock.method(Handover, 'create', async ([doc]) => [{ _id: new mongoose.Types.ObjectId(), ...doc }])
+
+    const req = { auth: { sub: userId }, body: { fromDate: '2026-01-02', toDate: '2026-01-06' } }
+    const res = createMockRes()
+
+    await confirmHandover(req, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.body.message, 'Handover confirmed.')
+    assert.equal(createHandoverMock.mock.callCount(), 1)
+    assert.equal(createHandoverMock.mock.calls[0].arguments[0][0].transaction_count, 1)
+  })
+
   it('re-runs transaction marking and updates agent pointer when partial-window handover already exists', async (t) => {
     const userId = new mongoose.Types.ObjectId().toString()
     const agentId = new mongoose.Types.ObjectId()
@@ -357,6 +391,8 @@ describe('confirmHandover idempotent re-run', () => {
       throw new Error('Handover.create should not be called on re-run')
     })
     const updateManyMock = t.mock.method(Transaction, 'updateMany', async () => ({ modifiedCount: 2 }))
+    // No un-handed-over cash after the earlier confirm, so the existing record is returned.
+    t.mock.method(Transaction, 'find', () => makeChainableQuery([]))
 
     const req = {
       auth: { sub: userId },
@@ -432,6 +468,7 @@ describe('cancelTransaction handover guard', () => {
     const t1Date = new Date('2026-01-01T10:00:00Z')
 
     t.mock.method(Bank, 'findOne', () => makeChainableQuery({ _id: bankId, user_id: userId }))
+    t.mock.method(Scheme, 'findById', () => makeChainableQuery({ reset_opening_monthly: false }))
     t.mock.method(Transaction, 'findOneAndUpdate', () =>
       makeChainableQuery({
         _id: t1Id,

@@ -1,0 +1,247 @@
+import { useState, useEffect, useMemo } from 'react'
+import { getAgentHome, createAgentRoute, setAgentRouteCustomers } from '../services/agentService'
+import { useToast } from '../context/ToastContext'
+import AgentBottomNav from '../components/AgentBottomNav'
+import AgentHeader from '../components/AgentHeader'
+import './AgentCollectionRoutePage.css'
+
+export default function AgentCollectionRoutePage({
+  user,
+  onNavigateHome,
+  onNavigateTransact,
+  onNavigateCustomers,
+  onNavigateLedger,
+}) {
+  const { toast } = useToast()
+  const [data, setData] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isBusy, setIsBusy] = useState(false)
+  const [selectedRouteId, setSelectedRouteId] = useState('')
+  const [newName, setNewName] = useState('')
+  const [newDescription, setNewDescription] = useState('')
+
+  const reload = () => getAgentHome().then(setData)
+
+  useEffect(() => {
+    reload()
+      .catch((err) => toast.error(err instanceof Error ? err.message : 'Unable to load routes.', 'Load Error'))
+      .finally(() => setIsLoading(false))
+  }, [toast])
+
+  const routes = useMemo(() => data?.routes || [], [data])
+  const selectedRoute = routes.find((r) => r._id === selectedRouteId) || routes[0] || null
+
+  const customerById = useMemo(
+    () => new Map((data?.customers || []).map((c) => [String(c._id), c])),
+    [data],
+  )
+  // Route order; ids of customers no longer assigned to this agent are skipped
+  const orderedCustomers = (selectedRoute?.customerIds || [])
+    .map((id) => customerById.get(id))
+    .filter(Boolean)
+  const orderedIds = orderedCustomers.map((c) => String(c._id))
+
+  const routeNameByCustomer = useMemo(() => {
+    const map = new Map()
+    routes.forEach((r) => r.customerIds.forEach((id) => map.set(id, r.name)))
+    return map
+  }, [routes])
+
+  const availableCustomers = (data?.customers || [])
+    .filter((c) => !orderedIds.includes(String(c._id)))
+    .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
+
+  const saveOrder = async (nextIds) => {
+    if (!selectedRoute) return
+    setIsBusy(true)
+    try {
+      await setAgentRouteCustomers(selectedRoute._id, nextIds)
+      await reload()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to save route.', 'Route Error')
+    } finally {
+      setIsBusy(false)
+    }
+  }
+
+  const moveCustomer = (index, step) => {
+    const next = [...orderedIds]
+    const target = index + step
+    if (target < 0 || target >= next.length) return
+    ;[next[index], next[target]] = [next[target], next[index]]
+    saveOrder(next)
+  }
+
+  const handleCreateRoute = async (e) => {
+    e.preventDefault()
+    const name = newName.trim()
+    if (!name) {
+      toast.error('Enter a route name.', 'Route Name Required')
+      return
+    }
+    setIsBusy(true)
+    try {
+      const res = await createAgentRoute({ name, description: newDescription.trim() })
+      setNewName('')
+      setNewDescription('')
+      setSelectedRouteId(res.route._id)
+      await reload()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to create route.', 'Route Error')
+    } finally {
+      setIsBusy(false)
+    }
+  }
+
+  return (
+    <div className="route-shell">
+      <div className="route-container">
+        <AgentHeader subtitle="Collection Routes" user={user} agent={data?.agent} onNavigateHome={onNavigateHome} />
+
+        <main className="route-main">
+          {isLoading ? (
+            <p className="route-status" role="status">Loading routes...</p>
+          ) : (
+            <>
+              <section className="route-card">
+                <h2 className="route-card-title">Create Route</h2>
+                <form className="route-form" onSubmit={handleCreateRoute}>
+                  <input
+                    type="text"
+                    placeholder="Route name"
+                    value={newName}
+                    maxLength={80}
+                    onChange={(e) => setNewName(e.target.value)}
+                    aria-label="Route name"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Description (optional)"
+                    value={newDescription}
+                    maxLength={200}
+                    onChange={(e) => setNewDescription(e.target.value)}
+                    aria-label="Route description"
+                  />
+                  <button type="submit" className="route-primary-btn" disabled={isBusy}>
+                    Create Route
+                  </button>
+                </form>
+              </section>
+
+              <section className="route-card">
+                <h2 className="route-card-title">My Routes</h2>
+                {routes.length === 0 ? (
+                  <p className="route-empty">No routes yet. Create your first route above.</p>
+                ) : (
+                  <div className="route-chip-list">
+                    {routes.map((r) => (
+                      <button
+                        key={r._id}
+                        type="button"
+                        className={`route-chip ${r._id === selectedRoute?._id ? 'is-active' : ''}`}
+                        onClick={() => setSelectedRouteId(r._id)}
+                      >
+                        {r.name} <span className="route-chip-count">{r.customerIds.length}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {selectedRoute && (
+                <>
+                  <section className="route-card">
+                    <h2 className="route-card-title">{selectedRoute.name}</h2>
+                    {selectedRoute.description && <p className="route-description">{selectedRoute.description}</p>}
+                    <h3 className="route-subtitle">Collection order ({orderedCustomers.length})</h3>
+                    {orderedCustomers.length === 0 ? (
+                      <p className="route-empty">No customers added yet. Add customers below.</p>
+                    ) : (
+                      <ol className="route-order-list">
+                        {orderedCustomers.map((c, index) => (
+                          <li key={c._id} className="route-order-item">
+                            <span className="route-serial">{index + 1}</span>
+                            <div className="route-customer-info">
+                              <strong>{c.name}</strong>
+                              {c.shopName && <small>{c.shopName}</small>}
+                            </div>
+                            <div className="route-order-actions">
+                              <button
+                                type="button"
+                                aria-label={`Move ${c.name} up`}
+                                disabled={isBusy || index === 0}
+                                onClick={() => moveCustomer(index, -1)}
+                              >
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Move ${c.name} down`}
+                                disabled={isBusy || index === orderedCustomers.length - 1}
+                                onClick={() => moveCustomer(index, 1)}
+                              >
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M19 12l-7 7-7-7" /></svg>
+                              </button>
+                              <button
+                                type="button"
+                                className="route-remove-btn"
+                                aria-label={`Remove ${c.name} from route`}
+                                disabled={isBusy}
+                                onClick={() => saveOrder(orderedIds.filter((id) => id !== String(c._id)))}
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </section>
+
+                  <section className="route-card">
+                    <h3 className="route-subtitle">Add Customers</h3>
+                    {availableCustomers.length === 0 ? (
+                      <p className="route-empty">All your customers are on this route.</p>
+                    ) : (
+                      <ul className="route-add-list">
+                        {availableCustomers.map((c) => {
+                          const otherRoute = routeNameByCustomer.get(String(c._id))
+                          return (
+                            <li key={c._id} className="route-add-item">
+                              <div className="route-customer-info">
+                                <strong>{c.name}</strong>
+                                {c.shopName && <small>{c.shopName}</small>}
+                                {otherRoute && <small className="route-moving">On {otherRoute}, moves here</small>}
+                              </div>
+                              <button
+                                type="button"
+                                className="route-primary-btn"
+                                disabled={isBusy}
+                                onClick={() => saveOrder([...orderedIds, String(c._id)])}
+                              >
+                                Add
+                              </button>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    )}
+                  </section>
+                </>
+              )}
+            </>
+          )}
+        </main>
+
+        <AgentBottomNav
+          activeTab="routes"
+          onNavigateHome={onNavigateHome}
+          onNavigateTransact={onNavigateTransact}
+          onNavigateCustomers={onNavigateCustomers}
+          onNavigateRoutes={() => { }}
+          onNavigateLedger={onNavigateLedger}
+        />
+      </div>
+    </div>
+  )
+}

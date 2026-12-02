@@ -12,6 +12,8 @@ import {
   getAgentTransactionDetail,
   getHandoverSummary,
   confirmHandover,
+  createAgentRoute,
+  setAgentRouteCustomers,
 } from '../controllers/agent.controller.js'
 import { requireAuth, requireRole } from '../middleware/auth.js'
 import { agentSchemas } from '../middleware/requestSchemas.js'
@@ -22,6 +24,8 @@ router.use(requireAuth, requireRole('Agent'))
 router.get('/home', getAgentHome)
 router.get('/ledger', getAgentLedger)
 router.get('/customers', getAgentCustomersList)
+router.post('/routes', agentSchemas.createRoute, createAgentRoute)
+router.put('/routes/:id/customers', agentSchemas.setRouteCustomers, setAgentRouteCustomers)
 router.put('/customers/:id', agentSchemas.updateCustomer, updateAgentCustomer)
 router.get('/customers/:id/transactions', getCustomerTransactionReport)
 router.get('/transactions/:id', getAgentTransactionDetail)

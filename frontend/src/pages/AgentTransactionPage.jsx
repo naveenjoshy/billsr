@@ -39,7 +39,7 @@ export default function AgentTransactionPage({
   initialMode = 'C',
   onNavigateHome,
   onNavigateCustomers,
-  onNavigateOnboard,
+  onNavigateRoutes,
   onNavigateLedger,
   onTransactionSuccess,
 }) {
@@ -47,6 +47,7 @@ export default function AgentTransactionPage({
 
   // Live Agent & Bank Data
   const [agentData, setAgentData] = useState(null)
+  const [selectedRouteId, setSelectedRouteId] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -149,20 +150,25 @@ export default function AgentTransactionPage({
     return [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
   }, [agentData, customerSearchQuery])
 
-  // Customers who have NOT made a transaction today, sorted alphabetically (A-Z)
+  const routes = agentData?.routes || []
+  const activeRoute = routes.find((r) => r._id === selectedRouteId) || routes[0] || null
+
+  // Customers of the selected route, in the collection order the agent set
+  const routeCustomers = useMemo(() => {
+    if (!agentData?.customers || !activeRoute) return []
+    const byId = new Map(agentData.customers.map((c) => [String(c._id), c]))
+    return activeRoute.customerIds.map((id) => byId.get(id)).filter(Boolean)
+  }, [agentData, activeRoute])
+
+  // Route customers who have NOT made a transaction today, in route order
   const pendingTodayCustomers = useMemo(() => {
-    if (!agentData?.customers) return []
     const paidTodayIds = new Set(
-      (agentData.todayTransactions || [])
+      (agentData?.todayTransactions || [])
         .filter((t) => t.statusCode !== 'C')
         .map((t) => String(t.customerId || '')),
     )
-    return agentData.customers
-      .filter((c) => !paidTodayIds.has(String(c._id)))
-      .sort((a, b) =>
-        (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }),
-      )
-  }, [agentData])
+    return routeCustomers.filter((c) => !paidTodayIds.has(String(c._id)))
+  }, [agentData, routeCustomers])
 
   // Active Customer Object
   const currentCustomer = useMemo(() => {
@@ -404,7 +410,7 @@ export default function AgentTransactionPage({
         user={user}
         onNavigateHome={onNavigateHome}
         onNavigateCustomers={onNavigateCustomers || onNavigateHome}
-        onNavigateOnboard={onNavigateOnboard}
+        onNavigateRoutes={onNavigateRoutes}
         onNavigateLedger={onNavigateLedger || onNavigateHome}
         onNewTransaction={() => {
           setCompletedTx(null)
@@ -666,9 +672,30 @@ export default function AgentTransactionPage({
                       </span>
                     </div>
 
-                    {pendingTodayCustomers.length === 0 ? (
+                    {routes.length > 0 && (
+                      <label className="agent-tx-route-select-row">
+                        <span>Route</span>
+                        <select
+                          value={activeRoute?._id || ''}
+                          onChange={(e) => setSelectedRouteId(e.target.value)}
+                          aria-label="Select collection route"
+                        >
+                          {routes.map((r) => (
+                            <option key={r._id} value={r._id}>{r.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+
+                    {routes.length === 0 ? (
                       <div className="agent-tx-pending-empty">
-                        All assigned customers have a transaction recorded today.
+                        No routes yet. Create one from the Routes tab.
+                      </div>
+                    ) : pendingTodayCustomers.length === 0 ? (
+                      <div className="agent-tx-pending-empty">
+                        {routeCustomers.length === 0
+                          ? 'No customers on this route yet. Add them from the Routes tab.'
+                          : 'All customers on this route have a transaction recorded today.'}
                       </div>
                     ) : (
                       <div className="agent-tx-pending-list">
@@ -852,14 +879,14 @@ export default function AgentTransactionPage({
                     )}
                     <button
                       type="button"
-                      className={`agent-tx-submit-btn ${!currentCustomer
+                      className={`agent-tx-submit-btn ${!currentCustomer || !parsedAmount
                         ? 'is-disabled'
                         : isDeposit
                           ? 'is-deposit'
                           : 'is-withdraw'
                         }`}
                       onClick={handleCollectAndPrint}
-                      disabled={!currentCustomer || isSubmitting || isInsufficientBalance}
+                      disabled={!currentCustomer || !parsedAmount || isSubmitting || isInsufficientBalance}
                       data-node-id="4:5138"
                     >
                       <img src={txCollectPrintIcon} alt="" width="20" height="20" />
@@ -888,7 +915,7 @@ export default function AgentTransactionPage({
           onNavigateHome={onNavigateHome}
           onNavigateTransact={() => { }}
           onNavigateCustomers={onNavigateCustomers || onNavigateHome}
-          onNavigateOnboard={onNavigateOnboard}
+          onNavigateRoutes={onNavigateRoutes}
           onNavigateLedger={onNavigateLedger || onNavigateHome}
         />
       </div>

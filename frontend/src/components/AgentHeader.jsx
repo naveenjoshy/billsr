@@ -1,6 +1,6 @@
-import { useState, useRef, useEffect } from 'react'
-import { logoutUser } from '../services/authService'
-import { useTheme } from '../context/ThemeContext'
+import { useContext } from 'react'
+import UserMenu from './UserMenu'
+import { UserUpdateContext } from '../context/UserUpdateContext'
 import './AgentHeader.css'
 
 /**
@@ -15,58 +15,10 @@ export default function AgentHeader({
   onLoggedOut,
   rightAction,
 }) {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const menuRef = useRef(null)
-  const { theme, toggleTheme } = useTheme()
+  const onUserUpdated = useContext(UserUpdateContext)
 
   const agentDisplayName = agent?.name || user?.name || ''
-  const agentId = agent?.userID || user?.userID || ''
   const bankName = agent?.bankName || user?.bankName || ''
-  const userEmail = user?.email || ''
-
-  const initials =
-    agentDisplayName
-      .split(' ')
-      .filter(Boolean)
-      .map((w) => w[0])
-      .slice(0, 2)
-      .join('')
-      .toUpperCase() || ''
-
-  // Close dropdown menu on click outside or escape key
-  useEffect(() => {
-    if (!menuOpen) return undefined
-    const handleClose = (e) => {
-      if (e.type === 'keydown' ? e.key === 'Escape' : !menuRef.current?.contains(e.target)) {
-        setMenuOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClose)
-    document.addEventListener('keydown', handleClose)
-    return () => {
-      document.removeEventListener('mousedown', handleClose)
-      document.removeEventListener('keydown', handleClose)
-    }
-  }, [menuOpen])
-
-  const handleLogout = async () => {
-    try {
-      await logoutUser()
-      if (onLoggedOut) {
-        onLoggedOut()
-      } else {
-        window.location.href = '/'
-      }
-    } catch {
-      if (onLoggedOut) {
-        onLoggedOut()
-      } else {
-        window.location.href = '/'
-      }
-    }
-  }
-
-  const agentMeta = [agentId ? `Agent ID: ${agentId}` : '', bankName].filter(Boolean).join(' • ')
 
   return (
     <header className="agent-unified-header" aria-label="Agent Page Header">
@@ -87,56 +39,16 @@ export default function AgentHeader({
           </div>
         </div>
 
-        {/* Right Side: Optional Action + Profile Menu (Exact Home Style) */}
+        {/* Right Side: Optional Action + the same user card used on bank and super admin pages */}
         <div className="agent-unified-header-right">
           {rightAction}
-
-          <div className="agent-unified-profile-section" ref={menuRef}>
-            <button
-              type="button"
-              className="agent-unified-profile-btn"
-              onClick={() => setMenuOpen((prev) => !prev)}
-              aria-expanded={menuOpen}
-              aria-label="Agent options menu"
-            >
-              <span className="agent-unified-profile-name">{agentDisplayName}</span>
-              <div className="agent-unified-avatar-wrap">
-                <div className="agent-unified-avatar">
-                  <span>{initials}</span>
-                </div>
-                <span className="agent-unified-online-dot" />
-              </div>
-            </button>
-
-            {menuOpen && (
-              <div className="agent-unified-dropdown-menu" role="menu">
-                <div className="agent-unified-dropdown-head">
-                  {agentDisplayName && <strong>{agentDisplayName}</strong>}
-                  {userEmail && <span>{userEmail}</span>}
-                  {agentMeta && <small>{agentMeta}</small>}
-                </div>
-                <button
-                  type="button"
-                  className="agent-unified-dropdown-item"
-                  onClick={toggleTheme}
-                  role="menuitem"
-                >
-                  <span>{theme === 'dark' ? '☀️ Light Mode' : '🌙 Dark Mode'}</span>
-                  <span className="agent-unified-theme-state">
-                    {theme === 'dark' ? 'Dark' : 'Light'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="agent-unified-dropdown-item agent-unified-logout-btn"
-                  onClick={handleLogout}
-                  role="menuitem"
-                >
-                  Log out
-                </button>
-              </div>
-            )}
-          </div>
+          <UserMenu
+            onLoggedOut={onLoggedOut ?? (() => { window.location.href = '/' })}
+            onUserUpdated={onUserUpdated}
+            subtitle={bankName}
+            title={agentDisplayName}
+            user={user ?? {}}
+          />
         </div>
       </div>
     </header>

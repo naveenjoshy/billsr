@@ -3,6 +3,7 @@ import { encodeCustomerQr, shareCustomerQrOnWhatsapp } from '../utils/qrPayload'
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
 import txShareWhatsappIcon from '../assets/agent/tx-share-whatsapp.svg'
 import './CustomerQrPassCard.css'
+import '../styles/thermal-print.css'
 
 export default function CustomerQrPassCard({
   customer,
