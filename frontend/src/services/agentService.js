@@ -53,3 +53,15 @@ export const confirmHandover = (fromDate, toDate) =>
     method: 'POST',
     body: JSON.stringify({ fromDate, toDate }),
   })
+
+export const createAgentRoute = (data) =>
+  request('/api/agent/routes', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+
+export const setAgentRouteCustomers = (routeId, customerIds) =>
+  request(`/api/agent/routes/${routeId}/customers`, {
+    method: 'PUT',
+    body: JSON.stringify({ customerIds }),
+  })

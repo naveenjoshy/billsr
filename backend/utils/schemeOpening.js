@@ -1,0 +1,64 @@
+import { CustomerScheme } from '../models/CustomerScheme.js'
+import { Scheme } from '../models/Scheme.js'
+import { Transaction } from '../models/Transaction.js'
+
+const roundMoney = (value) => Math.round(Number(value) * 100) / 100
+
+/** Month an entry belongs to, in local time, e.g. "2026-12". */
+export const monthKey = (date) => {
+  const d = new Date(date)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
+/** A monthly-reset scheme starts a new cycle when the entry falls in a later month than the previous one. */
+export const startsNewCycle = (prevDate, nextDate, resetMonthly) =>
+  Boolean(resetMonthly && prevDate && monthKey(prevDate) !== monthKey(nextDate))
+
+/** Applies deposits (D) and withdrawals (W) in order, starting from `opening`. */
+export const replayBalance = (txs, opening) =>
+  txs.reduce((bal, t) => {
+    const amt = roundMoney(t.transact_amt)
+    return t.transact_type === 'D' ? roundMoney(bal + amt) : Math.max(roundMoney(bal - amt), 0)
+  }, roundMoney(opening))
+
+/**
+ * Opening balance for a customer's report period.
+ * Inside one month, a monthly-reset scheme opens at 0 on the 1st and carries only this month's entries.
+ * Across months, or for schemes without the reset, it is the true balance carried in from earlier entries.
+ */
+export async function computeReportOpening({ customerId, schemeFilter, start, end }) {
+  const [custSchemes, priorTxs] = await Promise.all([
+    CustomerScheme.find({ customer_id: customerId, ...schemeFilter }).lean(),
+    Transaction.find({
+      customer_id: customerId,
+      collect_date: { $lt: start },
+      transaction_status: { $ne: 'C' },
+      ...schemeFilter,
+    })
+      .sort({ collect_date: 1, _id: 1 })
+      .select('scheme_id transact_type transact_amt collect_date balance_snapshot')
+      .lean(),
+  ])
+
+  const schemeIds = [
+    ...new Set([...custSchemes.map((cs) => String(cs.scheme_id)), ...priorTxs.map((t) => String(t.scheme_id))]),
+  ]
+  const schemes = await Scheme.find({ _id: { $in: schemeIds } }).select('reset_opening_monthly').lean()
+  const resets = new Set(schemes.filter((s) => s.reset_opening_monthly).map((s) => String(s._id)))
+  const sameMonth = monthKey(start) === monthKey(end)
+
+  let opening = 0
+  for (const sid of schemeIds) {
+    const base = Number(custSchemes.find((cs) => String(cs.scheme_id) === sid)?.scheme_opening_amount) || 0
+    const txs = priorTxs.filter((t) => String(t.scheme_id) === sid)
+    if (resets.has(sid)) {
+      opening += sameMonth
+        ? replayBalance(txs.filter((t) => monthKey(t.collect_date) === monthKey(start)), 0)
+        : replayBalance(txs, base)
+    } else {
+      const last = txs[txs.length - 1]
+      opening += last?.balance_snapshot?.new_balance != null ? Number(last.balance_snapshot.new_balance) : base
+    }
+  }
+  return roundMoney(opening)
+}

@@ -7,6 +7,8 @@ const SchemeSchema = new mongoose.Schema({
   default_monthly_target: { type: mongoose.Schema.Types.Decimal128, default: 15000 },
   status: { type: String, required: true, enum: ['A', 'S'], default: 'A' }, // 'A'ctive, 'S'uspended
   permitted_operation: { type: String, required: true, enum: ['A', 'S'], default: 'A' },
+  // true: opening balance starts at 0 on the 1st of each month
+  reset_opening_monthly: { type: Boolean, default: false },
   receipt_config: {
     fields: [{
       field_name: { type: String, required: true },

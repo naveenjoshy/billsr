@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import './AgentTransactionConfirmationPage.css'
+import '../styles/thermal-print.css'
 
 // Confirmation Figma Assets (Node 4:4389)
 import succVerifiedIcon from '../assets/agent/succ-verified.svg'
@@ -53,7 +54,7 @@ export default function AgentTransactionConfirmationPage({
   onNewTransaction,
   onNavigateCustomers,
   onNavigateLedger,
-  onNavigateOnboard,
+  onNavigateRoutes,
 }) {
   const recipientPhone = transaction?.phone || customer?.phone || ''
 
@@ -86,7 +87,7 @@ export default function AgentTransactionConfirmationPage({
   const txDate = txTimestamp ? formatFullDate(txTimestamp) : '—'
   const customerName = transaction?.customer || customer?.name || '—'
   const customerShop = transaction?.shopName || customer?.shopName || ''
-  const customerAcct = customer?.accountNo || (customer?._id ? `#${String(customer._id).slice(-6).toUpperCase()}` : '—')
+  const customerAcct = transaction?.accountNo || customer?.accountNo || '—'
   const schemeName = transaction?.scheme || scheme?.name || customer?.schemeName || '—'
   const agentName = agent?.name || user?.name || '—'
   const agentId = agent?.userID || user?.userID || '—'
@@ -538,7 +539,7 @@ export default function AgentTransactionConfirmationPage({
           onNavigateHome={onNavigateHome}
           onNavigateTransact={onNewTransaction || onNavigateHome}
           onNavigateCustomers={onNavigateCustomers || onNavigateHome}
-          onNavigateOnboard={onNavigateOnboard || onNavigateHome}
+          onNavigateRoutes={onNavigateRoutes || onNavigateHome}
           onNavigateLedger={onNavigateLedger || onNavigateHome}
         />
       </div>

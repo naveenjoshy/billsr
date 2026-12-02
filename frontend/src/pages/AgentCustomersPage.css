@@ -1154,16 +1154,16 @@
     height: 12mm;
   }
 
-  .agent-customers-shell,
   .agent-customers-main,
-  .agent-cust-modal-backdrop:not(.is-qr-print-modal),
+  .agent-cust-modal-backdrop:not(.is-qr-print-modal):not(.is-report-print),
   .statement-screen-view,
   .report-modal-footer,
   .report-filter-tabs {
     display: none !important;
   }
 
-  .agent-cust-modal-backdrop.is-qr-print-modal {
+  .agent-cust-modal-backdrop.is-qr-print-modal,
+  .agent-cust-modal-backdrop.is-report-print {
     position: static !important;
     background: transparent !important;
     -webkit-backdrop-filter: none !important;
@@ -1172,7 +1172,8 @@
     display: block !important;
   }
 
-  .agent-cust-modal-backdrop.is-qr-print-modal .agent-cust-modal-card {
+  .agent-cust-modal-backdrop.is-qr-print-modal .agent-cust-modal-card,
+  .agent-cust-modal-backdrop.is-report-print .agent-report-modal-card {
     box-shadow: none !important;
     background: transparent !important;
     max-height: none !important;

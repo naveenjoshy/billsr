@@ -1107,3 +1107,19 @@
 .agent-tx-search-item.is-pending-approval {
   opacity: 0.78;
 }
+
+.agent-tx-route-select-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  font-size: 13px;
+}
+
+.agent-tx-route-select-row select {
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 14px;
+}

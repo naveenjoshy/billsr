@@ -342,27 +342,52 @@
 }
 
 .ahp-history-item {
-  padding: 10px 0;
-  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--ahp-border);
+  border-radius: var(--ahp-radius-sm);
+  background: var(--ahp-card-bg);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ahp-history-item.is-active {
+  border-color: var(--ahp-accent);
+}
+
+.ahp-history-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ahp-history-field-end {
+  align-items: flex-end;
+}
+
+.ahp-history-label {
+  font-size: 0.7rem;
+  opacity: 0.6;
+  text-transform: uppercase;
+}
+
+.ahp-history-value {
   font-size: 0.875rem;
-}
-
-.ahp-history-period {
   font-weight: 600;
-  margin-bottom: 4px;
 }
 
-.ahp-history-meta {
+.ahp-history-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  opacity: 0.85;
-}
-
-.ahp-history-ts {
-  margin-top: 4px;
-  font-size: 0.75rem;
-  opacity: 0.6;
+  gap: 10px;
+  padding: 0 16px 16px;
 }
 
 @media print {
@@ -544,9 +569,9 @@
     margin-top: 4pt;
   }
 
-  /* Page settings */
-  @page {
-    margin: 4mm 2mm;
-    size: 58mm auto;
-  }
+}
+
+/* Handover shown inside the home-screen popup: no full-screen height. */
+.report-modal-body .ahp-root {
+  min-height: 0;
 }

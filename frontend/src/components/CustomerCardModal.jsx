@@ -47,7 +47,7 @@ export default function CustomerCardModal({
                 {customer.name}
               </h3>
               <span className="modal-subtitle">
-                {customer.shopName ?? '—'} • {customer.accountNo ?? '—'}
+                {customer.shopName ?? '—'} • A/C No. {customer.accountNo ?? '—'}
               </span>
               {customer.phone && (
                 <span className="cust-card-phone">📞 {customer.phone}</span>

@@ -7,9 +7,11 @@ import { Bank } from '../models/Bank.js'
 import { Customer } from '../models/Customer.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Handover } from '../models/Handover.js'
+import { Route } from '../models/Route.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
+import { startsNewCycle, computeReportOpening } from '../utils/schemeOpening.js'
 import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
@@ -22,6 +24,13 @@ const roundMoney = (value) => Math.round(Number(value) * 100) / 100
 
 const sumBy = (rows, type) =>
   rows.filter((row) => row.transact_type === type).reduce((sum, row) => sum + num(row.transact_amt), 0)
+
+const toRouteView = (route) => ({
+  _id: String(route._id),
+  name: route.name,
+  description: route.description || '',
+  customerIds: (route.customer_ids || []).map(String),
+})
 
 export async function getAgentHome(req, res) {
   const agent = await Agent.findOne({ user_id: req.auth.sub }).lean()
@@ -84,12 +93,12 @@ export async function getAgentHome(req, res) {
     Transaction.find({ agent_id: agent._id, collect_date: { $gte: startOfDay, $lte: endOfDay } })
       .sort({ collect_date: -1, _id: -1 })
       .limit(100)
-      .populate('customer_id', 'name shop_name address phone location')
+      .populate('customer_id', 'name shop_name account_no address phone location')
       .populate('scheme_id', 'scheme_name')
       .lean(),
     Transaction.findOne({ agent_id: agent._id })
       .sort({ collect_date: -1, _id: -1 })
-      .populate('customer_id', 'name shop_name address phone location')
+      .populate('customer_id', 'name shop_name account_no address phone location')
       .populate('scheme_id', 'scheme_name')
       .lean(),
   ])
@@ -104,14 +113,15 @@ export async function getAgentHome(req, res) {
   const visited = new Set(todayDocs.filter((t) => t.transaction_status !== 'C').map((t) => String(t.customer_id?._id)))
 
   // Also fetch assigned route customers and available schemes
-  const [assignedCustomers, bankSchemes] = await Promise.all([
+  const [assignedCustomers, bankSchemes, agentRoutes] = await Promise.all([
     Customer.find({ agent_id: agent._id })
-      .select('name shop_name address phone location status is_approved approval_status pending_update')
+      .select('name shop_name account_no address phone location status is_approved approval_status pending_update')
       .sort({ name: 1 })
       .lean(),
     Scheme.find({ bank_id: agent.bank_id, status: 'A' })
       .select('scheme_name scheme_description receipt_config permitted_operation default_monthly_target')
       .lean(),
+    Route.find({ agent_id: agent._id }).sort({ createdAt: 1 }).lean(),
   ])
 
   // Get active customer schemes and latest balances per (customer, scheme)
@@ -170,6 +180,7 @@ export async function getAgentHome(req, res) {
       customerId: t.customer_id?._id ? String(t.customer_id._id) : (t.customer_id ? String(t.customer_id) : null),
       customer: t.customer_id?.name || t.customer_id?.shop_name || null,
       shopName: t.customer_id?.shop_name || '',
+      accountNo: t.customer_id?.account_no ?? null,
       phone: t.customer_id?.phone || '',
       address: t.customer_id?.address || '',
       location: toLatLng(t.customer_id?.location),
@@ -234,25 +245,8 @@ export async function getAgentHome(req, res) {
     custSchemeMonthMap.set(`${cid}_${sid}`, row.totalCollected || 0)
   })
 
-  // Build combined route queue: transactions already made + unvisited stops
   const completedTxItems = todayDocs.map(formatTxItem)
   const lastTransaction = todayDocs.length > 0 ? completedTxItems[0] : formatTxItem(latestOverallTxDoc)
-
-  const unvisitedStops = assignedCustomers
-    .filter((c) => !visited.has(String(c._id)))
-    .map((c, idx) => ({
-      _id: `stop-${c._id}`,
-      customerId: String(c._id),
-      customer: c.name || c.shop_name || null,
-      shopName: c.shop_name || '',
-      scheme: bankSchemes[idx % (bankSchemes.length || 1)]?.scheme_name || null,
-      type: null,
-      amount: null,
-      receiptNo: null,
-      status: null,
-      at: null,
-      isCompleted: false,
-    }))
 
   res.json({
     agent: {
@@ -275,10 +269,10 @@ export async function getAgentHome(req, res) {
       customers: Math.max(customerCount, assignedCustomers.length),
       visited: visited.size,
       items: completedTxItems,
-      allStops: [...completedTxItems, ...unvisitedStops],
     },
     lastTransaction,
     todayTransactions: completedTxItems,
+    routes: agentRoutes.map(toRouteView),
     customers: assignedCustomers.map((c) => {
       const cid = String(c._id)
       const schemesForCust = custSchemeGroup.get(cid) || []
@@ -483,8 +477,12 @@ export async function createAgentTransaction(req, res) {
       }
     }
 
+    const { reset_opening_monthly: resetMonthly } = (await Scheme.findById(finalSchemeId).select('reset_opening_monthly').lean()) ?? {}
+
     let openingBal = null
-    if (lastTx && lastTx.balance_snapshot?.new_balance != null) {
+    if (startsNewCycle(lastTx?.collect_date, txTime, resetMonthly)) {
+      openingBal = 0
+    } else if (lastTx && lastTx.balance_snapshot?.new_balance != null) {
       openingBal = roundMoney(Number(lastTx.balance_snapshot.new_balance))
     } else {
       const custScheme = enrolledCustomerSchemes.find(
@@ -552,7 +550,7 @@ export async function createAgentTransaction(req, res) {
   const { transaction, openingBal, newBalance } = result
 
   const populated = await Transaction.findById(transaction._id)
-    .populate('customer_id', 'name shop_name phone address')
+    .populate('customer_id', 'name shop_name account_no phone address')
     .populate('scheme_id', 'scheme_name scheme_description receipt_config')
     .lean()
 
@@ -563,6 +561,7 @@ export async function createAgentTransaction(req, res) {
       receiptNo: populated.receipt_no,
       customer: populated.customer_id?.name || populated.customer_id?.shop_name || null,
       shopName: populated.customer_id?.shop_name || '',
+      accountNo: populated.customer_id?.account_no ?? null,
       phone: populated.customer_id?.phone || '',
       scheme: populated.scheme_id?.scheme_name || null,
       receiptConfig: populated.scheme_id?.receipt_config || null,
@@ -601,6 +600,8 @@ export async function onboardCustomer(req, res) {
     longitude,
     customerPhotoUrl = null,
     shopPhotoUrl = null,
+    accountNo: rawAccountNo,
+    routeId = null,
   } = req.body ?? {}
 
   if (typeof name !== 'string' || !name.trim()) {
@@ -658,6 +659,20 @@ export async function onboardCustomer(req, res) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Photos must be uploaded images.' })
   }
 
+  const accountNo = typeof rawAccountNo === 'string' ? rawAccountNo.trim() : ''
+  if (!/^[A-Za-z0-9-]{1,20}$/.test(accountNo)) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Account number is required: 1-20 letters, digits or hyphens.' })
+  }
+  // Optional route: must be one of this agent's routes; omitted means the customer stays unassigned
+  let route = null
+  if (routeId) {
+    if (!mongoose.isValidObjectId(routeId)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid route selected.' })
+    }
+    route = await Route.findOne({ _id: routeId, agent_id: agent._id }).lean()
+    if (!route) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Selected route was not found.' })
+  }
+
   // 2. Resolve selected schemes and their individual monthly targets before any writes
   let targetSchemeIds = []
   if (Array.isArray(schemeIds) && schemeIds.length > 0) {
@@ -678,33 +693,42 @@ export async function onboardCustomer(req, res) {
   }
 
   // 1. Create the customer document with pending bank authorization status
-  const customer = await Customer.create({
-    agent_id: agent._id,
-    bank_id: agent.bank_id,
-    name: name.trim(),
-    shop_name: shopName.trim(),
-    phone: phone.trim(),
-    email: normalizedEmail,
-    email_verified: isEmailVerified,
-    email_verified_at: isEmailVerified ? new Date() : null,
-    address: address.trim(),
-    type: category,
-    status: 'P',
-    approval_status: 'PENDING_ENROLLMENT',
-    is_approved: false,
-    ...(coordinates && {
-      location: {
-        type: 'Point',
-        coordinates,
+  let customer
+  try {
+    customer = await Customer.create({
+      agent_id: agent._id,
+      bank_id: agent.bank_id,
+      name: name.trim(),
+      account_no: accountNo,
+      shop_name: shopName.trim(),
+      phone: phone.trim(),
+      email: normalizedEmail,
+      email_verified: isEmailVerified,
+      email_verified_at: isEmailVerified ? new Date() : null,
+      address: address.trim(),
+      type: category,
+      status: 'P',
+      approval_status: 'PENDING_ENROLLMENT',
+      is_approved: false,
+      ...(coordinates && {
+        location: {
+          type: 'Point',
+          coordinates,
+        },
+      }),
+      customer_photo_url: customerPhotoUrl || null,
+      shop_photo_url: shopPhotoUrl || null,
+      audit_trail: {
+        created_by: req.auth.sub,
+        modified_by: req.auth.sub,
       },
-    }),
-    customer_photo_url: customerPhotoUrl || null,
-    shop_photo_url: shopPhotoUrl || null,
-    audit_trail: {
-      created_by: req.auth.sub,
-      modified_by: req.auth.sub,
-    },
-  })
+    })
+  } catch (err) {
+    if (err?.code === 11000) {
+      return res.status(HTTP_STATUS.CONFLICT).json({ message: 'This account number is already used by another customer.' })
+    }
+    throw err
+  }
 
   // Enroll in each selected scheme with its individual monthly target.
   // Transactions are disabled until the bank approves the customer.
@@ -723,6 +747,8 @@ export async function onboardCustomer(req, res) {
       },
     })
   }
+
+  if (route) await Route.updateOne({ _id: route._id }, { $addToSet: { customer_ids: customer._id } })
 
   // 3. Bank Audit Log: Record onboarding event so Bank Admin monitors agent onboarding
   const schemeDocs = await Scheme.find({ _id: { $in: targetSchemeIds } }).select('scheme_name').lean()
@@ -764,6 +790,8 @@ export async function onboardCustomer(req, res) {
       address: customer.address,
       category: customer.type,
       coordinates: customer.location?.coordinates ?? null,
+      accountNo: customer.account_no,
+      routeId: route ? String(route._id) : null,
       receiptNo: null,
       enrolledSchemes: enrolledSchemeNames,
     },
@@ -916,7 +944,7 @@ export async function getAgentTransactionDetail(req, res) {
     }
 
     const t = await Transaction.findOne({ _id: id, agent_id: agent._id })
-      .populate('customer_id', 'name shop_name address phone location')
+      .populate('customer_id', 'name shop_name account_no address phone location')
       .populate('scheme_id', 'scheme_name')
       .populate('cancellation_info.reviewed_by', 'name userID')
       .lean()
@@ -941,6 +969,7 @@ export async function getAgentTransactionDetail(req, res) {
         customerId: t.customer_id?._id ? String(t.customer_id._id) : null,
         customer: t.customer_id?.name || t.customer_id?.shop_name || null,
         shopName: t.customer_id?.shop_name || '',
+        accountNo: t.customer_id?.account_no ?? null,
         phone: t.customer_id?.phone || '',
         address: t.customer_id?.address || '',
         location: toLatLng(t.customer_id?.location),
@@ -1017,7 +1046,7 @@ export async function getAgentLedger(req, res) {
       collect_date: { $gte: startOfDay, $lte: endOfDay },
     })
       .sort({ collect_date: -1, _id: -1 })
-      .populate('customer_id', 'name shop_name address phone location')
+      .populate('customer_id', 'name shop_name account_no address phone location')
       .populate('scheme_id', 'scheme_name')
       .lean()
 
@@ -1070,6 +1099,7 @@ export async function getAgentLedger(req, res) {
         customerId: t.customer_id?._id ? String(t.customer_id._id) : null,
         customer: t.customer_id?.name || t.customer_id?.shop_name || null,
         shopName: t.customer_id?.shop_name || '',
+        accountNo: t.customer_id?.account_no ?? null,
         phone: t.customer_id?.phone || '',
         address: t.customer_id?.address || '',
         location: toLatLng(t.customer_id?.location),
@@ -1315,6 +1345,59 @@ export async function getAgentCustomersList(req, res) {
   }
 }
 
+export async function createAgentRoute(req, res) {
+  try {
+    const agent = await Agent.findOne({ user_id: req.auth.sub }).lean()
+    if (!agent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
+
+    const name = String(req.body.name ?? '').trim()
+    if (!name) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Route name is required.' })
+    const description = String(req.body.description ?? '').trim()
+
+    const route = await Route.create({ agent_id: agent._id, bank_id: agent.bank_id, name, description })
+    return res.status(HTTP_STATUS.CREATED).json({ route: toRouteView(route) })
+  } catch (error) {
+    console.error('createAgentRoute error:', error)
+    return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.GENERAL.SERVER_ERROR })
+  }
+}
+
+// Replaces the route's full ordered customer list. Last write wins if two devices save at once.
+export async function setAgentRouteCustomers(req, res) {
+  try {
+    const agent = await Agent.findOne({ user_id: req.auth.sub }).lean()
+    if (!agent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
+
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid route ID.' })
+    }
+    const route = await Route.findOne({ _id: id, agent_id: agent._id })
+    if (!route) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Route not found.' })
+
+    const customerIds = [...new Set(req.body.customerIds)]
+    if (!customerIds.every((cid) => typeof cid === 'string' && mongoose.isValidObjectId(cid))) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid customer ID in route.' })
+    }
+    const ownedCount = await Customer.countDocuments({ _id: { $in: customerIds }, agent_id: agent._id })
+    if (ownedCount !== customerIds.length) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Some customers are not assigned to you.' })
+    }
+
+    // A customer belongs to one route at a time: moving them here removes them from the other routes.
+    await Route.updateMany(
+      { agent_id: agent._id, _id: { $ne: route._id } },
+      { $pull: { customer_ids: { $in: customerIds } } },
+    )
+    route.customer_ids = customerIds
+    await route.save()
+    return res.json({ route: toRouteView(route) })
+  } catch (error) {
+    console.error('setAgentRouteCustomers error:', error)
+    return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.GENERAL.SERVER_ERROR })
+  }
+}
+
 export async function updateAgentCustomer(req, res) {
   try {
     const agent = await Agent.findOne({ user_id: req.auth.sub }).lean()
@@ -1482,23 +1565,8 @@ export async function getCustomerTransactionReport(req, res) {
     // Scheme filter if specified
     const schemeFilter = schemeId && mongoose.isValidObjectId(schemeId) ? { scheme_id: schemeId } : {}
 
-    // Find opening balance at start of selected date range
-    const priorTx = await Transaction.findOne({
-      customer_id: customer._id,
-      collect_date: { $lt: start },
-      transaction_status: { $ne: 'C' },
-      ...schemeFilter,
-    })
-      .sort({ collect_date: -1, _id: -1 })
-      .lean()
-
-    let openingBalance = 0
-    if (priorTx && priorTx.balance_snapshot?.new_balance != null) {
-      openingBalance = Number(priorTx.balance_snapshot.new_balance)
-    } else {
-      const custSchemes = await CustomerScheme.find({ customer_id: customer._id, ...schemeFilter }).lean()
-      openingBalance = custSchemes.reduce((sum, cs) => sum + (Number(cs.scheme_opening_amount) || 0), 0)
-    }
+    // Opening balance at the start of the selected period
+    const openingBalance = await computeReportOpening({ customerId: customer._id, schemeFilter, start, end })
 
     // Fetch transactions in range
     const txList = await Transaction.find({
@@ -1567,7 +1635,7 @@ export async function getCustomerTransactionReport(req, res) {
         mode: isCash ? 'Cash' : 'Transfer',
         transactMode: t.transact_mode || 'C',
         amount: amt,
-        runningBalance: t.balance_snapshot?.new_balance != null ? Number(t.balance_snapshot.new_balance) : runningBal,
+        runningBalance: runningBal,
         status: isCancelled ? 'Cancelled' : isPending ? 'Pending Cancellation' : 'Completed',
         statusCode: t.transaction_status,
       }
@@ -1772,7 +1840,8 @@ export async function getHandoverSummary(req, res) {
       agentCode: user?.userID ?? '',
       bankName: bank?.bank_name ?? '',
       ...summarizeHandoverTransactions(pendingRows),
-      overlaps,
+      // Un-handed-over cash can always be handed over; overlap only blocks an empty window.
+      overlaps: pendingRows.length > 0 ? [] : overlaps,
       history,
     })
   } catch (error) {
@@ -1834,7 +1903,10 @@ export async function confirmHandover(req, res) {
           agent.audit_trail.modified_by = req.auth.sub
           await agent.save()
         }
-        return { handover: existing, created: false }
+        // Cash collected after the earlier confirm still needs its own handover.
+        if ((await findPendingHandoverTransactions(agent._id, handoverDate)).length === 0) {
+          return { handover: existing, created: false }
+        }
       }
 
       // Snapshot all unmarked rows up to handoverDate, then record the actual min/max dates covered.
@@ -1849,9 +1921,11 @@ export async function confirmHandover(req, res) {
       const actualFrom = rows.length > 0 ? new Date(minTime) : from
       const actualTo = rows.length > 0 ? new Date(maxTime) : handoverDate
 
-      // Overlapping windows would count the same transactions in two handovers.
-      const overlaps = await findOverlappingHandovers(agent._id, actualFrom, actualTo)
-      if (overlaps.length > 0) return { overlaps }
+      // Pending cash is never inside an earlier handover, so overlap only blocks an empty window.
+      if (rows.length === 0) {
+        const overlaps = await findOverlappingHandovers(agent._id, actualFrom, actualTo)
+        if (overlaps.length > 0) return { overlaps }
+      }
 
       const totals = summarizeHandoverTransactions(rows)
       const now = new Date()

@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 const CustomerSchema = new mongoose.Schema({
   agent_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Agent', required: true },
   bank_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Bank', required: true },
-  account_no: { type: String, trim: true },
+  account_no: { type: String, trim: true, required: true }, // unique customer ID within a bank
   type: { type: String },
   name: { type: String, required: true, trim: true },
   address: { type: String },
@@ -49,5 +49,10 @@ CustomerSchema.index({ bank_id: 1, status: 1 });
 CustomerSchema.index({ approval_status: 1 });
 CustomerSchema.index({ phone: 1 });
 CustomerSchema.index({ name: 'text', shop_name: 'text' });
+// Partial filter lets legacy rows without an account number exist until scripts/backfillAccountNumbers.js runs
+CustomerSchema.index(
+  { account_no: 1 },
+  { unique: true, partialFilterExpression: { account_no: { $type: 'string' } } }
+);
 
 export const Customer = mongoose.model('Customer', CustomerSchema);

@@ -97,6 +97,7 @@ export const bankSchemas = {
     scheme_description: { type: 'string' },
     status: { type: 'string' },
     permitted_operation: { type: 'string' },
+    reset_opening_monthly: { type: 'boolean' },
     receipt_config: { type: 'object' },
   }),
   updateScheme: requireStrictBody({
@@ -104,6 +105,7 @@ export const bankSchemas = {
     scheme_description: { type: 'string' },
     status: { type: 'string' },
     permitted_operation: { type: 'string' },
+    reset_opening_monthly: { type: 'boolean' },
     receipt_config: { type: 'object' },
   }),
 }
@@ -121,6 +123,8 @@ export const agentSchemas = {
   }),
   onboardCustomer: requireStrictBody({
     name: { type: 'string', required: true },
+    accountNo: { type: 'string', required: true },
+    routeId: { type: 'string', nullable: true },
     phone: { type: 'string', required: true },
     email: { type: 'string' },
     emailVerificationToken: { type: 'string' },
@@ -149,6 +153,13 @@ export const agentSchemas = {
     schemeTargets: { type: 'object' },
     customerPhotoUrl: { type: 'string', nullable: true },
     shopPhotoUrl: { type: 'string', nullable: true },
+  }),
+  createRoute: requireStrictBody({
+    name: { type: 'string', required: true },
+    description: { type: 'string' },
+  }),
+  setRouteCustomers: requireStrictBody({
+    customerIds: { type: 'array', required: true },
   }),
   cancelRequest: requireStrictBody({
     reason: { type: 'string', required: true },

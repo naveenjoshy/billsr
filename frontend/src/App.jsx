@@ -9,6 +9,7 @@ import BankSchemesReceiptsPage from './pages/BankSchemesReceiptsPage'
 import BankHandoverSummaryPage from './pages/BankHandoverSummaryPage'
 import BankCustomersPage from './pages/BankCustomersPage'
 import AgentHomePage from './pages/AgentHomePage'
+import { UserUpdateContext } from './context/UserUpdateContext'
 import './App.css'
 
 const HOME_ROLES = ['Superadmin', 'Bank', 'Agent']
@@ -152,10 +153,12 @@ function App() {
 
   if (session?.role === 'Agent') {
     return (
-      <AgentHomePage
-        onLoggedOut={handleLoggedOut}
-        user={currentUser}
-      />
+      <UserUpdateContext.Provider value={setCurrentUser}>
+        <AgentHomePage
+          onLoggedOut={handleLoggedOut}
+          user={currentUser}
+        />
+      </UserUpdateContext.Provider>
     )
   }
 

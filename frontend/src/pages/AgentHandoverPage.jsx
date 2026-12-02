@@ -5,6 +5,7 @@ import AgentBottomNav from '../components/AgentBottomNav'
 import { useToast } from '../context/ToastContext'
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import './AgentHandoverPage.css'
+import '../styles/thermal-print.css'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -19,7 +20,7 @@ const toISODate = (d) => {
 /** Format "YYYY-MM-DD" → "DD/MM/YYYY" for display */
 const displayDate = (iso) => formatDateDDMMYYYY(iso)
 
-/** Format "YYYY-MM-DD" → "DD MMM YYYY" from a Date object */
+/** Format a Date or ISO string → "DD/MM/YYYY" for display */
 const displayFromDate = (d) => {
   if (!d) return '—'
   return displayDate(toISODate(new Date(d)))
@@ -40,9 +41,10 @@ export default function AgentHandoverPage({
   onNavigateHome,
   onNavigateTransact,
   onNavigateCustomers,
-  onNavigateOnboard,
+  onNavigateRoutes,
   onNavigateLedger,
   onLoggedOut,
+  popup = false,
 }) {
   const { toast } = useToast()
   const printRef = useRef(null)
@@ -74,6 +76,14 @@ export default function AgentHandoverPage({
   const [loading, setLoading] = useState(Boolean(defaultFrom && defaultTo && defaultFrom <= defaultTo))
   const [confirming, setConfirming] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
+  // Confirmed history record shown as a duplicate report (null = current report)
+  const [viewingHistory, setViewingHistory] = useState(null)
+  // Each print click bumps this counter; the effect prints once the report has rendered.
+  const [printRequest, setPrintRequest] = useState(0)
+
+  useEffect(() => {
+    if (printRequest > 0) window.print()
+  }, [printRequest])
 
   // ── Fetch summary ──────────────────────────────────────────────────────────
   const fetchSummary = useCallback(async () => {
@@ -84,6 +94,7 @@ export default function AgentHandoverPage({
     }
     setLoading(true)
     setSummary(null)
+    setViewingHistory(null)
     setConfirmed(false)
     try {
       const data = await getHandoverSummary(fromDate, toDate)
@@ -136,20 +147,50 @@ export default function AgentHandoverPage({
       }
       setConfirming(false)
     }
-    window.print()
+    setViewingHistory(null)
+    setPrintRequest((n) => n + 1)
   }
+
+  // ── Report shown in the print area (current handover or a history duplicate) ──
+  const currentReport = summary && {
+    title: 'CASH HANDOVER REPORT',
+    periodFrom: displayDate(fromDate),
+    periodTo: displayDate(toDate),
+    sigDate: displayDate(toDate),
+    confirmedAt: null,
+    collected: summary.collected,
+    payouts: summary.payouts,
+    cashInHand: summary.cashInHand,
+    transactionCount: summary.transactionCount,
+    dailyBreakdown: summary.dailyBreakdown,
+  }
+  const historyReport = viewingHistory && {
+    title: 'DUPLICATE HANDOVER REPORT',
+    periodFrom: displayFromDate(viewingHistory.from_date),
+    periodTo: displayFromDate(viewingHistory.to_date),
+    sigDate: displayFromDate(viewingHistory.to_date),
+    confirmedAt: viewingHistory.confirmed_at,
+    collected: viewingHistory.collected,
+    payouts: viewingHistory.payouts,
+    cashInHand: viewingHistory.cash_in_hand,
+    transactionCount: viewingHistory.transaction_count,
+    dailyBreakdown: [],
+  }
+  const report = summary ? (historyReport || currentReport) : null
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div className="ahp-root">
-      {/* Header (hidden on print) */}
-      <AgentHeader
-        subtitle="Cash Handover"
-        user={user}
-        agent={agent}
-        onNavigateHome={onNavigateHome}
-        onLoggedOut={onLoggedOut}
-      />
+      {/* Header (hidden on print; the popup has its own title bar) */}
+      {!popup && (
+        <AgentHeader
+          subtitle="Cash Handover"
+          user={user}
+          agent={agent}
+          onNavigateHome={onNavigateHome}
+          onLoggedOut={onLoggedOut}
+        />
+      )}
 
       {/* ── Top controls: Date selector + Generate Report ─────────────────── */}
       <div className="ahp-controls-top">
@@ -209,19 +250,19 @@ export default function AgentHandoverPage({
         </div>
       </div>
 
-      {/* ── Print Area ───────────────────────────────────────────────────── */}
-      {summary && (
+      {/* ── Print Area (current report, or the selected history duplicate) ── */}
+      {report && (
         <div ref={printRef} className="ahp-print-area">
           {/* Thermal header — only visible in print */}
           <div className="ahp-thermal-header">
             <div className="ahp-thermal-bank">{summary.bankName ?? ''}</div>
-            <div className="ahp-thermal-title">CASH HANDOVER REPORT</div>
+            <div className="ahp-thermal-title">{report.title}</div>
             <div className="ahp-thermal-meta">
               <span>Agent: {summary.agentName ?? '—'}</span>
               <span>Code: {summary.agentCode ?? '—'}</span>
             </div>
             <div className="ahp-thermal-period">
-              Period: {displayDate(fromDate)} – {displayDate(toDate)}
+              Period: {report.periodFrom} – {report.periodTo}
             </div>
             <div className="ahp-thermal-divider">────────────────────────</div>
           </div>
@@ -232,15 +273,15 @@ export default function AgentHandoverPage({
             <div className="ahp-section-label">Total Collected</div>
             <div className="ahp-row">
               <span className="ahp-row-label">Cash</span>
-              <span className="ahp-row-value ahp-green">{money(summary.collected.cash)}</span>
+              <span className="ahp-row-value ahp-green">{money(report.collected.cash)}</span>
             </div>
             <div className="ahp-row">
               <span className="ahp-row-label">Transfer</span>
-              <span className="ahp-row-value ahp-green">{money(summary.collected.transfer)}</span>
+              <span className="ahp-row-value ahp-green">{money(report.collected.transfer)}</span>
             </div>
             <div className="ahp-row ahp-row-total">
               <span className="ahp-row-label">Total</span>
-              <span className="ahp-row-value">{money(summary.collected.total)}</span>
+              <span className="ahp-row-value">{money(report.collected.total)}</span>
             </div>
 
             <div className="ahp-divider" />
@@ -249,24 +290,24 @@ export default function AgentHandoverPage({
             <div className="ahp-section-label">Total Payout</div>
             <div className="ahp-row">
               <span className="ahp-row-label">Cash</span>
-              <span className="ahp-row-value ahp-red">{money(summary.payouts.cash)}</span>
+              <span className="ahp-row-value ahp-red">{money(report.payouts.cash)}</span>
             </div>
             <div className="ahp-row">
               <span className="ahp-row-label">Transfer</span>
-              <span className="ahp-row-value ahp-red">{money(summary.payouts.transfer)}</span>
+              <span className="ahp-row-value ahp-red">{money(report.payouts.transfer)}</span>
             </div>
             <div className="ahp-row ahp-row-total">
               <span className="ahp-row-label">Total</span>
-              <span className="ahp-row-value">{money(summary.payouts.total)}</span>
+              <span className="ahp-row-value">{money(report.payouts.total)}</span>
             </div>
 
             <div className="ahp-divider" />
 
             {/* Daily Cash in Hand */}
-            {Array.isArray(summary.dailyBreakdown) && summary.dailyBreakdown.length > 0 && (
+            {Array.isArray(report.dailyBreakdown) && report.dailyBreakdown.length > 0 && (
               <>
                 <div className="ahp-section-label">Daily Cash in Hand</div>
-                {summary.dailyBreakdown.map((day) => (
+                {report.dailyBreakdown.map((day) => (
                   <div className="ahp-row" key={day.date}>
                     <span className="ahp-row-label">{displayDate(day.date)}</span>
                     <span className="ahp-row-value">{money(day.cashInHand)}</span>
@@ -279,7 +320,7 @@ export default function AgentHandoverPage({
             {/* Cash in Hand */}
             <div className="ahp-cash-in-hand">
               <span className="ahp-cih-label">Total Cash to Hand Over</span>
-              <span className="ahp-cih-value">{money(summary.cashInHand)}</span>
+              <span className="ahp-cih-value">{money(report.cashInHand)}</span>
             </div>
 
             <div className="ahp-divider" />
@@ -287,7 +328,7 @@ export default function AgentHandoverPage({
             {/* Tx count */}
             <div className="ahp-row ahp-row-meta">
               <span className="ahp-row-label">Transactions</span>
-              <span className="ahp-row-value">{summary.transactionCount}</span>
+              <span className="ahp-row-value">{report.transactionCount}</span>
             </div>
           </div>
 
@@ -305,12 +346,17 @@ export default function AgentHandoverPage({
                 <div className="ahp-sig-name">&nbsp;</div>
               </div>
             </div>
-            <div className="ahp-sig-date">Date: {displayDate(toDate)}</div>
+            <div className="ahp-sig-date">Date: {report.sigDate}</div>
           </div>
 
           {/* Thermal footer */}
           <div className="ahp-thermal-footer">
             <div className="ahp-thermal-divider">────────────────────────</div>
+            {report.confirmedAt && (
+              <div className="ahp-thermal-ts">
+                Confirmed: {formatDateTimeDDMMYYYY(report.confirmedAt)}
+              </div>
+            )}
             <div className="ahp-thermal-ts">
               Printed: {formatDateTimeDDMMYYYY(new Date())}
             </div>
@@ -318,6 +364,18 @@ export default function AgentHandoverPage({
         </div>
       )}
       {/* ── End Print Area ────────────────────────────────────────────────── */}
+
+      {/* Duplicate report actions (screen only) */}
+      {viewingHistory && (
+        <div className="ahp-history-actions">
+          <button className="ahp-btn" onClick={() => setViewingHistory(null)}>
+            Back to current report
+          </button>
+          <button className="ahp-btn ahp-btn-confirm-print" onClick={() => setPrintRequest((n) => n + 1)}>
+            Print Duplicate Report
+          </button>
+        </div>
+      )}
 
       {/* ── Bottom screen controls ────────────────────────────────────────── */}
       <div className="ahp-screen-content">
@@ -345,33 +403,38 @@ export default function AgentHandoverPage({
           <div className="ahp-history">
             <div className="ahp-section-label">Handover History</div>
             {summary.history.map((h) => (
-              <div className="ahp-history-item" key={h._id ?? `${h.from_date}-${h.to_date}`}>
-                <div className="ahp-history-period">
-                  {displayFromDate(h.from_date)} – {displayFromDate(h.to_date)}
-                </div>
-                <div className="ahp-history-meta">
-                  <span>Collected {money((h.collected?.cash ?? 0) + (h.collected?.transfer ?? 0))}</span>
-                  <span>Payout {money((h.payouts?.cash ?? 0) + (h.payouts?.transfer ?? 0))}</span>
-                  <span>Handed over {money(h.cash_in_hand)}</span>
-                  <span>{h.transaction_count} tx</span>
-                </div>
-                <div className="ahp-history-ts">
-                  Confirmed {formatDateTimeDDMMYYYY(h.confirmed_at)}
-                </div>
-              </div>
+              <button
+                type="button"
+                className={`ahp-history-item ${viewingHistory?._id === h._id ? 'is-active' : ''}`}
+                key={h._id ?? `${h.from_date}-${h.to_date}`}
+                onClick={() => setViewingHistory(h)}
+              >
+                <span className="ahp-history-field">
+                  <span className="ahp-history-label">Date</span>
+                  <span className="ahp-history-value">
+                    {displayFromDate(h.from_date)} – {displayFromDate(h.to_date)}
+                  </span>
+                </span>
+                <span className="ahp-history-field ahp-history-field-end">
+                  <span className="ahp-history-label">Amount</span>
+                  <span className="ahp-history-value">{money(h.cash_in_hand)}</span>
+                </span>
+              </button>
             ))}
           </div>
         )}
       </div>
 
-      <AgentBottomNav
-        activeTab="home"
-        onNavigateHome={onNavigateHome}
-        onNavigateTransact={onNavigateTransact}
-        onNavigateCustomers={onNavigateCustomers}
-        onNavigateOnboard={onNavigateOnboard}
-        onNavigateLedger={onNavigateLedger}
-      />
+      {!popup && (
+        <AgentBottomNav
+          activeTab="home"
+          onNavigateHome={onNavigateHome}
+          onNavigateTransact={onNavigateTransact}
+          onNavigateCustomers={onNavigateCustomers}
+          onNavigateRoutes={onNavigateRoutes}
+          onNavigateLedger={onNavigateLedger}
+        />
+      )}
     </div>
   )
 }

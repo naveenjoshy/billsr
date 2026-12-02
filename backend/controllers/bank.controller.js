@@ -10,6 +10,7 @@ import { Handover } from '../models/Handover.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
+import { startsNewCycle, computeReportOpening } from '../utils/schemeOpening.js'
 import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
@@ -353,7 +354,7 @@ export async function listTransactions(req, res) {
         .sort({ collect_date: -1, _id: -1 })
         .skip((page - 1) * pageSize)
         .limit(pageSize)
-        .populate('customer_id', 'name shop_name address phone')
+        .populate('customer_id', 'name shop_name account_no address phone')
         .populate('scheme_id', 'scheme_name')
         .populate({ path: 'agent_id', select: 'user_id cash_holding_limit', populate: { path: 'user_id', select: 'userID name' } })
         .populate({ path: 'cancellation_info.reviewed_by', select: 'name userID' })
@@ -451,6 +452,7 @@ export async function listTransactions(req, res) {
       scheme: row.scheme_id?.scheme_name ?? '—',
       schemeId: row.scheme_id?._id ? String(row.scheme_id._id) : null,
       customer: row.customer_id?.name ?? '—',
+      accountNo: row.customer_id?.account_no ?? null,
       customerId: row.customer_id?._id ? String(row.customer_id._id).slice(-4) : '—',
       customerShop: row.customer_id?.shop_name ?? '',
       customerAddress: row.customer_id?.address ?? '',
@@ -552,7 +554,7 @@ async function recalculateLaterBalances(cancelledTx) {
     ],
   })
     .sort({ collect_date: 1, _id: 1 })
-    .select('_id transact_type transact_amt')
+    .select('_id transact_type transact_amt collect_date')
     .lean()
 
   if (laterTxs.length === 0) return
@@ -567,8 +569,11 @@ async function recalculateLaterBalances(cancelledTx) {
     ],
   })
     .sort({ collect_date: -1, _id: -1 })
-    .select('balance_snapshot.new_balance')
+    .select('collect_date balance_snapshot.new_balance')
     .lean()
+
+  const scheme = await Scheme.findById(schId).select('reset_opening_monthly').lean()
+  const resetMonthly = scheme?.reset_opening_monthly
 
   let runningBal = 0
   if (priorTx && priorTx.balance_snapshot?.new_balance != null) {
@@ -580,14 +585,16 @@ async function recalculateLaterBalances(cancelledTx) {
     runningBal = custScheme?.scheme_opening_amount != null ? roundMoney(num(custScheme.scheme_opening_amount)) : 0
   }
 
+  let prevDate = priorTx?.collect_date
   const ops = laterTxs.map((tx) => {
     const amt = roundMoney(num(tx.transact_amt))
-    const openingBal = runningBal
+    const openingBal = startsNewCycle(prevDate, tx.collect_date, resetMonthly) ? 0 : runningBal
     const newBalance =
       tx.transact_type === 'D'
         ? roundMoney(openingBal + amt)
         : Math.max(roundMoney(openingBal - amt), 0)
     runningBal = newBalance
+    prevDate = tx.collect_date
     return {
       updateOne: {
         filter: { _id: tx._id },
@@ -628,7 +635,7 @@ export async function cancelTransaction(req, res) {
         },
         { new: true },
       )
-        .populate('customer_id', 'name')
+        .populate('customer_id', 'name account_no')
         .populate('scheme_id', 'scheme_name')
         .populate({ path: 'agent_id', select: 'user_id', populate: { path: 'user_id', select: 'name' } })
         .lean()
@@ -683,7 +690,7 @@ export async function rejectCancellation(req, res) {
       },
       { new: true },
     )
-      .populate('customer_id', 'name')
+      .populate('customer_id', 'name account_no')
       .lean()
 
     if (!updated) {
@@ -817,7 +824,7 @@ export async function listAgents(req, res) {
           Transaction.find({ agent_id: agent._id, bank_id: bank._id })
             .sort({ collect_date: -1, _id: -1 })
             .limit(4)
-            .populate('customer_id', 'name')
+            .populate('customer_id', 'name account_no')
             .lean(),
         ])
 
@@ -875,6 +882,7 @@ export async function listAgents(req, res) {
             status: tx.transaction_status,
             amount: num(tx.transact_amt),
             customer: tx.customer_id?.name ?? 'Unknown customer',
+            accountNo: tx.customer_id?.account_no ?? null,
             date: tx.collect_date,
           })),
         }
@@ -1383,6 +1391,7 @@ export async function createScheme(req, res) {
       scheme_description,
       status = 'A',
       permitted_operation = 'A',
+      reset_opening_monthly,
       receipt_config = { fields: [] },
     } = req.body
 
@@ -1396,6 +1405,7 @@ export async function createScheme(req, res) {
       scheme_description: scheme_description?.trim() || '',
       status: ['A', 'S'].includes(status) ? status : 'A',
       permitted_operation: ['A', 'S'].includes(permitted_operation) ? permitted_operation : 'A',
+      reset_opening_monthly: reset_opening_monthly === true,
       receipt_config: {
         fields: Array.isArray(receipt_config?.fields) ? receipt_config.fields : [],
       },
@@ -1445,7 +1455,7 @@ export async function updateScheme(req, res) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.SCHEME.NOT_FOUND })
     }
 
-    const { scheme_name, scheme_description, status, permitted_operation, receipt_config } = req.body
+    const { scheme_name, scheme_description, status, permitted_operation, reset_opening_monthly, receipt_config } = req.body
 
     const prev = scheme.toObject()
     if (scheme_name !== undefined) scheme.scheme_name = scheme_name.trim()
@@ -1454,6 +1464,7 @@ export async function updateScheme(req, res) {
     if (permitted_operation !== undefined && ['A', 'S'].includes(permitted_operation)) {
       scheme.permitted_operation = permitted_operation
     }
+    if (reset_opening_monthly !== undefined) scheme.reset_opening_monthly = reset_opening_monthly
     if (receipt_config?.fields && Array.isArray(receipt_config.fields)) {
       scheme.receipt_config = receipt_config
     }
@@ -2465,23 +2476,8 @@ export async function getBankCustomerTransactionReport(req, res) {
 
     const schemeFilter = schemeId && mongoose.isValidObjectId(schemeId) ? { scheme_id: schemeId } : {}
 
-    // Find opening balance at start of selected date range
-    const priorTx = await Transaction.findOne({
-      customer_id: customer._id,
-      collect_date: { $lt: start },
-      transaction_status: { $ne: 'C' },
-      ...schemeFilter,
-    })
-      .sort({ collect_date: -1, _id: -1 })
-      .lean()
-
-    let openingBalance = 0
-    if (priorTx && priorTx.balance_snapshot?.new_balance != null) {
-      openingBalance = Number(priorTx.balance_snapshot.new_balance)
-    } else {
-      const custSchemes = await CustomerScheme.find({ customer_id: customer._id, ...schemeFilter }).lean()
-      openingBalance = custSchemes.reduce((sum, cs) => sum + (Number(cs.scheme_opening_amount) || 0), 0)
-    }
+    // Opening balance at the start of the selected period
+    const openingBalance = await computeReportOpening({ customerId: customer._id, schemeFilter, start, end })
 
     // Fetch transactions in range
     const txList = await Transaction.find({
@@ -2551,7 +2547,7 @@ export async function getBankCustomerTransactionReport(req, res) {
         mode: isCash ? 'Cash' : 'Transfer',
         transactMode: t.transact_mode || 'C',
         amount: amt,
-        runningBalance: t.balance_snapshot?.new_balance != null ? Number(t.balance_snapshot.new_balance) : runningBal,
+        runningBalance: runningBal,
         status: isCancelled ? 'Cancelled' : isPending ? 'Pending Cancellation' : 'Completed',
         statusCode: t.transaction_status,
         collectedBy: t.agent_id?.user_id?.name || 'Agent',
@@ -2574,7 +2570,7 @@ export async function getBankCustomerTransactionReport(req, res) {
         phone: customer.phone,
         email: customer.email || '',
         address: customer.address || '',
-        accountNo: `#1042-${String(customer._id).slice(-4)}-01`,
+        accountNo: customer.account_no ?? null,
         assignedAgent: customer.agent_id ? {
           name: customer.agent_id.user_id?.name || 'Assigned Agent',
           userID: customer.agent_id.user_id?.userID || 'AGT',

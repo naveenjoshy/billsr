@@ -11,6 +11,7 @@ import { normalizePhoneDigits, toStoredPhone, validatePhone } from '../utils/val
 import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
 import './AgentCustomersPage.css'
+import '../styles/thermal-print.css'
 
 // Navigation & Header Components
 import AgentBottomNav from '../components/AgentBottomNav'
@@ -33,6 +34,7 @@ export default function AgentCustomersPage({
   onNavigateHome,
   onNavigateTransact,
   onNavigateOnboard,
+  onNavigateRoutes,
   onNavigateLedger,
 }) {
   const { toast } = useToast()
@@ -239,6 +241,7 @@ export default function AgentCustomersPage({
   const handleOpenReport = useCallback((customer, range = 'today') => {
     setReportingCustomer(customer)
     setReportRange(range)
+    setReportData(null)
     setIsLoadingReport(true)
 
     getCustomerTransactionReport(customer._id, {
@@ -689,7 +692,7 @@ export default function AgentCustomersPage({
             TRANSACTION REPORT / STATEMENT MODAL
             =================================================================== */}
         {reportingCustomer && (
-          <div className="agent-cust-modal-backdrop" onClick={() => setReportingCustomer(null)}>
+          <div className="agent-cust-modal-backdrop is-report-print" onClick={() => setReportingCustomer(null)}>
             <div
               className="agent-report-modal-card"
               onClick={(e) => e.stopPropagation()}
@@ -995,7 +998,7 @@ export default function AgentCustomersPage({
           onClose={() => setDetailCustomer(null)}
           onStatement={(cust) => {
             setDetailCustomer(null)
-            handleOpenReport(cust, 'today')
+            handleOpenReport(cust, 'month')
           }}
           onEdit={(cust) => {
             setDetailCustomer(null)
@@ -1055,7 +1058,7 @@ export default function AgentCustomersPage({
           onNavigateHome={onNavigateHome}
           onNavigateTransact={onNavigateTransact}
           onNavigateCustomers={() => { }}
-          onNavigateOnboard={onNavigateOnboard}
+          onNavigateRoutes={onNavigateRoutes}
           onNavigateLedger={onNavigateLedger}
         />
       </div>

@@ -26,11 +26,10 @@ import transactActionIcon from '../assets/agent/transact-action.svg'
 import payoutIcon from '../assets/agent/payout.svg'
 import printSlipIcon from '../assets/agent/print-slip.svg'
 import handoverIcon from '../assets/agent/handover.svg'
-import mapArrowIcon from '../assets/agent/map-arrow.svg'
 import storeCheckIcon from '../assets/agent/store-check.svg'
 import storeNextIcon from '../assets/agent/store-next.svg'
-import storePendingIcon from '../assets/agent/store-pending.svg'
 import AgentCustomersPage from './AgentCustomersPage'
+import AgentCollectionRoutePage from './AgentCollectionRoutePage'
 import AgentHandoverPage from './AgentHandoverPage'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
@@ -69,8 +68,6 @@ export default function AgentHomePage({ user, onLoggedOut }) {
   const [selectedCustomerId, setSelectedCustomerId] = useState('')
   const [isQrScannerOpen, setIsQrScannerOpen] = useState(false)
 
-  // Section 4 View State (Today's Transactions LIFO vs Route Queue)
-  const [sectionView, setSectionView] = useState('transactions')
   const [isRefreshing, setIsRefreshing] = useState(false)
 
   // Transaction Details & Cancellation Action Popup Menu State
@@ -278,8 +275,6 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       return String(b._id || '').localeCompare(String(a._id || ''))
     })
   }, [homeData?.todayTransactions, queue?.items])
-  const allStops = queue?.allStops || []
-  const unvisitedStops = allStops.filter((s) => !s.isCompleted)
   const utilization = hold ? Number(hold.utilization || 0) : 0
   const barWidth = Math.min(Math.max(utilization, 0), 100)
 
@@ -743,7 +738,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
             phone: duplicateReceiptTx.phone,
             shopName: duplicateReceiptTx.shopName,
             address: duplicateReceiptTx.address,
-            accountNo: duplicateReceiptTx.customerId ? `#${String(duplicateReceiptTx.customerId).slice(-6).toUpperCase()}` : '—',
+            accountNo: duplicateReceiptTx.accountNo || '—',
           }
         }
         scheme={{ name: duplicateReceiptTx.scheme || '—' }}
@@ -759,10 +754,10 @@ export default function AgentHomePage({ user, onLoggedOut }) {
           setSelectedTx(null)
           setActiveTab('transact')
         }}
-        onNavigateOnboard={() => {
+        onNavigateRoutes={() => {
           setDuplicateReceiptTx(null)
           setSelectedTx(null)
-          setActiveTab('onboard')
+          setActiveTab('routes')
         }}
         onNavigateLedger={() => {
           setDuplicateReceiptTx(null)
@@ -795,6 +790,9 @@ export default function AgentHomePage({ user, onLoggedOut }) {
         onNavigateOnboard={() => {
           setActiveTab('onboard')
         }}
+        onNavigateRoutes={() => {
+          setActiveTab('routes')
+        }}
         onNavigateLedger={() => {
           setActiveTab('ledger')
         }}
@@ -818,9 +816,31 @@ export default function AgentHomePage({ user, onLoggedOut }) {
         onNavigateCustomers={() => {
           setActiveTab('customers')
         }}
+        onNavigateRoutes={() => {
+          setActiveTab('routes')
+        }}
         onNavigateLedger={() => {
           setActiveTab('ledger')
         }}
+      />
+    )
+  }
+
+  if (activeTab === 'routes') {
+    return (
+      <AgentCollectionRoutePage
+        user={user}
+        onNavigateHome={() => {
+          setActiveTab('home')
+          reloadHomeData()
+        }}
+        onNavigateTransact={() => {
+          setSelectedCustomerId('')
+          setTransactType('D')
+          setActiveTab('transact')
+        }}
+        onNavigateCustomers={() => setActiveTab('customers')}
+        onNavigateLedger={() => setActiveTab('ledger')}
       />
     )
   }
@@ -839,8 +859,8 @@ export default function AgentHomePage({ user, onLoggedOut }) {
         onNavigateCustomers={() => {
           setActiveTab('customers')
         }}
-        onNavigateOnboard={() => {
-          setActiveTab('onboard')
+        onNavigateRoutes={() => {
+          setActiveTab('routes')
         }}
         onNavigateLedger={() => {
           setActiveTab('ledger')
@@ -870,8 +890,8 @@ export default function AgentHomePage({ user, onLoggedOut }) {
           onNavigateCustomers={() => {
             setActiveTab('customers')
           }}
-          onNavigateOnboard={() => {
-            setActiveTab('onboard')
+          onNavigateRoutes={() => {
+            setActiveTab('routes')
           }}
           onSelectTransaction={(tx) => setSelectedTx(tx)}
         />
@@ -880,26 +900,9 @@ export default function AgentHomePage({ user, onLoggedOut }) {
     )
   }
 
-  if (activeTab === 'handover') {
-    return (
-      <AgentHandoverPage
-        user={user}
-        agent={homeData?.agent}
-        onNavigateHome={() => {
-          setActiveTab('home')
-          reloadHomeData()
-        }}
-        onNavigateTransact={() => {
-          setSelectedCustomerId('')
-          setTransactType('D')
-          setActiveTab('transact')
-        }}
-        onNavigateCustomers={() => setActiveTab('customers')}
-        onNavigateOnboard={() => setActiveTab('onboard')}
-        onNavigateLedger={() => setActiveTab('ledger')}
-        onLoggedOut={onLoggedOut}
-      />
-    )
+  const closeHandoverPopup = () => {
+    setActiveTab('home')
+    reloadHomeData()
   }
 
   return (
@@ -1065,13 +1068,13 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                 </div>
               </section>
 
-              {/* 4. Transactions Occurred Today (Last Entry First) & Route Queue */}
+              {/* 4. Transactions Occurred Today (Last Entry First) */}
               <section className="agent-card route-queue-card" data-node-id="4:1820">
                 <div className="agent-card-top" data-node-id="4:1821">
                   <div>
                     <div className="agent-title-with-action">
                       <h2 className="agent-card-title" data-node-id="4:1824">
-                        {sectionView === 'transactions' ? "Today's Transactions" : 'Sector 4 Market Queue'}
+                        Today's Transactions
                       </h2>
                       <button
                         type="button"
@@ -1099,55 +1102,17 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                       </button>
                     </div>
                     <p className="agent-card-subtitle" data-node-id="4:1826">
-                      {sectionView === 'transactions'
-                        ? `Today's collections • ${todayTransactions.length} transaction${todayTransactions.length === 1 ? '' : 's'}`
-                        : `Route #CM-04 • ${unvisitedStops.length} stops remaining`}
+                      {`Today's collections • ${todayTransactions.length} transaction${todayTransactions.length === 1 ? '' : 's'}`}
                     </p>
                   </div>
 
-                  {sectionView === 'queue' ? (
-                    <button
-                      type="button"
-                      className="agent-map-btn"
-                      data-node-id="4:1827"
-                    >
-                      <span>Map View</span>
-                      <img src={mapArrowIcon} alt="" width="4.32" height="7" data-node-id="4:1829" />
-                    </button>
-                  ) : (
-                    <span className="agent-section-badge">
-                      {todayTransactions.length} Today
-                    </span>
-                  )}
-                </div>
-
-                {/* Section View Tabs */}
-                <div className="agent-section-tabs" role="tablist" aria-label="Transaction and Route views">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={sectionView === 'transactions'}
-                    className={`agent-section-tab-btn ${sectionView === 'transactions' ? 'is-active' : ''}`}
-                    onClick={() => setSectionView('transactions')}
-                  >
-                    <span>Today's Transactions</span>
-                    <span className="agent-section-tab-badge">{todayTransactions.length}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={sectionView === 'queue'}
-                    className={`agent-section-tab-btn ${sectionView === 'queue' ? 'is-active' : ''}`}
-                    onClick={() => setSectionView('queue')}
-                  >
-                    <span>Route Queue</span>
-                    <span className="agent-section-tab-badge">{unvisitedStops.length}</span>
-                  </button>
+                  <span className="agent-section-badge">
+                    {todayTransactions.length} Today
+                  </span>
                 </div>
 
                 <div className="agent-vendor-list" data-node-id="4:1831">
-                  {sectionView === 'transactions' ? (
-                    todayTransactions.length === 0 ? (
+                  {todayTransactions.length === 0 ? (
                       <div className="agent-empty-queue">No transactions recorded yet today. Tap Transact to record a collection.</div>
                     ) : (
                       todayTransactions.map((item, index) => {
@@ -1256,75 +1221,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                           </div>
                         )
                       })
-                    )
-                  ) : (
-                    unvisitedStops.length === 0 ? (
-                      <div className="agent-empty-queue">All assigned vendor visits for today have been completed!</div>
-                    ) : (
-                      unvisitedStops.map((item, index) => {
-                        const isNext = item.status === 'Next Visit'
-                        const schemeTagClass =
-                          item.scheme?.includes('RD')
-                            ? 'tag-cyan'
-                            : item.scheme?.includes('Savings')
-                              ? 'tag-teal'
-                              : 'tag-purple'
-
-                        return (
-                          <div
-                            key={item._id || index}
-                            className={`agent-vendor-item is-clickable ${isNext ? 'status-next' : 'status-pending'}`}
-                            onClick={() => {
-                              if (item.customerId) {
-                                setSelectedCustomerId(item.customerId)
-                                const cust = homeData?.customers?.find((c) => c._id === item.customerId)
-                                const isWithdrawAllowed = cust?.permittedOperation !== 'S'
-                                setTransactType(item.type === 'W' && isWithdrawAllowed ? 'W' : 'D')
-                                setActiveTab('transact')
-                              }
-                            }}
-                            data-node-id={`stop-${index}`}
-                            title="Click to transact with vendor"
-                          >
-                            <div className="agent-vendor-left">
-                              <div className={`agent-vendor-icon-bg ${isNext ? 'bg-peach' : 'bg-white'}`}>
-                                <img src={isNext ? storeNextIcon : storePendingIcon} alt="" width="15" height="15" />
-                              </div>
-                              <div className="agent-vendor-details">
-                                <div className="agent-vendor-name-row">
-                                  <span className="agent-vendor-name">{item.customer}</span>
-                                  {isNext && <span className="agent-pulse-dot" />}
-                                </div>
-                                <div className="agent-vendor-tags">
-                                  <span className={`agent-scheme-tag ${schemeTagClass}`}>
-                                    {item.scheme}
-                                  </span>
-                                  <span className="agent-vendor-meta">Due Collection</span>
-                                </div>
-                              </div>
-                            </div>
-                            <div className="agent-vendor-right">
-                              <span
-                                className={`agent-vendor-amount ${item.type === 'W' ? 'text-rust' : ''
-                                  }`}
-                              >
-                                {item.type === 'W' ? '-' : '+'}
-                                {money(item.amount)}
-                              </span>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                <span
-                                  className={`agent-status-tag ${isNext ? 'tag-next' : 'tag-pending'
-                                    }`}
-                                >
-                                  {item.status}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                        )
-                      })
-                    )
-                  )}
+                    )}
                 </div>
               </section>
             </>
@@ -1341,13 +1238,42 @@ export default function AgentHomePage({ user, onLoggedOut }) {
             setActiveTab('transact')
           }}
           onNavigateCustomers={() => setActiveTab('customers')}
-          onNavigateOnboard={() => setActiveTab('onboard')}
+          onNavigateRoutes={() => setActiveTab('routes')}
           onNavigateLedger={() => setActiveTab('ledger')}
         />
       </div>
 
       {/* Transaction Details & Cancellation Action Popup Menu */}
       {renderTransactionModal()}
+
+      {/* Cash Handover popup, shown over the home screen */}
+      {activeTab === 'handover' && (
+        <div className="agent-cust-modal-backdrop is-report-print" onClick={closeHandoverPopup}>
+          <div
+            className="agent-report-modal-card"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Cash Handover"
+          >
+            <div className="report-modal-header">
+              <h3 className="modal-title">Cash Handover</h3>
+              <button type="button" className="modal-close-btn" onClick={closeHandoverPopup} aria-label="Close handover">
+                ✕
+              </button>
+            </div>
+            <div className="report-modal-body">
+              <AgentHandoverPage
+                popup
+                user={user}
+                agent={homeData?.agent}
+                onNavigateHome={closeHandoverPopup}
+                onLoggedOut={onLoggedOut}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Camera QR Scanner Modal */}
       <QrScannerModal
