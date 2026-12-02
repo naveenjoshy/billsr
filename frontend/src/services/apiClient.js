@@ -1,4 +1,9 @@
+import axios from 'axios'
 import { HTTP_STATUS } from '../constants/httpConstants'
+
+export const api = axios.create({
+  withCredentials: true,
+})
 
 let isRefreshing = false
 let refreshSubscribers = []
@@ -13,70 +18,91 @@ function onRefreshFailed(err) {
   refreshSubscribers = []
 }
 
-export async function request(path, options = {}) {
-  let response
-  try {
-    // FormData bodies set their own multipart boundary; forcing JSON would break uploads.
-    const headers = {
-      ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-      ...(options.headers || {}),
-    }
-    response = await fetch(path, {
-      credentials: 'include',
-      ...options,
-      headers,
-    })
-  } catch {
-    throw new Error('Server unreachable')
-  }
+const SKIP_REFRESH_PATHS = new Set([
+  '/api/auth/login',
+  '/api/auth/refresh',
+  '/api/auth/me',
+  '/api/auth/logout',
+])
 
-  // Automatic token refresh when 401 Unauthorized occurs on protected API endpoints
-  if (
-    response.status === HTTP_STATUS.UNAUTHORIZED &&
-    path !== '/api/auth/login' &&
-    path !== '/api/auth/refresh' &&
-    path !== '/api/auth/me' &&
-    path !== '/api/auth/logout'
-  ) {
-    if (!isRefreshing) {
-      isRefreshing = true
-      try {
-        const refreshResponse = await fetch('/api/auth/refresh', {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-        })
-        isRefreshing = false
-        if (refreshResponse.ok) {
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error?.config
+    const status = error?.response?.status
+    const url = originalRequest?.url || ''
+
+    if (
+      status === HTTP_STATUS.UNAUTHORIZED &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !SKIP_REFRESH_PATHS.has(url)
+    ) {
+      originalRequest._retry = true
+
+      if (!isRefreshing) {
+        isRefreshing = true
+        try {
+          await axios.post('/api/auth/refresh', {}, { withCredentials: true })
+          isRefreshing = false
           onRefreshed()
-          // Retry original request with newly issued access token
-          return request(path, options)
-        } else {
+          return api(originalRequest)
+        } catch (refreshErr) {
+          isRefreshing = false
           onRefreshFailed(new Error('Session expired'))
+          return Promise.reject(refreshErr)
         }
-      } catch (err) {
-        isRefreshing = false
-        onRefreshFailed(err)
       }
-    } else {
-      // Return a Promise that resolves when the token has been refreshed
+
       return new Promise((resolve, reject) => {
         refreshSubscribers.push((err) => {
           if (err) reject(err)
-          else request(path, options).then(resolve).catch(reject)
+          else api(originalRequest).then(resolve).catch(reject)
         })
       })
     }
+
+    return Promise.reject(error)
+  },
+)
+
+export async function request(path, options = {}) {
+  const { body, headers: customHeaders, method = 'GET', ...rest } = options
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
+
+  let dataPayload = body
+  if (typeof body === 'string' && !isFormData) {
+    try {
+      dataPayload = JSON.parse(body)
+    } catch {
+      dataPayload = body
+    }
   }
 
-  const data = await response.json().catch(() => null)
-  if (!response.ok) {
-    const error = new Error(data?.message || 'Request failed')
+  const headers = {
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+    ...(customHeaders || {}),
+  }
+
+  try {
+    const response = await api.request({
+      url: path,
+      method,
+      data: dataPayload,
+      headers,
+      ...rest,
+    })
+    return response.data ?? null
+  } catch (err) {
+    if (!err?.response) {
+      throw new Error('Server unreachable', { cause: err })
+    }
+    const data = err.response.data
+    const error = new Error(data?.message || 'Request failed', { cause: err })
     error.fieldErrors = data?.errors ?? {}
-    error.status = response.status
+    error.status = err.response.status
     throw error
   }
-  return data
 }
 
 export const get = (path, options = {}) =>
@@ -88,21 +114,21 @@ export const get = (path, options = {}) =>
 export const post = (path, body, options = {}) =>
   request(path, {
     method: 'POST',
-    body: JSON.stringify(body),
+    body,
     ...options,
   })
 
 export const patch = (path, body, options = {}) =>
   request(path, {
     method: 'PATCH',
-    body: JSON.stringify(body),
+    body,
     ...options,
   })
 
 export const put = (path, body, options = {}) =>
   request(path, {
     method: 'PUT',
-    body: JSON.stringify(body),
+    body,
     ...options,
   })
 
