@@ -356,11 +356,38 @@ export async function getAgentHome(req, res) {
   })
 }
 
+function formatAgentTransactionResponse(populated, overrides = {}) {
+  return {
+    _id: String(populated._id),
+    receiptNo: populated.receipt_no,
+    clientTxId: populated.client_tx_id || null,
+    customer: populated.customer_id?.name || populated.customer_id?.shop_name || null,
+    shopName: populated.customer_id?.shop_name || '',
+    accountNo: populated.customer_id?.account_no ?? null,
+    phone: populated.customer_id?.phone || '',
+    scheme: populated.scheme_id?.scheme_name || null,
+    receiptConfig: populated.scheme_id?.receipt_config || null,
+    amount: Number(populated.transact_amt),
+    type: populated.transact_type,
+    mode: populated.transact_mode,
+    openingBalance: overrides.openingBalance ?? num(populated.balance_snapshot?.opening_bal),
+    newBalance: overrides.newBalance ?? num(populated.balance_snapshot?.new_balance),
+    status: populated.transaction_status,
+    at: populated.collect_date,
+    transactTime: populated.collect_date,
+    transactionTime: populated.collect_date,
+  }
+}
+
 export async function createAgentTransaction(req, res) {
   const agent = await Agent.findOne({ user_id: req.auth.sub })
   if (!agent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
 
-  const { customerId, schemeId, amount, type = 'D', mode = 'C' } = req.body ?? {}
+  const { customerId, schemeId, amount, type = 'D', mode = 'C', clientTxId } = req.body ?? {}
+  const normalizedClientTxId = typeof clientTxId === 'string' && clientTxId.trim() ? clientTxId.trim() : null
+  if (normalizedClientTxId && normalizedClientTxId.length > 100) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid client transaction ID.' })
+  }
   if (!customerId || !mongoose.isValidObjectId(customerId)) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid customer ID is required.' })
   }
@@ -405,6 +432,23 @@ export async function createAgentTransaction(req, res) {
   const customer = await Customer.findOne({ _id: customerId, agent_id: agent._id })
   if (!customer) {
     return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found or not assigned to you.' })
+  }
+
+  if (normalizedClientTxId) {
+    const existing = await Transaction.findOne({
+      agent_id: agent._id,
+      client_tx_id: normalizedClientTxId,
+    })
+      .populate('customer_id', 'name shop_name account_no phone address')
+      .populate('scheme_id', 'scheme_name scheme_description receipt_config')
+      .lean()
+    if (existing) {
+      return res.status(HTTP_STATUS.OK).json({
+        message: 'Transaction already recorded.',
+        idempotent: true,
+        transaction: formatAgentTransactionResponse(existing),
+      })
+    }
   }
 
   // Check customer status and bank approval
@@ -527,54 +571,48 @@ export async function createAgentTransaction(req, res) {
         new_balance: newBalance,
       },
       collect_date: txTime,
+      ...(normalizedClientTxId && { client_tx_id: normalizedClientTxId }),
     }
 
     let transaction
+    let idempotentHit = false
     try {
       transaction = await Transaction.create({ ...txPayload, receipt_no: makeReceiptNo() })
     } catch (err) {
-      if (err?.code === 11000 && (err?.keyPattern?.receipt_no || String(err?.message || '').includes('receipt_no'))) {
+      if (err?.code === 11000 && (err?.keyPattern?.client_tx_id || String(err?.message || '').includes('client_tx_id'))) {
+        transaction = await Transaction.findOne({ agent_id: agent._id, client_tx_id: normalizedClientTxId })
+        if (!transaction) throw err
+        idempotentHit = true
+      } else if (err?.code === 11000 && (err?.keyPattern?.receipt_no || String(err?.message || '').includes('receipt_no'))) {
         transaction = await Transaction.create({ ...txPayload, receipt_no: makeReceiptNo() })
       } else {
         throw err
       }
     }
 
-    return { transaction, openingBal, newBalance }
+    return { transaction, openingBal, newBalance, idempotentHit }
   })
 
   if (result.errorStatus) {
     return res.status(result.errorStatus).json({ message: result.errorMessage })
   }
 
-  const { transaction, openingBal, newBalance } = result
+  const { transaction, openingBal, newBalance, idempotentHit } = result
 
   const populated = await Transaction.findById(transaction._id)
     .populate('customer_id', 'name shop_name account_no phone address')
     .populate('scheme_id', 'scheme_name scheme_description receipt_config')
     .lean()
 
-  res.status(HTTP_STATUS.CREATED).json({
-    message: 'Transaction successfully processed and recorded.',
-    transaction: {
-      _id: String(populated._id),
-      receiptNo: populated.receipt_no,
-      customer: populated.customer_id?.name || populated.customer_id?.shop_name || null,
-      shopName: populated.customer_id?.shop_name || '',
-      accountNo: populated.customer_id?.account_no ?? null,
-      phone: populated.customer_id?.phone || '',
-      scheme: populated.scheme_id?.scheme_name || null,
-      receiptConfig: populated.scheme_id?.receipt_config || null,
-      amount: Number(populated.transact_amt),
-      type: populated.transact_type,
-      mode: populated.transact_mode,
+  res.status(idempotentHit ? HTTP_STATUS.OK : HTTP_STATUS.CREATED).json({
+    message: idempotentHit
+      ? 'Transaction already recorded.'
+      : 'Transaction successfully processed and recorded.',
+    ...(idempotentHit && { idempotent: true }),
+    transaction: formatAgentTransactionResponse(populated, {
       openingBalance: openingBal,
-      newBalance: newBalance,
-      status: populated.transaction_status,
-      at: populated.collect_date,
-      transactTime: populated.collect_date,
-      transactionTime: populated.collect_date,
-    },
+      newBalance,
+    }),
   })
 }
 

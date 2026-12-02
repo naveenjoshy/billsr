@@ -317,6 +317,52 @@ describe('createAgentTransaction withdrawal limit check', () => {
     assert.match(res.body.message, /earlier than the latest entry/i)
     assert.equal(createMock.mock.callCount(), 0)
   })
+
+  it('returns existing transaction idempotently when clientTxId was already recorded', async (t) => {
+    stubActiveContext(t, { lastBalance: 500 })
+    const existingId = new mongoose.Types.ObjectId()
+    t.mock.method(Transaction, 'findOne', (query) => {
+      if (query?.client_tx_id === 'offline-tx-123') {
+        return makeChainableQuery({
+          _id: existingId,
+          receipt_no: 'REC-2026-IDEM0001',
+          client_tx_id: 'offline-tx-123',
+          customer_id: { name: 'Test Customer', shop_name: '', account_no: 'ACC-1', phone: '' },
+          scheme_id: { scheme_name: 'Daily', receipt_config: null },
+          transact_amt: 200,
+          transact_type: 'D',
+          transact_mode: 'C',
+          transaction_status: 'A',
+          balance_snapshot: { opening_bal: 300, new_balance: 500 },
+          collect_date: new Date(),
+        })
+      }
+      return makeChainableQuery(null)
+    })
+    const createMock = t.mock.method(Transaction, 'create', async () => {
+      throw new Error('Transaction.create should not be called on idempotent replay')
+    })
+
+    const req = {
+      auth: { sub: ids.userId },
+      body: {
+        customerId: ids.customerId,
+        schemeId: ids.schemeId,
+        amount: 200,
+        type: 'D',
+        mode: 'C',
+        clientTxId: 'offline-tx-123',
+      },
+    }
+    const res = createMockRes()
+    await createAgentTransaction(req, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.body.idempotent, true)
+    assert.equal(res.body.transaction.receiptNo, 'REC-2026-IDEM0001')
+    assert.equal(res.body.transaction.newBalance, 500)
+    assert.equal(createMock.mock.callCount(), 0)
+  })
 })
 
 describe('confirmHandover idempotent re-run', () => {

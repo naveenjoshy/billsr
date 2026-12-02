@@ -182,16 +182,28 @@ export default function AgentTransactionConfirmationPage({
 
             <div className="succ-cbs-pill" data-node-id="4:4522">
               <span className="succ-cbs-dot" />
-              <span>{isDuplicate ? 'DUPLICATE RECEIPT • CBS VERIFIED' : 'CBS CLEARED & COMMITTED'}</span>
+              <span>
+                {transaction?.isOfflinePending
+                  ? 'SAVED OFFLINE • PENDING SYNC'
+                  : isDuplicate
+                    ? 'DUPLICATE RECEIPT • CBS VERIFIED'
+                    : 'CBS CLEARED & COMMITTED'}
+              </span>
             </div>
 
             <h1 className="succ-title" data-node-id="4:4525">
-              {isDuplicate ? 'Duplicate Receipt' : 'Transaction Successful'}
+              {transaction?.isOfflinePending
+                ? 'Saved Offline'
+                : isDuplicate
+                  ? 'Duplicate Receipt'
+                  : 'Transaction Successful'}
             </h1>
             <p className="succ-subtitle" data-node-id="4:4528">
-              {isDuplicate
-                ? 'Official Duplicate Copy of CBS Verified Transaction'
-                : 'Core Banking System (CBS) Synchronized Instantly'}
+              {transaction?.isOfflinePending
+                ? 'Queued locally and will sync automatically when network restores'
+                : isDuplicate
+                  ? 'Official Duplicate Copy of CBS Verified Transaction'
+                  : 'Core Banking System (CBS) Synchronized Instantly'}
             </p>
           </section>
 

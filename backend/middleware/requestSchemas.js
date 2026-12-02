@@ -131,6 +131,7 @@ export const agentSchemas = {
     transactTime: { type: 'string' },
     transactionTime: { type: 'string' },
     time: { type: 'string' },
+    clientTxId: { type: 'string' },
   }),
   onboardCustomer: requireStrictBody({
     name: { type: 'string', required: true },

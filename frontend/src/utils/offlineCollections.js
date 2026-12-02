@@ -1,0 +1,305 @@
+const DB_NAME = 'billsr-offline-db'
+const DB_VERSION = 1
+const SNAPSHOT_STORE = 'snapshots'
+const OUTBOX_STORE = 'outbox'
+const ACTIVE_KEY_STORAGE = 'billsr:lastAgentUserKey'
+export const OUTBOX_UPDATED_EVENT = 'agent:outbox-updated'
+
+export function getOfflineUserKey(user) {
+  if (typeof user === 'string' && user.trim()) return user.trim()
+  const key = user?._id || user?.id || user?.userID
+  if (key) {
+    try {
+      window.localStorage.setItem(ACTIVE_KEY_STORAGE, String(key))
+    } catch {
+      // Ignore storage errors
+    }
+    return String(key)
+  }
+  try {
+    return window.localStorage.getItem(ACTIVE_KEY_STORAGE) || 'default'
+  } catch {
+    return 'default'
+  }
+}
+
+export function generateClientTxId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `offline-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function notifyOutboxChanged() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(OUTBOX_UPDATED_EVENT))
+  }
+}
+
+function openOfflineDb() {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined' || !('indexedDB' in window)) {
+      reject(new Error('IndexedDB unavailable'))
+      return
+    }
+    const req = window.indexedDB.open(DB_NAME, DB_VERSION)
+    req.onupgradeneeded = () => {
+      const db = req.result
+      if (!db.objectStoreNames.contains(SNAPSHOT_STORE)) {
+        db.createObjectStore(SNAPSHOT_STORE, { keyPath: 'userKey' })
+      }
+      if (!db.objectStoreNames.contains(OUTBOX_STORE)) {
+        const store = db.createObjectStore(OUTBOX_STORE, { keyPath: 'clientTxId' })
+        store.createIndex('byUserKey', 'userKey', { unique: false })
+      }
+    }
+    req.onsuccess = () => resolve(req.result)
+    req.onerror = () => reject(req.error || new Error('Failed to open offline DB'))
+  })
+}
+
+async function withStore(storeName, mode, fn) {
+  const db = await openOfflineDb()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, mode)
+    const store = tx.objectStore(storeName)
+    let result
+    try {
+      result = fn(store)
+    } catch (err) {
+      reject(err)
+      return
+    }
+    tx.oncomplete = () => resolve(result?.result !== undefined ? result.result : result)
+    tx.onerror = () => reject(tx.error || new Error('IndexedDB transaction failed'))
+  })
+}
+
+export async function saveAgentHomeSnapshot(user, data) {
+  if (!data) return
+  const userKey = getOfflineUserKey(user || data?.agent?._id || data?.agent?.userID)
+  try {
+    await withStore(SNAPSHOT_STORE, 'readwrite', (store) =>
+      store.put({
+        userKey,
+        updatedAt: new Date().toISOString(),
+        data,
+      }),
+    )
+  } catch {
+    // Ignore IndexedDB errors in restricted environments
+  }
+}
+
+export async function loadAgentHomeSnapshot(user) {
+  const userKey = getOfflineUserKey(user)
+  try {
+    const record = await withStore(SNAPSHOT_STORE, 'readonly', (store) => store.get(userKey))
+    return record || null
+  } catch {
+    return null
+  }
+}
+
+export async function enqueueOfflineTransaction(user, payload, meta = {}) {
+  const userKey = getOfflineUserKey(user)
+  const clientTxId = payload.clientTxId || generateClientTxId()
+  const item = {
+    clientTxId,
+    userKey,
+    payload: {
+      ...payload,
+      clientTxId,
+      transactTime: payload.transactTime || new Date().toISOString(),
+    },
+    meta,
+    createdAt: new Date().toISOString(),
+    status: 'pending',
+    errorMessage: null,
+  }
+  await withStore(OUTBOX_STORE, 'readwrite', (store) => store.put(item))
+  notifyOutboxChanged()
+  return item
+}
+
+export async function listOfflineTransactions(user) {
+  const userKey = getOfflineUserKey(user)
+  try {
+    const db = await openOfflineDb()
+    const items = await new Promise((resolve, reject) => {
+      const tx = db.transaction(OUTBOX_STORE, 'readonly')
+      const index = tx.objectStore(OUTBOX_STORE).index('byUserKey')
+      const req = index.getAll(userKey)
+      req.onsuccess = () => resolve(req.result || [])
+      req.onerror = () => reject(req.error)
+    })
+    return items.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
+  } catch {
+    return []
+  }
+}
+
+export async function removeOfflineTransaction(clientTxId) {
+  try {
+    await withStore(OUTBOX_STORE, 'readwrite', (store) => store.delete(clientTxId))
+    notifyOutboxChanged()
+  } catch {
+    // Ignore
+  }
+}
+
+export async function updateOfflineTransaction(clientTxId, patch) {
+  try {
+    const db = await openOfflineDb()
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(OUTBOX_STORE, 'readwrite')
+      const store = tx.objectStore(OUTBOX_STORE)
+      const req = store.get(clientTxId)
+      req.onsuccess = () => {
+        if (req.result) {
+          store.put({ ...req.result, ...patch })
+        }
+      }
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    })
+    notifyOutboxChanged()
+  } catch {
+    // Ignore
+  }
+}
+
+/**
+ * Applies queued pending transactions optimistically onto a cached or live
+ * getAgentHome() payload so customer balances and cash-in-hand stay accurate offline.
+ */
+export function applyOutboxToAgentHome(data, outboxItems = []) {
+  if (!data || !Array.isArray(outboxItems)) return data
+  const pendingItems = outboxItems.filter((item) => item.status === 'pending')
+  if (pendingItems.length === 0) return data
+
+  let cashDelta = 0
+  let depositDelta = 0
+  let withdrawalDelta = 0
+  const customerDeltas = new Map()
+  const schemeDeltas = new Map()
+
+  for (const item of pendingItems) {
+    const { customerId, schemeId, amount, type, mode } = item.payload || {}
+    const amt = Number(amount) || 0
+    if (!amt) continue
+    const signed = type === 'D' ? amt : -amt
+
+    customerDeltas.set(customerId, (customerDeltas.get(customerId) || 0) + signed)
+    if (schemeId) {
+      const key = `${customerId}:${schemeId}`
+      schemeDeltas.set(key, (schemeDeltas.get(key) || 0) + signed)
+    }
+    if (type === 'D') {
+      depositDelta += amt
+      if (mode === 'C') cashDelta += amt
+    } else if (type === 'W') {
+      withdrawalDelta += amt
+      if (mode === 'C') cashDelta -= amt
+    }
+  }
+
+  const customers = (data.customers || []).map((c) => {
+    const cId = String(c._id)
+    const cDelta = customerDeltas.get(cId) || 0
+    if (!cDelta && (!c.enrolledSchemes || c.enrolledSchemes.length === 0)) return c
+    const enrolledSchemes = (c.enrolledSchemes || []).map((s) => {
+      const sId = String(s.schemeId || s._id)
+      const sDelta = schemeDeltas.get(`${cId}:${sId}`) || 0
+      if (!sDelta) return s
+      return {
+        ...s,
+        balance: Math.max(Number(s.balance || 0) + sDelta, 0),
+      }
+    })
+    return {
+      ...c,
+      balance: Math.max(Number(c.balance || 0) + cDelta, 0),
+      totalBalance:
+        c.totalBalance != null
+          ? Math.max(Number(c.totalBalance) + cDelta, 0)
+          : undefined,
+      enrolledSchemes,
+    }
+  })
+
+  const offlineTodayRows = pendingItems.map((item) => ({
+    _id: `offline-${item.clientTxId}`,
+    receiptNo: `OFFLINE-${item.clientTxId.slice(0, 8).toUpperCase()}`,
+    customerId: item.payload.customerId,
+    customer: item.meta?.customerName || 'Customer',
+    shopName: item.meta?.shopName || '',
+    accountNo: item.meta?.accountNo || '',
+    scheme: item.meta?.schemeName || '',
+    amount: Number(item.payload.amount),
+    type: item.payload.type,
+    mode: item.payload.mode,
+    statusCode: 'P',
+    status: 'Pending Sync',
+    at: item.payload.transactTime || item.createdAt,
+    isOfflinePending: true,
+  }))
+
+  return {
+    ...data,
+    customers,
+    todayTransactions: [...offlineTodayRows.reverse(), ...(data.todayTransactions || [])],
+    agent: data.agent
+      ? {
+          ...data.agent,
+          cashInHand: Math.max(Number(data.agent.cashInHand || 0) + cashDelta, 0),
+          todayDeposits: Number(data.agent.todayDeposits || 0) + depositDelta,
+          todayWithdrawals: Number(data.agent.todayWithdrawals || 0) + withdrawalDelta,
+        }
+      : data.agent,
+  }
+}
+
+let activeSyncPromise = null
+
+export async function syncOfflineTransactions(user, submitFn) {
+  if (activeSyncPromise) return activeSyncPromise
+  activeSyncPromise = (async () => {
+    const items = await listOfflineTransactions(user)
+    const pending = items.filter((item) => item.status === 'pending')
+    let syncedCount = 0
+    let failedCount = 0
+
+    for (const item of pending) {
+      try {
+        await submitFn(item.payload)
+        await removeOfflineTransaction(item.clientTxId)
+        syncedCount += 1
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Sync failed'
+        if ((typeof navigator !== 'undefined' && !navigator.onLine) || msg === 'Server unreachable') {
+          const remaining = (await listOfflineTransactions(user)).filter((i) => i.status === 'pending').length
+          return { syncedCount, failedCount, remainingCount: remaining, stoppedOffline: true }
+        }
+        if (err?.status === 401) {
+          const remaining = (await listOfflineTransactions(user)).filter((i) => i.status === 'pending').length
+          return { syncedCount, failedCount, remainingCount: remaining, authRequired: true }
+        }
+        await updateOfflineTransaction(item.clientTxId, {
+          status: 'failed',
+          errorMessage: msg,
+        })
+        failedCount += 1
+      }
+    }
+
+    const remaining = (await listOfflineTransactions(user)).filter((i) => i.status === 'pending').length
+    return { syncedCount, failedCount, remainingCount: remaining, stoppedOffline: false }
+  })()
+
+  try {
+    return await activeSyncPromise
+  } finally {
+    activeSyncPromise = null
+  }
+}

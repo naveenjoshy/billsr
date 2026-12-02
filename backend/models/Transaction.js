@@ -23,7 +23,8 @@ const TransactionSchema = new mongoose.Schema({
   collect_date: { type: Date, required: true, default: Date.now },
   // [pending]: not yet covered by a confirmed handover; [handed_over]: included in handover_id
   handover_status: { type: String, enum: ['pending', 'handed_over'], default: 'pending', required: true },
-  handover_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Handover', default: null }
+  handover_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Handover', default: null },
+  client_tx_id: { type: String }
 }, {
   timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' }
 });
@@ -36,5 +37,6 @@ TransactionSchema.index({ agent_id: 1, transaction_status: 1 });
 TransactionSchema.index({ scheme_id: 1 });
 TransactionSchema.index({ transact_mode: 1 });
 TransactionSchema.index({ agent_id: 1, handover_status: 1, collect_date: 1 });
+TransactionSchema.index({ agent_id: 1, client_tx_id: 1 }, { unique: true, sparse: true });
 
 export const Transaction = mongoose.model('Transaction', TransactionSchema);
