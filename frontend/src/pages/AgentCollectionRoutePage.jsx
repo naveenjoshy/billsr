@@ -18,6 +18,7 @@ export default function AgentCollectionRoutePage({
   const [isLoading, setIsLoading] = useState(true)
   const [isBusy, setIsBusy] = useState(false)
   const [selectedRouteId, setSelectedRouteId] = usePersistedRouteId(user)
+  const [createModalOpen, setCreateModalOpen] = useState(false)
   const [newName, setNewName] = useState('')
   const [newDescription, setNewDescription] = useState('')
 
@@ -86,6 +87,7 @@ export default function AgentCollectionRoutePage({
       setNewName('')
       setNewDescription('')
       setSelectedRouteId(res.route._id)
+      setCreateModalOpen(false)
       await reload()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Unable to create route.', 'Route Error')
@@ -105,47 +107,31 @@ export default function AgentCollectionRoutePage({
           ) : (
             <>
               <section className="route-card">
-                <h2 className="route-card-title">Create Route</h2>
-                <form className="route-form" onSubmit={handleCreateRoute}>
-                  <input
-                    type="text"
-                    placeholder="Route name"
-                    value={newName}
-                    maxLength={80}
-                    onChange={(e) => setNewName(e.target.value)}
-                    aria-label="Route name"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Description (optional)"
-                    value={newDescription}
-                    maxLength={200}
-                    onChange={(e) => setNewDescription(e.target.value)}
-                    aria-label="Route description"
-                  />
-                  <button type="submit" className="route-primary-btn" disabled={isBusy}>
-                    Create Route
+                <div className="route-head-row">
+                  <h2 className="route-card-title">My Routes</h2>
+                  <button
+                    type="button"
+                    className="route-primary-btn route-new-btn"
+                    onClick={() => setCreateModalOpen(true)}
+                  >
+                    + Create Route
                   </button>
-                </form>
-              </section>
-
-              <section className="route-card">
-                <h2 className="route-card-title">My Routes</h2>
+                </div>
                 {routes.length === 0 ? (
-                  <p className="route-empty">No routes yet. Create your first route above.</p>
+                  <p className="route-empty">No routes yet. Tap &ldquo;+ Create Route&rdquo; to add your first route.</p>
                 ) : (
-                  <div className="route-chip-list">
+                  <select
+                    className="route-select"
+                    value={selectedRoute?._id || ''}
+                    onChange={(e) => setSelectedRouteId(e.target.value)}
+                    aria-label="Select route"
+                  >
                     {routes.map((r) => (
-                      <button
-                        key={r._id}
-                        type="button"
-                        className={`route-chip ${r._id === selectedRoute?._id ? 'is-active' : ''}`}
-                        onClick={() => setSelectedRouteId(r._id)}
-                      >
-                        {r.name} <span className="route-chip-count">{r.customerIds.length}</span>
-                      </button>
+                      <option key={r._id} value={r._id}>
+                        {r.name} ({r.customerIds.length})
+                      </option>
                     ))}
-                  </div>
+                  </select>
                 )}
               </section>
 
@@ -242,6 +228,70 @@ export default function AgentCollectionRoutePage({
           onNavigateRoutes={() => { }}
           onNavigateLedger={onNavigateLedger}
         />
+
+        {createModalOpen && (
+          <div
+            className="route-modal-backdrop"
+            onClick={() => {
+              if (!isBusy) setCreateModalOpen(false)
+            }}
+          >
+            <div
+              className="route-modal-card"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="create-route-title"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="route-modal-header">
+                <h3 id="create-route-title">Create Route</h3>
+                <button
+                  type="button"
+                  className="route-modal-close"
+                  aria-label="Close create route modal"
+                  disabled={isBusy}
+                  onClick={() => setCreateModalOpen(false)}
+                >
+                  ✕
+                </button>
+              </div>
+              <form className="route-form" onSubmit={handleCreateRoute}>
+                <label className="route-modal-label" htmlFor="new-route-name">Route Name</label>
+                <input
+                  id="new-route-name"
+                  type="text"
+                  placeholder="Enter route name"
+                  value={newName}
+                  maxLength={80}
+                  onChange={(e) => setNewName(e.target.value)}
+                  required
+                />
+                <label className="route-modal-label" htmlFor="new-route-desc">Description</label>
+                <input
+                  id="new-route-desc"
+                  type="text"
+                  placeholder="Description (optional)"
+                  value={newDescription}
+                  maxLength={200}
+                  onChange={(e) => setNewDescription(e.target.value)}
+                />
+                <div className="route-modal-actions">
+                  <button
+                    type="button"
+                    className="route-secondary-btn"
+                    disabled={isBusy}
+                    onClick={() => setCreateModalOpen(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" className="route-primary-btn" disabled={isBusy}>
+                    {isBusy ? 'Saving…' : 'Save'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
