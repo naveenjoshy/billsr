@@ -13,6 +13,7 @@ import { normalizePhoneDigits, toStoredPhone, validatePhone } from '../utils/val
 import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
 import { CUSTOMER_CATEGORIES, DEFAULT_CUSTOMER_CATEGORY } from '../constants/customerCategories'
+import { ACCOUNT_NO_PATTERN } from '../constants/accountNo'
 import './AgentCustomersPage.css'
 import '../styles/thermal-print.css'
 
@@ -212,7 +213,7 @@ export default function AgentCustomersPage({
   // Save Edit Customer
   const handleSaveEdit = async (e) => {
     if (e) e.preventDefault()
-    if (!/^[A-Za-z0-9-]{1,20}$/.test(editAccountNo.trim())) {
+    if (!ACCOUNT_NO_PATTERN.test(editAccountNo.trim())) {
       toast.error('Account Number is required (1–20 letters, digits, or hyphens).', 'Validation Error')
       return
     }

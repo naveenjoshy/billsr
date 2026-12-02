@@ -8,6 +8,7 @@ import PhoneInput from '../components/PhoneInput'
 import EmailOtpVerify from '../components/EmailOtpVerify'
 import { uploadPhoto, validateImageFile } from '../services/uploadService'
 import { CUSTOMER_CATEGORIES, DEFAULT_CUSTOMER_CATEGORY } from '../constants/customerCategories'
+import { ACCOUNT_NO_PATTERN } from '../constants/accountNo'
 import './AgentCustomerOnboardingPage.css'
 import '../styles/thermal-print.css'
 
@@ -198,7 +199,7 @@ export default function AgentCustomerOnboardingPage({
     if (phoneErr) nextErrors.phone = phoneErr
     if (!shopName.trim()) nextErrors.shopName = 'Business / Shop Name is required.'
     if (!address.trim()) nextErrors.address = 'Customer Address is required.'
-    if (!/^[A-Za-z0-9-]{1,20}$/.test(accountNo.trim())) nextErrors.accountNo = 'Account Number is required (1-20 letters, digits or hyphens).'
+    if (!ACCOUNT_NO_PATTERN.test(accountNo.trim())) nextErrors.accountNo = 'Account Number is required (1-20 letters, digits or hyphens).'
 
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors)

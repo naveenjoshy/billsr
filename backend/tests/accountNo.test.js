@@ -1,8 +1,15 @@
 import { describe, it, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
-import { checkAccountNo } from '../utils/accountNo.js'
+import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
 import { Customer } from '../models/Customer.js'
+
+function fakeRes() {
+  const res = { statusCode: null, body: null }
+  res.status = (code) => ((res.statusCode = code), res)
+  res.json = (body) => ((res.body = body), res)
+  return res
+}
 
 describe('checkAccountNo', () => {
   afterEach((t) => t.mock.restoreAll())
@@ -24,5 +31,22 @@ describe('checkAccountNo', () => {
     t.mock.method(Customer, 'findOne', () => ({ lean: async () => null }))
     const res = await checkAccountNo('  ACC-2 ', { currentAccountNo: 'OLD', customerId: new mongoose.Types.ObjectId() })
     assert.equal(res.value, 'ACC-2')
+  })
+})
+
+describe('sendIfDuplicateAccount', () => {
+  it('answers 409 for a duplicate account_no key error', () => {
+    const res = fakeRes()
+    const handled = sendIfDuplicateAccount({ code: 11000, keyPattern: { account_no: 1 } }, res)
+    assert.equal(handled, true)
+    assert.equal(res.statusCode, 409)
+    assert.match(res.body.message, /already assigned/)
+  })
+
+  it('leaves other errors alone', () => {
+    const res = fakeRes()
+    assert.equal(sendIfDuplicateAccount({ code: 11000, keyPattern: { receipt_no: 1 } }, res), false)
+    assert.equal(sendIfDuplicateAccount(new Error('boom'), res), false)
+    assert.equal(res.statusCode, null)
   })
 })

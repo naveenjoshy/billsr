@@ -4,6 +4,7 @@ import BankPagination from '../components/BankPagination'
 import { initials, money } from '../components/bankShellUtils'
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import { CUSTOMER_CATEGORIES, DEFAULT_CUSTOMER_CATEGORY } from '../constants/customerCategories'
+import { ACCOUNT_NO_PATTERN } from '../constants/accountNo'
 import {
   getBankCustomers,
   updateBankCustomer,
@@ -382,7 +383,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
   const handleSaveEdit = async (e) => {
     e.preventDefault()
     if (!editingCustomer) return
-    if (!/^[A-Za-z0-9-]{1,20}$/.test(editAccountNo.trim())) {
+    if (!ACCOUNT_NO_PATTERN.test(editAccountNo.trim())) {
       toast.error('Account Number is required (1–20 letters, digits, or hyphens).', 'Validation Error')
       return
     }

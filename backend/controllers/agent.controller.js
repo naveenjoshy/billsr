@@ -13,7 +13,7 @@ import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { roundMoney, startsNewCycle, computeReportOpening } from '../utils/schemeOpening.js'
 import { toLatLng } from '../utils/geo.js'
-import { checkAccountNo } from '../utils/accountNo.js'
+import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
 import { deletePhotoIfReplaced, getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
@@ -1596,9 +1596,7 @@ export async function updateAgentCustomer(req, res) {
       },
     })
   } catch (error) {
-    if (error?.code === 11000 && error.keyPattern?.account_no) {
-      return res.status(HTTP_STATUS.CONFLICT).json({ message: 'That account number is already assigned to another customer.' })
-    }
+    if (sendIfDuplicateAccount(error, res)) return
     console.error('updateAgentCustomer error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to submit customer updates.' })
   }

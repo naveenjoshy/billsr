@@ -12,7 +12,7 @@ import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { applyEntry, roundMoney, startsNewCycle, computeReportOpening } from '../utils/schemeOpening.js'
 import { toLatLng } from '../utils/geo.js'
-import { checkAccountNo } from '../utils/accountNo.js'
+import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
 import { deletePhotoIfReplaced, getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { withTxLock } from '../utils/txLock.js'
@@ -2251,9 +2251,7 @@ export async function approveCustomerUpdate(req, res) {
 
     res.json({ message: 'Customer profile updates approved and committed.', customer })
   } catch (error) {
-    if (error?.code === 11000 && error.keyPattern?.account_no) {
-      return res.status(HTTP_STATUS.CONFLICT).json({ message: 'That account number is already assigned to another customer.' })
-    }
+    if (sendIfDuplicateAccount(error, res)) return
     console.error('approveCustomerUpdate error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Failed to approve customer updates' })
   }
@@ -2492,9 +2490,7 @@ export async function updateBankCustomer(req, res) {
 
     res.json({ message: 'Customer details updated successfully.', customer })
   } catch (error) {
-    if (error?.code === 11000 && error.keyPattern?.account_no) {
-      return res.status(HTTP_STATUS.CONFLICT).json({ message: 'That account number is already assigned to another customer.' })
-    }
+    if (sendIfDuplicateAccount(error, res)) return
     console.error('updateBankCustomer error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Failed to update customer details' })
   }
