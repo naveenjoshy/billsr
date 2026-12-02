@@ -7,6 +7,7 @@ import {
   deleteScheme,
   getAuditEvents,
   getBankCustomerTransactionReport,
+  listAgents,
 } from '../controllers/bank.controller.js'
 import {
   getCustomerTransactionReport,
@@ -235,5 +236,59 @@ describe('cross-user ownership isolation', () => {
     assert.equal(res.body.events.length, 1)
     assert.equal(res.body.events[0].description, 'Bank A agent updated')
     assert.equal(res.body.events.some((e) => e.description.includes('Bank B')), false)
+  })
+
+  it('excludes other banks audit events in listAgents', async (t) => {
+    const bankAUserId = new mongoose.Types.ObjectId().toString()
+    const bankAId = new mongoose.Types.ObjectId()
+    const bankBId = new mongoose.Types.ObjectId()
+
+    const allAuditLogs = [
+      {
+        _id: new mongoose.Types.ObjectId(),
+        bank_id: bankAId,
+        collection_name: 'agents',
+        document_id: new mongoose.Types.ObjectId(),
+        description: 'Bank A agent updated',
+        action: 'UPDATE',
+        updated_date: new Date('2026-01-02T10:00:00Z'),
+      },
+      {
+        _id: new mongoose.Types.ObjectId(),
+        bank_id: bankBId,
+        collection_name: 'agents',
+        document_id: new mongoose.Types.ObjectId(),
+        description: 'Bank B secret staff event',
+        action: 'SUSPEND',
+        updated_date: new Date('2026-01-02T11:00:00Z'),
+      },
+    ]
+
+    t.mock.method(Bank, 'findOne', () =>
+      makeChainableQuery({
+        _id: bankAId,
+        user_id: bankAUserId,
+        bank_name: 'Bank A',
+        license_expiry: new Date(Date.now() + 30 * 86400000),
+      }),
+    )
+    t.mock.method(Agent, 'find', () => makeChainableQuery([]))
+    t.mock.method(Transaction, 'find', () => makeChainableQuery([]))
+    t.mock.method(AuditLog, 'find', (filter) => {
+      const matched = allAuditLogs.filter(
+        (log) =>
+          String(log.bank_id) === String(filter.bank_id) &&
+          (!filter.collection_name?.$in || filter.collection_name.$in.includes(log.collection_name)),
+      )
+      return makeChainableQuery(matched)
+    })
+
+    const res = createMockRes()
+    await listAgents({ auth: { sub: bankAUserId }, query: { date: '2026-01-02' } }, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.body.auditEvents.length, 1)
+    assert.equal(res.body.auditEvents[0].description, 'Bank A agent updated')
+    assert.equal(res.body.auditEvents.some((e) => e.description.includes('Bank B')), false)
   })
 })
