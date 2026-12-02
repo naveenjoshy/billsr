@@ -32,7 +32,7 @@ async function acquireDistributedLock(key, owner, { leaseMs, waitTimeoutMs, retr
       // E11000 means another process holds a non-expired lease for this key.
       if (err?.code !== 11000) throw err
       if (Date.now() >= deadline) {
-        throw new Error(`Timed out waiting for transaction lock: ${key}`)
+        throw new Error(`Timed out waiting for transaction lock: ${key}`, { cause: err })
       }
       await sleep(retryDelayMs)
     }
@@ -57,6 +57,7 @@ export async function withTxLock(
     throw new Error('Database connection is not ready to acquire transaction lock')
   }
 
+  const deadline = Date.now() + waitTimeoutMs
   const prev = localLocks.get(key) || Promise.resolve()
   let releaseLocal
   const next = new Promise((resolve) => {
@@ -64,30 +65,52 @@ export async function withTxLock(
   })
   const queued = prev.then(() => next)
   localLocks.set(key, queued)
-  await prev
-
-  const owner = crypto.randomBytes(16).toString('hex')
-  let acquired = false
-  let renewTimer = null
 
   try {
-    await acquireDistributedLock(key, owner, { leaseMs, waitTimeoutMs, retryDelayMs })
-    acquired = true
-    const renewEveryMs = Math.max(Math.floor(leaseMs / 2), 1000)
-    renewTimer = setInterval(() => {
-      const now = new Date()
-      TxLock.updateOne(
-        { _id: key, owner },
-        { $set: { expires_at: new Date(now.getTime() + leaseMs) } },
-      ).catch(() => null)
-    }, renewEveryMs)
-    if (typeof renewTimer.unref === 'function') renewTimer.unref()
-    return await fn()
-  } finally {
-    if (renewTimer) clearInterval(renewTimer)
-    if (acquired) {
-      await TxLock.deleteOne({ _id: key, owner }).catch(() => null)
+    let waitTimer
+    try {
+      await Promise.race([
+        prev,
+        new Promise((_, reject) => {
+          waitTimer = setTimeout(() => {
+            reject(new Error(`Timed out waiting for transaction lock: ${key}`))
+          }, waitTimeoutMs)
+          if (typeof waitTimer.unref === 'function') waitTimer.unref()
+        }),
+      ])
+    } finally {
+      clearTimeout(waitTimer)
     }
+
+    const remainingWaitMs = Math.max(deadline - Date.now(), 0)
+    const owner = crypto.randomBytes(16).toString('hex')
+    let acquired = false
+    let renewTimer = null
+
+    try {
+      await acquireDistributedLock(key, owner, {
+        leaseMs,
+        waitTimeoutMs: remainingWaitMs,
+        retryDelayMs,
+      })
+      acquired = true
+      const renewEveryMs = Math.max(Math.floor(leaseMs / 2), 1000)
+      renewTimer = setInterval(() => {
+        const now = new Date()
+        TxLock.updateOne(
+          { _id: key, owner },
+          { $set: { expires_at: new Date(now.getTime() + leaseMs) } },
+        ).catch(() => null)
+      }, renewEveryMs)
+      if (typeof renewTimer.unref === 'function') renewTimer.unref()
+      return await fn()
+    } finally {
+      if (renewTimer) clearInterval(renewTimer)
+      if (acquired) {
+        await TxLock.deleteOne({ _id: key, owner }).catch(() => null)
+      }
+    }
+  } finally {
     releaseLocal()
     if (localLocks.get(key) === queued) {
       localLocks.delete(key)

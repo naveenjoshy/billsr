@@ -1,6 +1,6 @@
 # Billsr — Daily Collection Management System
 
-Billsr is a financial operations platform engineered for banks, co-operative credit societies, and micro-finance institutions. It automates and streamlines daily field collections (Pigmy / Daily Deposit schemes), manages collection agents, enforces cash-in-hand limits, and provides real-time transaction reconciliation with thermal receipt printing.
+Billsr is a financial operations platform engineered for banks, co-operative credit societies, and micro-finance institutions. It automates and streamlines daily field collections (Pigmy / Daily Deposit schemes), manages collection agents, flags agents who go over their cash-in-hand limits (the bank and the agent are alerted; collections are still accepted), and provides real-time transaction reconciliation with thermal receipt printing.
 
 ---
 
@@ -46,8 +46,7 @@ Billsr is a financial operations platform engineered for banks, co-operative cre
 │   ├── models/             # Mongoose schemas (User, Bank, Agent, Scheme, Transaction, AuditLog)
 │   ├── routes/             # Express API routing modules
 │   ├── scripts/            # Database seed and maintenance utilities
-│   ├── server.js           # Server bootstrap and graceful shutdown
-│   ├── app.js              # Express app definition
+│   ├── server.js           # Express app definition, server bootstrap, and graceful shutdown
 │   └── .env.example        # Environment variables template
 ├── docs/                   # Engineering specifications, PRD, TRD, and schemas
 │   ├── Bank_Collection_PRD_v3.md

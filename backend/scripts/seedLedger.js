@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import mongoose from 'mongoose'
 import dotenv from 'dotenv'
@@ -17,7 +18,30 @@ const envPath = fs.existsSync('.env.local')
     : '.env'
 dotenv.config({ path: envPath })
 
+function assertSafeSeedEnvironment() {
+  if (process.env.NODE_ENV !== 'development') {
+    console.error('Refusing to run seedLedger: NODE_ENV must be "development".')
+    process.exit(1)
+  }
+  const dbName =
+    process.env.MONGODB_DB ||
+    (() => {
+      try {
+        return new URL(process.env.MONGODB_URI || '').pathname.replace(/^\//, '')
+      } catch {
+        return ''
+      }
+    })()
+  if (!dbName || !/(^|[-_])(test|dev|local|sandbox)([-_]|$)/i.test(dbName)) {
+    console.error(
+      `Refusing to run seedLedger against non-test database "${dbName || '<unset>'}". Set MONGODB_DB to a test/dev/local database name.`,
+    )
+    process.exit(1)
+  }
+}
+
 async function seed() {
+  assertSafeSeedEnvironment()
   try {
     await mongoose.connect(process.env.MONGODB_URI, { dbName: process.env.MONGODB_DB })
     console.log('Connected to MongoDB')
@@ -80,14 +104,16 @@ async function seed() {
     for (const def of agentDefs) {
       let user = await User.findOne({ userID: def.userID })
       if (!user) {
+        const randomPassword = `${crypto.randomBytes(12).toString('base64url')}A1!`
         user = await User.create({
           userID: def.userID,
           name: def.name,
           email: def.email,
-          password_hash: await bcrypt.hash('Agent@1234', 10),
+          password_hash: await bcrypt.hash(randomPassword, 10),
           role: 'Agent',
           is_active: true,
         })
+        console.log(`Created dev agent ${def.userID} with temporary password: ${randomPassword}`)
       }
       let agent = await Agent.findOne({ user_id: user._id, bank_id: bank._id })
       if (!agent) {

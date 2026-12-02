@@ -25,19 +25,6 @@ export function sanitizeDeep(value, keyName = '') {
   return value
 }
 
-export function sanitizeQueryMiddleware(req, _res, next) {
-  if (req.query && typeof req.query === 'object') {
-    for (const key of Object.keys(req.query)) {
-      if (OBJECT_KEYS_DENIED.test(key)) {
-        delete req.query[key]
-      } else {
-        req.query[key] = sanitizeDeep(req.query[key], key)
-      }
-    }
-  }
-  return next()
-}
-
 function matchesType(value, type) {
   switch (type) {
     case 'string':

@@ -190,6 +190,16 @@ describe('session management', () => {
     }
 
     t.mock.method(User, 'findOne', async () => userDoc)
+    t.mock.method(User, 'findOneAndUpdate', async (_filter, update) => {
+      if (update?.$inc?.failed_login_attempts) {
+        userDoc.failed_login_attempts += update.$inc.failed_login_attempts
+      }
+      return userDoc
+    })
+    t.mock.method(User, 'updateOne', async (_filter, update) => {
+      if (update?.$set) Object.assign(userDoc, update.$set)
+      return { modifiedCount: 1 }
+    })
     t.mock.method(OtpChallenge, 'findOne', () => ({
       sort() { return this },
       lean: async () => null,
@@ -328,6 +338,16 @@ describe('session management', () => {
     }
 
     t.mock.method(User, 'findOne', async () => userDoc)
+    t.mock.method(User, 'findOneAndUpdate', async (_filter, update) => {
+      if (update?.$inc?.failed_login_attempts) {
+        userDoc.failed_login_attempts += update.$inc.failed_login_attempts
+      }
+      return userDoc
+    })
+    t.mock.method(User, 'updateOne', async (_filter, update) => {
+      if (update?.$set) Object.assign(userDoc, update.$set)
+      return { modifiedCount: 1 }
+    })
     t.mock.method(OtpChallenge, 'findOne', () => ({ sort: async () => freshChallenge }))
     const deleteChallengeMock = t.mock.method(OtpChallenge, 'deleteOne', async () => ({ deletedCount: 1 }))
     const createChallengeMock = t.mock.method(OtpChallenge, 'create', async (doc) => doc)
@@ -377,6 +397,16 @@ describe('session management', () => {
     }
 
     t.mock.method(User, 'findOne', async () => userDoc)
+    t.mock.method(User, 'findOneAndUpdate', async (_filter, update) => {
+      if (update?.$inc?.failed_login_attempts) {
+        userDoc.failed_login_attempts += update.$inc.failed_login_attempts
+      }
+      return userDoc
+    })
+    t.mock.method(User, 'updateOne', async (_filter, update) => {
+      if (update?.$set) Object.assign(userDoc, update.$set)
+      return { modifiedCount: 1 }
+    })
 
     // 5th wrong password triggers per-account 429 lockout
     const failRes = createMockRes()

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { getHandoverSummary, confirmHandover } from '../services/agentService'
+import { getHandoverSummary, confirmHandover, createAgentTransaction } from '../services/agentService'
+import { syncOfflineTransactions } from '../utils/offlineCollections'
 import AgentHeader from '../components/AgentHeader'
 import AgentBottomNav from '../components/AgentBottomNav'
 import { useToast } from '../context/ToastContext'
@@ -142,6 +143,17 @@ export default function AgentHandoverPage({
     if (!confirmed) {
       setConfirming(true)
       try {
+        // Upload offline collections first: the server closes the day at confirm time, so a later upload would be refused.
+        const { remainingCount = 0 } = await syncOfflineTransactions(user, createAgentTransaction)
+        if (remainingCount > 0) {
+          toast.error(
+            `${remainingCount} offline collection${remainingCount > 1 ? 's are' : ' is'} not uploaded yet. Wait for the upload, then confirm.`,
+            'Handover',
+            5000,
+          )
+          setConfirming(false)
+          return
+        }
         await confirmHandover(fromDate, toDate)
         setConfirmed(true)
         // Reload summary so the saved handover appears in history.

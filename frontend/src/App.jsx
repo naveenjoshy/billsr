@@ -18,6 +18,7 @@ const BankHandoverSummaryPage = lazy(() => import('./pages/BankHandoverSummaryPa
 const BankCustomersPage = lazy(() => import('./pages/BankCustomersPage'))
 const AgentHomePage = lazy(() => import('./pages/AgentHomePage'))
 import { UserUpdateContext } from './context/UserUpdateContext'
+import { clearAgentSnapshots } from './utils/offlineCollections'
 import './App.css'
 
 function App() {
@@ -44,6 +45,7 @@ function App() {
   }, [dispatch])
 
   const handleLoggedOut = useCallback(() => {
+    clearAgentSnapshots()
     dispatch(resetBankNavigation())
     dispatch(loggedOut())
   }, [dispatch])

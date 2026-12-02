@@ -322,25 +322,31 @@ export async function listTransactions(req, res) {
 
     if (search) {
       const pattern = new RegExp(escapeRegex(search), 'i')
-      const [matchedCustomers, matchedUsers] = await Promise.all([
+      const [matchedCustomers, bankAgentRows] = await Promise.all([
         Customer.find({
           bank_id: bank._id,
           $or: [{ name: pattern }, { shop_name: pattern }],
         }).select('_id').lean(),
-        User.find({
-          $or: [{ name: pattern }, { userID: pattern }],
-        }).select('_id').lean(),
+        Agent.find({ bank_id: bank._id }).select('_id user_id').lean(),
       ])
 
-      const matchedAgents = await Agent.find({
-        bank_id: bank._id,
-        user_id: { $in: matchedUsers.map((u) => u._id) },
-      }).select('_id').lean()
+      const bankUserIds = bankAgentRows.map((a) => a.user_id).filter(Boolean)
+      const matchedUsers = bankUserIds.length
+        ? await User.find({
+            _id: { $in: bankUserIds },
+            $or: [{ name: pattern }, { userID: pattern }],
+          }).select('_id').lean()
+        : []
+
+      const matchedUserIdSet = new Set(matchedUsers.map((u) => String(u._id)))
+      const matchedAgentIds = bankAgentRows
+        .filter((a) => matchedUserIdSet.has(String(a.user_id)))
+        .map((a) => a._id)
 
       filter.$or = [
         { receipt_no: pattern },
         { customer_id: { $in: matchedCustomers.map((c) => c._id) } },
-        { agent_id: { $in: matchedAgents.map((a) => a._id) } },
+        { agent_id: { $in: matchedAgentIds } },
       ]
     }
 

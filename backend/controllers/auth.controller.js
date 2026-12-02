@@ -27,6 +27,8 @@ import {
 const ACCESS_COOKIE = 'accessToken'
 const REFRESH_COOKIE = 'refreshToken'
 const REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+// Valid 60-char bcrypt hash used when no user matches so login timing stays uniform.
+const DUMMY_PASSWORD_HASH = '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'
 const MAX_FAILED_LOGINS = 5
 const LOGIN_LOCKOUT_MS = 15 * 60 * 1000
 
@@ -189,27 +191,40 @@ export async function login(req, res) {
     ],
   })
   if (user?.login_locked_until) {
-    if (new Date(user.login_locked_until) > new Date()) {
+    const now = new Date()
+    if (new Date(user.login_locked_until) > now) {
       return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
         message: 'Too many failed login attempts. Please try again later.',
       })
     }
+    await User.updateOne(
+      { _id: user._id, login_locked_until: { $lte: now } },
+      { $set: { failed_login_attempts: 0, login_locked_until: null } },
+    )
     user.failed_login_attempts = 0
     user.login_locked_until = null
   }
 
-  const ok = user && user.is_active && (await bcrypt.compare(password, user.password_hash))
+  const hashMatches = await bcrypt.compare(password, user?.password_hash || DUMMY_PASSWORD_HASH)
+  const ok = Boolean(user && user.is_active && hashMatches)
   if (!ok) {
     if (user && user.is_active) {
-      user.failed_login_attempts = (user.failed_login_attempts || 0) + 1
-      if (user.failed_login_attempts >= MAX_FAILED_LOGINS) {
-        user.login_locked_until = new Date(Date.now() + LOGIN_LOCKOUT_MS)
-        await user.save()
+      const updated = await User.findOneAndUpdate(
+        { _id: user._id },
+        { $inc: { failed_login_attempts: 1 } },
+        { new: true },
+      )
+      const attempts = updated?.failed_login_attempts ?? 0
+      if (attempts >= MAX_FAILED_LOGINS) {
+        const lockedUntil = new Date(Date.now() + LOGIN_LOCKOUT_MS)
+        await User.updateOne(
+          { _id: user._id },
+          { $set: { login_locked_until: lockedUntil } },
+        )
         return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
           message: 'Too many failed login attempts. Please try again later.',
         })
       }
-      await user.save()
     }
     return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.INVALID_CREDENTIALS })
   }

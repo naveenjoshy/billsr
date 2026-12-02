@@ -92,4 +92,25 @@ describe('distributed withTxLock', () => {
       /Database connection is not ready/,
     )
   })
+
+  it('times out waiting on the in-process queue if an earlier holder hangs', async (t) => {
+    setConnectionReadyState(1)
+    t.mock.method(TxLock, 'findOneAndUpdate', async () => ({ _id: 'cust5_sch5' }))
+    t.mock.method(TxLock, 'deleteOne', async () => ({ deletedCount: 1 }))
+
+    let releaseFirst
+    const firstDone = new Promise((resolve) => {
+      releaseFirst = resolve
+    })
+
+    const first = withTxLock('cust5_sch5', () => firstDone, { waitTimeoutMs: 500 })
+
+    await assert.rejects(
+      () => withTxLock('cust5_sch5', async () => 'never', { waitTimeoutMs: 25 }),
+      /Timed out waiting for transaction lock: cust5_sch5/,
+    )
+
+    releaseFirst('ok')
+    assert.equal(await first, 'ok')
+  })
 })

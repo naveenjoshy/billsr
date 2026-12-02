@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { logoutUser, updateProfile } from '../services/authService'
+import { createAgentTransaction } from '../services/agentService'
+import { syncOfflineTransactions } from '../utils/offlineCollections'
+import { useToast } from '../context/ToastContext'
 import { validateEmail, validateName } from '../utils/validators'
 import { useTheme } from '../context/ThemeContext'
 import EmailOtpVerify from './EmailOtpVerify'
@@ -224,6 +227,7 @@ export default function UserMenu({ user, title, subtitle, onUserUpdated, onLogge
   const [error, setError] = useState('')
   const rootRef = useRef(null)
   const { theme, toggleTheme } = useTheme()
+  const { toast } = useToast()
 
   const handleThemeToggle = () => {
     toggleTheme()
@@ -246,6 +250,15 @@ export default function UserMenu({ user, title, subtitle, onUserUpdated, onLogge
 
   const logout = async () => {
     try {
+      // Upload saved offline collections while the session is still valid.
+      const { remainingCount = 0 } = await syncOfflineTransactions(user, createAgentTransaction)
+      if (remainingCount > 0) {
+        toast.warning(
+          `${remainingCount} offline collection${remainingCount > 1 ? 's' : ''} not uploaded yet. They will upload the next time you log in on this phone.`,
+          'Not Uploaded',
+          8000,
+        )
+      }
       await logoutUser()
       onLoggedOut()
     } catch (err) {

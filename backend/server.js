@@ -13,7 +13,6 @@ import otpRoutes from './routes/otp.routes.js'
 import fs from 'node:fs';
 import connectDB from './config/db.js';
 import { HTTP_STATUS } from './constants/httpConstants.js';
-import { sanitizeQueryMiddleware } from './middleware/strictBody.js';
 
 // 1. Initialize environmental configurations
 const envPath = fs.existsSync('.env.local')
@@ -31,6 +30,8 @@ if (!process.env.JWT_SECRET) {
 connectDB();
 
 const app = express();
+// Trust the first reverse proxy (load balancer / Nginx / Render / Cloudflare) so rate limiters use the client's IP.
+app.set('trust proxy', 1);
 // Enable Cross-Origin Resource Sharing for your Vite React frontend
 app.use(cors({
   origin: process.env.CLIENT_URL || 'http://localhost:5173',
@@ -46,7 +47,6 @@ if (process.env.NODE_ENV === 'development' || !process.env.NODE_ENV) {
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
-app.use(sanitizeQueryMiddleware);
 
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);

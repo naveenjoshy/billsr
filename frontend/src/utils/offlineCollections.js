@@ -91,6 +91,15 @@ export async function saveAgentHomeSnapshot(user, data) {
   }
 }
 
+// Removes saved agent data on logout. Unsynced collections (outbox) are kept so they can still sync.
+export async function clearAgentSnapshots() {
+  try {
+    await withStore(SNAPSHOT_STORE, 'readwrite', (store) => store.clear())
+  } catch {
+    // Ignore IndexedDB errors in restricted environments
+  }
+}
+
 export async function loadAgentHomeSnapshot(user) {
   const userKey = getOfflineUserKey(user)
   try {
@@ -277,7 +286,9 @@ export async function syncOfflineTransactions(user, submitFn) {
         syncedCount += 1
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Sync failed'
-        if ((typeof navigator !== 'undefined' && !navigator.onLine) || msg === 'Server unreachable') {
+        // Network or server trouble: stop and keep the item pending so it is retried later.
+        const retryLater = msg === 'Server unreachable' || err?.status === 429 || err?.status >= 500
+        if ((typeof navigator !== 'undefined' && !navigator.onLine) || retryLater) {
           const remaining = (await listOfflineTransactions(user)).filter((i) => i.status === 'pending').length
           return { syncedCount, failedCount, remainingCount: remaining, stoppedOffline: true }
         }

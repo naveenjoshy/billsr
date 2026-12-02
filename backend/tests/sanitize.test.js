@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { requireStrictBody, sanitizeQueryMiddleware } from '../middleware/strictBody.js'
+import { requireStrictBody } from '../middleware/strictBody.js'
 
 function createMockRes() {
   return {
@@ -60,23 +60,5 @@ describe('input sanitization middleware', () => {
 
     assert.equal(nextCalled, false)
     assert.equal(res.statusCode, 400)
-  })
-
-  it('sanitizes req.query strings and strips Mongo operator keys', () => {
-    const req = {
-      query: {
-        search: ' <img src=x> test\u0007 ',
-        $where: 'malicious',
-      },
-    }
-    let nextCalled = false
-
-    sanitizeQueryMiddleware(req, {}, () => {
-      nextCalled = true
-    })
-
-    assert.equal(nextCalled, true)
-    assert.equal(req.query.search, 'test')
-    assert.equal('$where' in req.query, false)
   })
 })
