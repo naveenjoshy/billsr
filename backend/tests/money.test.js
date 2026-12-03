@@ -5,6 +5,7 @@ import {
   summarizeHandoverTransactions,
   createAgentTransaction,
   confirmHandover,
+  requestTransactionCancellation,
 } from '../controllers/agent.controller.js'
 import { cancelTransaction } from '../controllers/bank.controller.js'
 import { Agent } from '../models/Agent.js'
@@ -438,9 +439,10 @@ describe('confirmHandover idempotent re-run', () => {
       makeChainableQuery({ _id: new mongoose.Types.ObjectId(), agent_id: agentId, to_date: new Date('2026-01-04T18:29:59.999Z'), requested_to_date: new Date('2026-01-04T23:59:59.999Z'), confirmed_at: new Date('2026-01-04T20:00:00.000Z') }),
     )
     t.mock.method(Transaction, 'updateMany', async () => ({ modifiedCount: 0 }))
-    t.mock.method(Transaction, 'countDocuments', async () => 0)
-    t.mock.method(Transaction, 'find', () =>
-      makeChainableQuery([{ transact_type: 'D', transact_mode: 'C', transact_amt: 500, collect_date: pendingAt }]),
+    t.mock.method(Transaction, 'find', (filter) =>
+      makeChainableQuery(filter.transaction_status === 'P'
+        ? []
+        : [{ transact_type: 'D', transact_mode: 'C', transact_amt: 500, collect_date: pendingAt }]),
     )
     const createHandoverMock = t.mock.method(Handover, 'create', async ([doc]) => [{ _id: new mongoose.Types.ObjectId(), ...doc }])
 
@@ -489,7 +491,6 @@ describe('confirmHandover idempotent re-run', () => {
       throw new Error('Handover.create should not be called on re-run')
     })
     const updateManyMock = t.mock.method(Transaction, 'updateMany', async () => ({ modifiedCount: 2 }))
-    t.mock.method(Transaction, 'countDocuments', async () => 0)
     // No un-handed-over cash after the earlier confirm, so the existing record is returned.
     t.mock.method(Transaction, 'find', () => makeChainableQuery([]))
 
@@ -532,7 +533,11 @@ describe('confirmHandover idempotent re-run', () => {
     }
 
     t.mock.method(Agent, 'findOne', async () => agentDoc)
-    const countMock = t.mock.method(Transaction, 'countDocuments', async () => 2)
+    const findMock = t.mock.method(Transaction, 'find', (filter) =>
+      makeChainableQuery(filter.transaction_status === 'P'
+        ? [{ _id: new mongoose.Types.ObjectId() }, { _id: new mongoose.Types.ObjectId() }]
+        : []),
+    )
     const createHandoverMock = t.mock.method(Handover, 'create', async () => {
       throw new Error('Handover.create should not be called while cancellations are pending')
     })
@@ -547,7 +552,7 @@ describe('confirmHandover idempotent re-run', () => {
 
     assert.equal(res.statusCode, 400)
     assert.match(res.body.message, /pending cancellation approval from the bank/)
-    assert.equal(countMock.mock.calls[0].arguments[0].transaction_status, 'P')
+    assert.equal(findMock.mock.calls[0].arguments[0].transaction_status, 'P')
     assert.equal(createHandoverMock.mock.callCount(), 0)
     assert.equal(updateManyMock.mock.callCount(), 0)
   })
@@ -727,5 +732,38 @@ describe('cancelTransaction rollback', () => {
       $set: { transaction_status: 'P', 'cancellation_info.reviewed_by': null },
     })
     assert.equal(auditMock.mock.callCount(), 0)
+  })
+})
+
+describe('requestTransactionCancellation handover lock', () => {
+  beforeEach((t) => stubDistributedTxLock(t))
+  afterEach((t) => restoreDistributedTxLock(t))
+
+  it('checks and saves the cancellation under the same lock as handover confirm', async (t) => {
+    const userId = new mongoose.Types.ObjectId().toString()
+    const agentId = new mongoose.Types.ObjectId()
+    const transactionId = new mongoose.Types.ObjectId()
+    let saved = false
+
+    t.mock.method(Agent, 'findOne', async () => ({ _id: agentId, bank_id: new mongoose.Types.ObjectId(), user_id: userId }))
+    t.mock.method(Transaction, 'findOne', async () => ({
+      _id: transactionId,
+      receipt_no: 'R1',
+      transaction_status: 'A',
+      handover_status: 'pending',
+      async save() {
+        saved = true
+      },
+    }))
+    t.mock.method(AuditLog, 'create', async () => ({}))
+
+    const req = { auth: { sub: userId }, params: { id: transactionId.toString() }, body: { reason: 'wrong amount' } }
+    const res = createMockRes()
+
+    await requestTransactionCancellation(req, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(saved, true)
+    assert.equal(TxLock.findOneAndUpdate.mock.calls[0].arguments[0]._id, `handover_${agentId}`)
   })
 })

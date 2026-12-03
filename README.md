@@ -207,8 +207,9 @@ For comprehensive product specifications and engineering diagrams, explore the `
 ## Deployment & Scaling Notes
 
 - **Single Backend Process Required:** Run **only one** Node.js backend process (e.g., `pm2 start server.js --name billsr-api` in `fork` mode with `instances: 1`; do **not** use PM2 `cluster` mode or multiple horizontal backend replicas).
-- **Why:** `withTxLock` in `backend/controllers/agent.controller.js` uses an in-memory `Map` mutex to serialize withdrawal balance checks and handover confirmations. Running multiple backend processes gives each process its own lock, which can allow concurrent withdrawals to pass the balance check and overdraw an account.
-- **Future Horizontal Scaling:** Before running multiple backend instances behind a load balancer, replace `withTxLock` with MongoDB multi-document ACID transactions (`session.withTransaction(...)`) backed by a MongoDB Replica Set (or a distributed lock such as Redis).
+- **Why:** The login and OTP rate limiters (`backend/routes/auth.routes.js`, `backend/routes/otp.routes.js`) keep their counts in memory, so each process would count separately.
+- **Transaction lock:** `withTxLock` in `backend/utils/txLock.js` serializes withdrawals, handover confirmations and cancellation requests. It is stored in the database (`TxLock` collection) and works across processes. A small in-process queue sits in front of it to reduce database polling.
+- **Future Horizontal Scaling:** Before running multiple backend instances, move the rate limiters to a shared store (for example Redis). The transaction lock needs no change.
 
 ---
 

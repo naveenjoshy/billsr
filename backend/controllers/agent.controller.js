@@ -867,30 +867,36 @@ export async function requestTransactionCancellation(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Please provide a valid cancellation reason.' })
     }
 
-    const transaction = await Transaction.findOne({ _id: id, agent_id: agent._id })
-    if (!transaction) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Transaction not found or not authorized for this agent.' })
-    }
+    // Same lock as handover confirm, so a request cannot land between the handover's pending check and its snapshot.
+    const outcome = await withTxLock(`handover_${agent._id}`, async () => {
+      const transaction = await Transaction.findOne({ _id: id, agent_id: agent._id })
+      if (!transaction) {
+        return { status: HTTP_STATUS.NOT_FOUND, message: 'Transaction not found or not authorized for this agent.' }
+      }
 
-    if (transaction.transaction_status === 'C') {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'This transaction has already been cancelled.' })
-    }
+      if (transaction.transaction_status === 'C') {
+        return { status: HTTP_STATUS.BAD_REQUEST, message: 'This transaction has already been cancelled.' }
+      }
 
-    if (transaction.transaction_status === 'P') {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Cancellation request is already pending review.' })
-    }
+      if (transaction.transaction_status === 'P') {
+        return { status: HTTP_STATUS.BAD_REQUEST, message: 'Cancellation request is already pending review.' }
+      }
 
-    if (transaction.handover_status === 'handed_over') {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transactions included in a handover cannot be requested for cancellation.' })
-    }
+      if (transaction.handover_status === 'handed_over') {
+        return { status: HTTP_STATUS.BAD_REQUEST, message: 'Transactions included in a handover cannot be requested for cancellation.' }
+      }
 
-    const previousStatus = transaction.transaction_status
-    transaction.transaction_status = 'P'
-    transaction.cancellation_info = {
-      cancellation_reason: reason,
-      reviewed_by: null,
-    }
-    await transaction.save()
+      const previousStatus = transaction.transaction_status
+      transaction.transaction_status = 'P'
+      transaction.cancellation_info = {
+        cancellation_reason: reason,
+        reviewed_by: null,
+      }
+      await transaction.save()
+      return { transaction, previousStatus }
+    })
+    if (outcome.message) return res.status(outcome.status).json({ message: outcome.message })
+    const { transaction, previousStatus } = outcome
 
     await AuditLog.create({
       bank_id: agent.bank_id,
@@ -1808,10 +1814,10 @@ const HANDOVER_HISTORY_LIMIT = 20
  * Transactions not yet covered by a confirmed handover and collected on or before `to`.
  * Legacy rows created before handover_status existed have no field, so match "not handed_over".
  */
-async function findPendingHandoverTransactions(agentId, to, session = null) {
+async function findPendingHandoverTransactions(agentId, to, session = null, transactionStatus = { $ne: 'C' }) {
   return Transaction.find({
     agent_id: agentId,
-    transaction_status: { $ne: 'C' },
+    transaction_status: transactionStatus,
     handover_status: { $ne: 'handed_over' },
     collect_date: { $lte: to },
   })
@@ -1978,13 +1984,8 @@ export async function confirmHandover(req, res) {
     // Serialize confirms per agent so overlap check and snapshot+marking run as one unit.
     const result = await withTxLock(`handover_${agent._id}`, async () => {
       // A cancellation awaiting bank decision could still change the cash total, so block the handover until resolved.
-      const pendingCancelCount = await Transaction.countDocuments({
-        agent_id: agent._id,
-        transaction_status: 'P',
-        handover_status: { $ne: 'handed_over' },
-        collect_date: { $lte: handoverDate },
-      })
-      if (pendingCancelCount > 0) return { pendingCancellation: pendingCancelCount }
+      const pendingCancel = await findPendingHandoverTransactions(agent._id, handoverDate, null, 'P')
+      if (pendingCancel.length > 0) return { pendingCancellation: pendingCancel.length }
 
       const existing = await Handover.findOne({
         agent_id: agent._id,
