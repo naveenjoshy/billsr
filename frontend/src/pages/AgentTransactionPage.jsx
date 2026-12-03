@@ -510,7 +510,9 @@ export default function AgentTransactionPage({
         onNavigateLedger={onNavigateLedger || onNavigateHome}
         onNewTransaction={() => {
           setCompletedTx(null)
-          setAmount('1000')
+          setSelectedCustomerId('')
+          setCustomerSearchQuery('')
+          setAmount('')
         }}
       />
     )
