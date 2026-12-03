@@ -42,6 +42,8 @@ import { decodeCustomerQr } from '../utils/qrPayload'
 import { googleMapsDirectionsUrl } from '../utils/maps'
 import { normalizePhoneDigits, PHONE_DIGITS, PHONE_PREFIX } from '../utils/validators'
 import PhoneInput from '../components/PhoneInput'
+import { buildTransactionEReceiptMessage } from '../components/messages/TransactionEReceiptTemplate'
+import { buildTransactionSmsMessage } from '../components/messages/TransactionSmsTemplate'
 
 const money = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {
@@ -361,23 +363,22 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       selectedTx.balance_snapshot?.old_balance ??
       selectedTx.balance_snapshot?.opening_bal
 
-    return (
-      `*${bName}*\n` +
-      `--------------------------------\n` +
-      `*DUPLICATE TRANSACTION RECEIPT*\n` +
-      `*Receipt No:* #${selectedTx.receiptNo} (DUPLICATE)\n` +
-      `*Type:* ${isDeposit ? 'DEPOSIT' : 'PAYOUT'}\n` +
-      `*Mode:* ${isCash ? 'Cash' : 'Transfer'}\n` +
-      `*Amount:* ${money(selectedTx.amount)}\n` +
-      `*Customer:* ${selectedTx.customer} (${customerAcct})\n` +
-      `*Scheme:* ${selectedTx.scheme}\n` +
-      (openingBal != null ? `*Opening Balance:* ${money(openingBal)}\n` : '') +
-      `*Date/Time:* ${txDate}\n` +
-      `*Agent:* ${aName}\n` +
-      (aPhone ? `*Agent Phone:* ${aPhone}\n` : '') +
-      `--------------------------------\n` +
-      `Duplicate copy generated via Billsr CBS`
-    )
+    return buildTransactionEReceiptMessage({
+      bankName: bName,
+      isDuplicate: true,
+      isDeposit,
+      isCash,
+      receiptNo: selectedTx.receiptNo,
+      amount: selectedTx.amount,
+      customerName: selectedTx.customer,
+      customerAcct,
+      schemeName: selectedTx.scheme,
+      openingBal,
+      txDate,
+      agentName: aName,
+      agentPhone: aPhone,
+      money,
+    })
   }, [selectedTx, homeData?.agent, user])
 
   const handleQrDecoded = useCallback(
@@ -418,7 +419,15 @@ export default function AgentHomePage({ user, onLoggedOut }) {
     if (!selectedTx) return
     const bName = homeData?.agent?.bankName || user?.bankName || '—'
     const cleanPhone = ereceiptPhone.length === PHONE_DIGITS ? `${PHONE_PREFIX}${ereceiptPhone}` : ''
-    const shortSms = `${bName} [DUPLICATE]: ${selectedTx.type === 'D' ? 'Deposit' : 'Payout'} of ${money(selectedTx.amount)} confirmed. Slip #${selectedTx.receiptNo}. Customer: ${selectedTx.customer}.`
+    const shortSms = buildTransactionSmsMessage({
+      bankName: bName,
+      isDuplicate: true,
+      isDeposit: selectedTx.type === 'D',
+      amount: selectedTx.amount,
+      customerName: selectedTx.customer,
+      receiptNo: selectedTx.receiptNo,
+      money,
+    })
     if (navigator.clipboard) {
       navigator.clipboard.writeText(shortSms)
     }

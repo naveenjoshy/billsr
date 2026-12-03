@@ -10,7 +10,6 @@ import EmailOtpVerify from '../components/EmailOtpVerify'
 import ImageEditField from '../components/ImageEditField'
 import LocationEditField from '../components/LocationEditField'
 import { normalizePhoneDigits, toStoredPhone, validatePhone } from '../utils/validators'
-import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
 import { CUSTOMER_CATEGORIES, DEFAULT_CUSTOMER_CATEGORY } from '../constants/customerCategories'
 import { ACCOUNT_NO_PATTERN } from '../constants/accountNo'
@@ -23,6 +22,7 @@ import AgentHeader from '../components/AgentHeader'
 import CustomerCardModal from '../components/CustomerCardModal'
 import CustomerQrPassCard from '../components/CustomerQrPassCard'
 import ThermalCustomerStatementSlip from '../components/ThermalCustomerStatementSlip'
+import { buildAgentCustomerStatementMessage } from '../components/messages/AgentCustomerStatementMessageTemplate'
 import txMerchantStoreIcon from '../assets/agent/tx-merchant-store.svg'
 import txShareWhatsappIcon from '../assets/agent/tx-share-whatsapp.svg'
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
@@ -361,46 +361,10 @@ export default function AgentCustomersPage({
   const handleShareWhatsApp = () => {
     if (!reportData) return
     const c = reportData.customer || {}
-    const s = reportData.summary || {}
-    const p = reportData.period || {}
-
-    const pad = (val) => Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-
-    const lines = [
-      `*CUSTOMER PASSBOOK STATEMENT*`,
-      `*Bank:* ${reportData.bank?.name || '—'}`,
-      `*Customer:* ${c.name} ${c.shopName ? `(${c.shopName})` : ''}`,
-      `*Account:* ${c.accountNo || ''}`,
-      `*Period:* ${p.label || 'Today'}`,
-      `--------------------------------`,
-      `*Opening Balance:* ₹${pad(reportData.openingBalance)}`,
-      `*Total Receipts (CR):* ₹${pad(s.receipts?.total)}`,
-      `  • Cash Receipts: ₹${pad(s.receipts?.cash)} (${s.receipts?.cashCount || 0} tx)`,
-      `  • Transfer Receipts: ₹${pad(s.receipts?.transfer)} (${s.receipts?.transferCount || 0} tx)`,
-      `*Total Payments (DR):* ₹${pad(s.payments?.total)}`,
-      `  • Cash Payments: ₹${pad(s.payments?.cash)} (${s.payments?.cashCount || 0} tx)`,
-      `  • Transfer Payments: ₹${pad(s.payments?.transfer)} (${s.payments?.transferCount || 0} tx)`,
-      `*Net Cash Flow:* ₹${pad(s.netDifference)}`,
-      `*Closing Balance:* ₹${pad(s.closingBalance)}`,
-      `--------------------------------`,
-      `*Transactions List (${reportData.transactions?.length || 0}):*`,
-    ]
-
-    const txs = reportData.transactions || []
-    txs.slice(0, 15).forEach((tx, idx) => {
-      lines.push(`${idx + 1}. ${tx.date} ${tx.time} | #${tx.receiptNo} | ${tx.type} (${tx.mode}): ₹${tx.amount} | Bal: ₹${tx.runningBalance}`)
+    const text = buildAgentCustomerStatementMessage({
+      reportData,
+      agentName: agent?.name,
     })
-
-    if (txs.length > 15) {
-      lines.push(`... and ${txs.length - 15} more records`)
-    }
-
-    lines.push(`--------------------------------`)
-    lines.push(`Agent: ${reportData.agent?.name || agent?.name || '—'}`)
-    lines.push(`Generated: ${formatDateTimeDDMMYYYY(new Date())}`)
-    lines.push(`Thank you for banking with us!`)
-
-    const text = lines.join('\n')
     let cleanPhone = (c.phone || '').replace(/[^0-9]/g, '')
     if (cleanPhone.length === 10) cleanPhone = `91${cleanPhone}`
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import BankShell from '../components/BankShell'
 import BankPagination from '../components/BankPagination'
 import { initials, money } from '../components/bankShellUtils'
-import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormat'
+import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import { CUSTOMER_CATEGORIES, DEFAULT_CUSTOMER_CATEGORY } from '../constants/customerCategories'
 import { ACCOUNT_NO_PATTERN } from '../constants/accountNo'
 import {
@@ -23,6 +23,7 @@ import PhoneInput from '../components/PhoneInput'
 import EmailOtpVerify from '../components/EmailOtpVerify'
 import ImageEditField from '../components/ImageEditField'
 import LocationEditField from '../components/LocationEditField'
+import { buildBankCustomerStatementMessage } from '../components/messages/BankCustomerStatementMessageTemplate'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
 import './BankCustomersPage.css'
 
@@ -583,31 +584,9 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
     const phone = (reportingCustomer.phone || '').replace(/\D/g, '')
     const cleanPhone = phone.length === 10 ? `91${phone}` : phone
 
-    const lines = [
-      `*BANK TRANSACTION STATEMENT*`,
-      `*${reportData.bank?.name || 'Bank of Maharashtra'}*`,
-      `--------------------------------`,
-      `*Customer:* ${reportData.customer?.name} (${reportData.customer?.shopName || 'Retail'})`,
-      `*Account:* ${reportData.customer?.accountNo}`,
-      `*Period:* ${reportData.period?.label}`,
-      `*Assigned Agent:* ${reportData.customer?.assignedAgent?.name || 'Agent'}`,
-      `--------------------------------`,
-      `*Opening Balance:* ${money(reportData.openingBalance)}`,
-      `*Cash Receipts (+):* ${money(reportData.summary?.receipts?.cash)} (${reportData.summary?.receipts?.cashCount || 0} tx)`,
-      `*Transfer Receipts (+):* ${money(reportData.summary?.receipts?.transfer)} (${reportData.summary?.receipts?.transferCount || 0} tx)`,
-      `*Total Receipts (CR):* ${money(reportData.summary?.receipts?.total)}`,
-      `*Cash Payments (-):* ${money(reportData.summary?.payments?.cash)} (${reportData.summary?.payments?.cashCount || 0} tx)`,
-      `*Transfer Payments (-):* ${money(reportData.summary?.payments?.transfer)} (${reportData.summary?.payments?.transferCount || 0} tx)`,
-      `*Total Payments (DR):* ${money(reportData.summary?.payments?.total)}`,
-      `--------------------------------`,
-      `*Net Movement:* ${money(reportData.summary?.netDifference)}`,
-      `*Closing Balance:* ${money(reportData.summary?.closingBalance)}`,
-      `*Total Records:* ${reportData.summary?.totalTransactions || 0}`,
-      `--------------------------------`,
-      `_Generated on ${formatDateDDMMYYYY(new Date())} by Bank Portal._`,
-    ]
-
-    const text = encodeURIComponent(lines.join('\n'))
+    const text = encodeURIComponent(
+      buildBankCustomerStatementMessage({ reportData, money }),
+    )
     const url = cleanPhone ? `https://wa.me/${cleanPhone}?text=${text}` : `https://wa.me/?text=${text}`
     window.open(url, '_blank')
   }

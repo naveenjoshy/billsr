@@ -21,6 +21,8 @@ import navHomeIcon from '../assets/Agents/Images/nav-home.svg'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
 import ThermalReceiptSlip from '../components/ThermalReceiptSlip'
+import { buildTransactionEReceiptMessage } from '../components/messages/TransactionEReceiptTemplate'
+import { buildTransactionSmsMessage } from '../components/messages/TransactionSmsTemplate'
 
 const money = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {
@@ -111,28 +113,27 @@ export default function AgentTransactionConfirmationPage({
   }, [receiptFields])
 
   // Printable e-Slip message preview
-  const messagePreview = useMemo(() => {
-    const heading = isDuplicate
-      ? '*DUPLICATE TRANSACTION RECEIPT*'
-      : '*TRANSACTION RECEIPT*'
-    return (
-      `*${bankName}*\n` +
-      `--------------------------------\n` +
-      `${heading}\n` +
-      `*Receipt No:* #${receiptNo}${isDuplicate ? ' (DUPLICATE)' : ''}\n` +
-      `*Type:* ${isDeposit ? 'DEPOSIT' : 'PAYOUT'}\n` +
-      `*Mode:* ${isCash ? 'Cash' : 'Transfer'}\n` +
-      `*Amount:* ${money(amountVal)}\n` +
-      `*Customer:* ${customerName} (${customerAcct})\n` +
-      `*Scheme:* ${schemeName}\n` +
-      `*Opening Balance:* ${money(openingBal)}\n` +
-      `*New Balance:* ${money(newBal)}\n` +
-      `*Date/Time:* ${txDate}\n` +
-      `*Agent:* ${agentName}\n` +
-      (agentPhone ? `*Agent Phone:* ${agentPhone}\n` : '') +
-      (isDuplicate ? `--------------------------------\nThis is a duplicate copy.` : '')
-    )
-  }, [bankName, isDuplicate, receiptNo, isDeposit, isCash, amountVal, customerName, customerAcct, schemeName, openingBal, newBal, txDate, agentName, agentPhone])
+  const messagePreview = useMemo(
+    () =>
+      buildTransactionEReceiptMessage({
+        bankName,
+        isDuplicate,
+        isDeposit,
+        isCash,
+        receiptNo,
+        amount: amountVal,
+        customerName,
+        customerAcct,
+        schemeName,
+        openingBal,
+        newBal,
+        txDate,
+        agentName,
+        agentPhone,
+        money,
+      }),
+    [bankName, isDuplicate, receiptNo, isDeposit, isCash, amountVal, customerName, customerAcct, schemeName, openingBal, newBal, txDate, agentName, agentPhone],
+  )
 
   // Handler: Print Slip
   const handlePrintSlip = () => {
@@ -152,7 +153,18 @@ export default function AgentTransactionConfirmationPage({
   // Handler: Send SMS e-Slip
   const handleSendSms = () => {
     const cleanPhone = recipientPhone ? recipientPhone.replace(/[^0-9+]/g, '') : ''
-    const shortSms = `${bankName}: ${isDeposit ? 'Deposit' : 'Payout'} of ${money(amountVal)} confirmed for A/c ${customerAcct}. Ref: #${receiptNo}. New Bal: ${money(newBal)}. Txn Date: ${txDate}.`
+    const shortSms = buildTransactionSmsMessage({
+      bankName,
+      isDuplicate: false,
+      isDeposit,
+      amount: amountVal,
+      customerName,
+      customerAcct,
+      receiptNo,
+      newBal,
+      txDate,
+      money,
+    })
 
     if (navigator.clipboard) {
       navigator.clipboard.writeText(shortSms)

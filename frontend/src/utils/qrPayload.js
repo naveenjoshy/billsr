@@ -1,3 +1,5 @@
+import { buildQrPassShareMessage } from '../components/messages/QrPassMessageTemplate'
+
 const PREFIX = 'BILLSR:CUST:'
 const OBJECT_ID_RE = /^[a-f\d]{24}$/i
 
@@ -37,18 +39,7 @@ export async function shareCustomerQrOnWhatsapp({
   const cleanPhone = customer.phone
     ? String(customer.phone).replace(/[^0-9]/g, '')
     : ''
-  const schemesText = Array.isArray(customer.enrolledSchemes)
-    ? customer.enrolledSchemes.map((s) => s.name || s.schemeName).filter(Boolean).join(', ')
-    : customer.enrolledSchemes || 'Daily Collection'
-
-  const shareText =
-    `*${bankName || 'Billsr Daily Collection'} — Customer QR Pass*\n` +
-    `*Shop:* ${customer.shopName || customer.name}\n` +
-    `*Customer:* ${customer.name}\n` +
-    `*Customer ID:* ${customer._id}\n` +
-    `*Schemes:* ${schemesText}\n` +
-    (customer.receiptNo ? `*Opening Slip:* #${customer.receiptNo}\n` : '') +
-    `*QR Pass Code:* ${qrValue}`
+  const shareText = buildQrPassShareMessage({ customer, bankName, qrValue })
 
   const canvas = document.getElementById(canvasId)
   if (canvas && navigator.share && navigator.canShare) {

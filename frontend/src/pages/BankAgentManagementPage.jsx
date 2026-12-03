@@ -828,10 +828,10 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
           </section>
 
           {/* Right Column: Live Agent Telemetry Sidebar */}
-          <aside className="am-telemetry-sidebar" aria-label="Agent Actions">
+          <aside className="am-telemetry-sidebar" aria-label="Live Agent Actions">
             {/* Header */}
             <div className="telemetry-top-header">
-              <span className="telemetry-title">LIVE AGENT Details</span>
+              <span className="telemetry-title">LIVE AGENT ACTIONS</span>
               {!selected?.isActive ? (
                 <span className="telemetry-badge badge-suspended">
                   <span className="pulse-dot suspended-dot" /> Suspended
