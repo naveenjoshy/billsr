@@ -12,7 +12,7 @@ function formatDateTime(value) {
 }
 
 export default function BankHandoverSummaryPage({ user, onNavigate, onUserUpdated, onLoggedOut }) {
-  const toast = useToast()
+  const { toast } = useToast()
   const [dashboard, setDashboard] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
