@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import BankShell from '../components/BankShell'
 import TransactionForensic from '../components/TransactionForensic'
+import MonthlyConsolidatedReport from '../components/MonthlyConsolidatedReport'
 import { money } from '../components/bankShellUtils'
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import { useToast } from '../context/ToastContext'
@@ -8,6 +9,7 @@ import {
   cancelBankTransaction,
   getBankDashboard,
   getBankTransactions,
+  getMonthlyConsolidatedReport,
   notifyCancellationsChanged,
   rejectBankCancellation,
 } from '../services/bankService'
@@ -82,6 +84,31 @@ export default function BankTransactionLedgerPage({
   const [reviewTxn, setReviewTxn] = useState(null)
   const [actionLoading, setActionLoading] = useState(false)
   const [forensicTxn, setForensicTxn] = useState(null)
+
+  const [selectedReportMonth, setSelectedReportMonth] = useState('')
+  const [selectedReportAgent, setSelectedReportAgent] = useState('all')
+  const [selectedReportScheme, setSelectedReportScheme] = useState('all')
+  const [monthlyReportData, setMonthlyReportData] = useState(null)
+  const [monthlyReportLoading, setMonthlyReportLoading] = useState(false)
+
+  const loadMonthlyReport = async (
+    targetMonth = selectedReportMonth,
+    targetAgent = selectedReportAgent,
+    targetScheme = selectedReportScheme,
+  ) => {
+    setSelectedReportAgent(targetAgent)
+    setSelectedReportScheme(targetScheme)
+    setMonthlyReportLoading(true)
+    try {
+      const res = await getMonthlyConsolidatedReport(targetMonth, targetAgent, targetScheme)
+      if (res?.month) setSelectedReportMonth(res.month)
+      setMonthlyReportData(res)
+    } catch (err) {
+      toast.error(err?.message || 'Unable to generate monthly consolidated report.', 'Report Error')
+    } finally {
+      setMonthlyReportLoading(false)
+    }
+  }
 
   // Reload transactions & summaries helper
   const handleRefresh = async () => {
@@ -425,20 +452,24 @@ export default function BankTransactionLedgerPage({
               Print Report
             </button>
 
-            {/* Escalation Queue Button */}
+            {/* Monthly Consolidated Report Button */}
             <button
               type="button"
               className="action-btn-escalation"
-              onClick={() => {
-                setStatus('P')
-                setPage(1)
-              }}
-              title="Filter to pending cancellation requests"
+              onClick={() =>
+                loadMonthlyReport(
+                  selectedReportMonth || undefined,
+                  agent !== 'all' ? agent : 'all',
+                  scheme !== 'all' ? scheme : 'all',
+                )
+              }
+              disabled={monthlyReportLoading}
+              title="Open Monthly Consolidated Report"
             >
               <svg viewBox="0 0 20 20" fill="currentColor" className="btn-icon">
-                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clipRule="evenodd" />
               </svg>
-              Escalation Queue ({pendingCount})
+              {monthlyReportLoading ? 'Generating…' : 'Monthly Consolidate Report'}
             </button>
           </div>
         </div>
@@ -1175,6 +1206,19 @@ export default function BankTransactionLedgerPage({
           </div>
         </div>
       )}
+
+      <MonthlyConsolidatedReport
+        report={monthlyReportData}
+        loading={monthlyReportLoading}
+        selectedMonth={selectedReportMonth}
+        selectedAgentId={selectedReportAgent}
+        agents={txData.filterOptions?.agents || []}
+        selectedSchemeId={selectedReportScheme}
+        schemes={txData.filterOptions?.schemes || []}
+        onFilterChange={({ month, agentId, schemeId }) => loadMonthlyReport(month, agentId, schemeId)}
+        onClose={() => setMonthlyReportData(null)}
+        money={money}
+      />
     </BankShell>
   )
 }

@@ -24,8 +24,20 @@ export const getBankTransactions = (query = {}) => {
   return request(`/api/bank/transactions?${params.toString()}`)
 }
 
+export const getMonthlyConsolidatedReport = (month, agentId, schemeId) => {
+  const params = new URLSearchParams()
+  if (month) params.set('month', month)
+  if (agentId && agentId !== 'all') params.set('agentId', agentId)
+  if (schemeId && schemeId !== 'all') params.set('schemeId', schemeId)
+  const qs = params.toString()
+  return request(`/api/bank/transactions/monthly-report${qs ? `?${qs}` : ''}`)
+}
+
 export const getPendingCancellationsCount = () =>
   request('/api/bank/cancellations/pending-count')
+
+export const verifyBankHandover = (id, comment = '') =>
+  post(`/api/bank/handovers/${id}/verify`, { comment })
 
 export const notifyCancellationsChanged = () => {
   window.dispatchEvent(new CustomEvent('bank:cancellations-updated'))

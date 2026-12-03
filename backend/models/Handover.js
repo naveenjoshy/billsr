@@ -19,6 +19,10 @@ const HandoverSchema = new mongoose.Schema({
   transaction_count: { type: Number, required: true, default: 0 },
   confirmed_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   confirmed_at: { type: Date, required: true, default: Date.now },
+  bank_verified: { type: Boolean, default: false },
+  bank_verified_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  bank_verified_at: { type: Date, default: null },
+  bank_comment: { type: String, trim: true, maxlength: 500, default: '' },
 })
 
 // One handover record per agent per to_date; repeat confirms return the existing record.

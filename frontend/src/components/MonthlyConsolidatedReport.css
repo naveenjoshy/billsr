@@ -1,0 +1,290 @@
+.mcr-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 42, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.mcr-modal {
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid #334155;
+  border-radius: 14px;
+  width: min(100%, 960px);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.mcr-modal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #1e293b;
+  flex-wrap: wrap;
+}
+
+.mcr-modal-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.mcr-modal-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.mcr-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mcr-filter-select {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mcr-filter-select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.mcr-btn-print {
+  background: #2563eb;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mcr-btn-print:hover {
+  background: #1d4ed8;
+}
+
+.mcr-btn-close {
+  background: #1e293b;
+  color: #cbd5e1;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.mcr-sheet-viewport {
+  flex: 1;
+  overflow: auto;
+  padding: 18px;
+  background: #1e293b;
+}
+
+.mcr-a4-sheet {
+  width: 210mm;
+  min-height: 297mm;
+  margin: 0 auto;
+  padding: 12mm;
+  background: #ffffff;
+  color: #0f172a;
+  box-sizing: border-box;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+.mcr-sheet-header {
+  text-align: center;
+  border-bottom: 1.5px solid #0f172a;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+}
+
+.mcr-bank-name {
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.mcr-report-heading {
+  font-size: 12px;
+  font-weight: 700;
+  margin-top: 2px;
+  letter-spacing: 0.4px;
+}
+
+.mcr-report-meta {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 10px;
+  color: #334155;
+}
+
+.mcr-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.mcr-table th,
+.mcr-table td {
+  border: 1px solid #475569;
+  padding: 4px 5px;
+  vertical-align: top;
+  word-wrap: break-word;
+}
+
+.mcr-table thead th {
+  background: #f1f5f9;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  text-align: left;
+}
+
+.mcr-table .col-sno {
+  width: 26px;
+  text-align: center;
+}
+
+.mcr-table .col-cust {
+  width: 92px;
+  font-weight: 600;
+}
+
+.mcr-table .col-acct {
+  width: 64px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9.5px;
+}
+
+.mcr-table .col-collect {
+  width: 138px;
+}
+
+.mcr-table .col-manual {
+  width: 58px;
+}
+
+.mcr-table .col-remarks {
+  width: 78px;
+}
+
+.mcr-scheme-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mcr-scheme-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 9.5px;
+}
+
+.mcr-scheme-name {
+  color: #334155;
+}
+
+.mcr-scheme-amt {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mcr-scheme-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  border-top: 1px dashed #94a3b8;
+  padding-top: 2px;
+  margin-top: 2px;
+  font-weight: 700;
+  font-size: 10px;
+}
+
+.mcr-write-cell {
+  min-height: 28px;
+}
+
+.mcr-empty-cell {
+  text-align: center;
+  padding: 18px !important;
+  color: #64748b;
+}
+
+.mcr-table tfoot td {
+  background: #f8fafc;
+  font-weight: 700;
+}
+
+.mcr-foot-label {
+  text-align: right;
+  font-size: 10px;
+}
+
+.mcr-foot-total {
+  text-align: right;
+  font-size: 10.5px;
+}
+
+.mcr-sheet-footer {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 18px;
+  padding-top: 8px;
+  font-size: 10px;
+  color: #1e293b;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  body.printing-monthly-report * {
+    visibility: hidden;
+  }
+
+  body.printing-monthly-report .monthly-a4-print-area,
+  body.printing-monthly-report .monthly-a4-print-area * {
+    visibility: visible;
+  }
+
+  body.printing-monthly-report .monthly-a4-print-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}

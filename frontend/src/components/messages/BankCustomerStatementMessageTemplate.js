@@ -13,12 +13,12 @@ const defaultMoney = (val) =>
 export function buildBankCustomerStatementMessage({ reportData, money = defaultMoney }) {
   const lines = [
     `*BANK TRANSACTION STATEMENT*`,
-    `*${reportData.bank?.name || 'Bank of Maharashtra'}*`,
+    `*${reportData.bank?.name || '-'}*`,
     `--------------------------------`,
-    `*Customer:* ${reportData.customer?.name} (${reportData.customer?.shopName || 'Retail'})`,
+    `*Customer:* ${reportData.customer?.name} (${reportData.customer?.shopName || '-'})`,
     `*Account:* ${reportData.customer?.accountNo}`,
     `*Period:* ${reportData.period?.label}`,
-    `*Assigned Agent:* ${reportData.customer?.assignedAgent?.name || 'Agent'}`,
+    `*Assigned Agent:* ${reportData.customer?.assignedAgent?.name || '-'}`,
     `--------------------------------`,
     `*Opening Balance:* ${money(reportData.openingBalance)}`,
     `*Cash Receipts (+):* ${money(reportData.summary?.receipts?.cash)} (${reportData.summary?.receipts?.cashCount || 0} tx)`,
@@ -32,7 +32,7 @@ export function buildBankCustomerStatementMessage({ reportData, money = defaultM
     `*Closing Balance:* ${money(reportData.summary?.closingBalance)}`,
     `*Total Records:* ${reportData.summary?.totalTransactions || 0}`,
     `--------------------------------`,
-    `_Generated on ${formatDateDDMMYYYY(new Date())} by Bank Portal._`,
+    `_Generated on ${formatDateDDMMYYYY(new Date())} by Billsr._`,
   ]
 
   return lines.join('\n')

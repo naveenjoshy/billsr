@@ -13,6 +13,8 @@ import {
   listAgents,
   listSchemes,
   listTransactions,
+  getMonthlyConsolidatedReport,
+  verifyHandover,
   reallocateAgentCustomers,
   rejectCancellation,
   setAgentSuspension,
@@ -51,6 +53,8 @@ router.post('/agents/:id/suspension', bankSchemas.setAgentSuspension, setAgentSu
 router.get('/agents/:id/customers', listAgentCustomers)
 router.post('/agents/reallocate-customers', bankSchemas.reallocateAgentCustomers, reallocateAgentCustomers)
 router.get('/transactions', listTransactions)
+router.get('/transactions/monthly-report', getMonthlyConsolidatedReport)
+router.post('/handovers/:id/verify', verifyHandover)
 router.get('/cancellations/pending-count', getPendingCancellationsCount)
 router.post('/transactions/:id/approve', bankSchemas.approveTransaction, approveTransaction)
 router.post('/transactions/:id/cancel', bankSchemas.cancelTransaction, cancelTransaction)

@@ -1,19 +1,26 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import './BankHomePage.css'
+import './BankHandoverSummaryPage.css'
 import BankShell from '../components/BankShell'
 import { dateText, money } from '../components/bankShellUtils'
 import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
-import { getBankDashboard } from '../services/bankService'
+import { useToast } from '../context/ToastContext'
+import { getBankDashboard, verifyBankHandover } from '../services/bankService'
 
 function formatDateTime(value) {
   return formatDateTimeDDMMYYYY(value)
 }
 
 export default function BankHandoverSummaryPage({ user, onNavigate, onUserUpdated, onLoggedOut }) {
+  const toast = useToast()
   const [dashboard, setDashboard] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
+  const [verifyingHandover, setVerifyingHandover] = useState(null)
+  const [verifyComment, setVerifyComment] = useState('')
+  const [verifySubmitting, setVerifySubmitting] = useState(false)
+  const [verifyError, setVerifyError] = useState('')
 
   const loadHandovers = useCallback(async () => {
     setLoading(true)
@@ -68,6 +75,47 @@ export default function BankHandoverSummaryPage({ user, onNavigate, onUserUpdate
     () => filtered.reduce((sum, h) => sum + Number(h.collectedCash || 0), 0),
     [filtered],
   )
+
+  const handleOpenVerify = (handover) => {
+    setVerifyingHandover(handover)
+    setVerifyComment(handover.bankComment || '')
+    setVerifyError('')
+  }
+
+  const handleConfirmVerify = async (e) => {
+    if (e?.preventDefault) e.preventDefault()
+    if (!verifyingHandover) return
+    setVerifySubmitting(true)
+    setVerifyError('')
+    try {
+      const res = await verifyBankHandover(verifyingHandover._id, verifyComment)
+      setDashboard((prev) => {
+        if (!prev) return prev
+        return {
+          ...prev,
+          handovers: (prev.handovers || []).map((h) =>
+            h._id === verifyingHandover._id
+              ? {
+                ...h,
+                bankVerified: true,
+                bankVerifiedAt: res?.handover?.bankVerifiedAt || new Date().toISOString(),
+                bankComment: res?.handover?.bankComment ?? verifyComment.trim(),
+              }
+              : h,
+          ),
+        }
+      })
+      toast.success('Handover verified and approved.', 'Verified')
+      setVerifyingHandover(null)
+      setVerifyComment('')
+    } catch (err) {
+      const msg = err?.message || 'Unable to verify handover.'
+      setVerifyError(msg)
+      toast.error(msg, 'Verification Failed')
+    } finally {
+      setVerifySubmitting(false)
+    }
+  }
 
   const displayName =
     dashboard?.user?.name && dashboard.user.name !== 'Unknown'
@@ -180,6 +228,7 @@ export default function BankHandoverSummaryPage({ user, onNavigate, onUserUpdate
                   <th className="is-right">CASH HANDED OVER</th>
                   <th className="is-right">TXNS</th>
                   <th>CONFIRMED AT</th>
+                  <th>BANK VERIFICATION</th>
                 </tr>
               </thead>
               <tbody>
@@ -199,11 +248,32 @@ export default function BankHandoverSummaryPage({ user, onNavigate, onUserUpdate
                     </td>
                     <td className="is-right">{h.transactionCount}</td>
                     <td>{formatDateTime(h.confirmedAt)}</td>
+                    <td>
+                      {h.bankVerified ? (
+                        <div className="bhs-verify-cell">
+                          <span className="bhs-verified-pill">✓ Verified</span>
+                          {h.bankComment && (
+                            <span className="bhs-verified-comment">{h.bankComment}</span>
+                          )}
+                          {h.bankVerifiedAt && (
+                            <span className="bhs-verified-time">{formatDateTime(h.bankVerifiedAt)}</span>
+                          )}
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="bhs-approve-btn"
+                          onClick={() => handleOpenVerify(h)}
+                        >
+                          Verify and Approve
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {!loading && filtered.length === 0 && (
                   <tr>
-                    <td className="bank-empty" colSpan="7">
+                    <td className="bank-empty" colSpan="8">
                       {search.trim()
                         ? 'No handovers match this agent search.'
                         : 'No cash handovers confirmed yet.'}
@@ -212,7 +282,7 @@ export default function BankHandoverSummaryPage({ user, onNavigate, onUserUpdate
                 )}
                 {loading && filtered.length === 0 && (
                   <tr>
-                    <td className="bank-empty" colSpan="7">Loading handover summary…</td>
+                    <td className="bank-empty" colSpan="8">Loading handover summary…</td>
                   </tr>
                 )}
               </tbody>
@@ -220,6 +290,93 @@ export default function BankHandoverSummaryPage({ user, onNavigate, onUserUpdate
           </div>
         </section>
       </main>
+
+      {verifyingHandover && (
+        <div
+          className="bhs-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Verify and Approve Cash Handover"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !verifySubmitting) {
+              setVerifyingHandover(null)
+            }
+          }}
+        >
+          <form className="bhs-modal" onSubmit={handleConfirmVerify}>
+            <div className="bhs-modal-head">
+              <div>
+                <h3>Verify and Approve Handover</h3>
+                <p>Verify received cash and attach a bank remark</p>
+              </div>
+              <button
+                type="button"
+                className="bhs-modal-close"
+                disabled={verifySubmitting}
+                onClick={() => setVerifyingHandover(null)}
+                aria-label="Close modal"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="bhs-summary-box">
+              <div className="bhs-summary-row">
+                <span>Agent:</span>
+                <strong>{verifyingHandover.agentName}</strong>
+              </div>
+              <div className="bhs-summary-row">
+                <span>Period:</span>
+                <strong>
+                  {dateText(verifyingHandover.fromDate)} – {dateText(verifyingHandover.toDate)}
+                </strong>
+              </div>
+              <div className="bhs-summary-row">
+                <span>Cash Handed Over:</span>
+                <strong>{money(verifyingHandover.cashInHand)}</strong>
+              </div>
+            </div>
+
+            <label className="bhs-comment-label" htmlFor="bhs-verify-comment">
+              Bank Verification Comment (Optional)
+            </label>
+            <textarea
+              id="bhs-verify-comment"
+              className="bhs-comment-input"
+              rows={3}
+              maxLength={500}
+              placeholder="e.g. Cash counted and verified at counter..."
+              value={verifyComment}
+              onChange={(e) => setVerifyComment(e.target.value)}
+            />
+
+            {verifyError && (
+              <p className="bank-error" role="alert" style={{ marginTop: 10, marginBottom: 0 }}>
+                {verifyError}
+              </p>
+            )}
+
+            <div className="bhs-modal-actions">
+              <button
+                type="button"
+                className="bhs-btn-cancel"
+                disabled={verifySubmitting}
+                onClick={() => setVerifyingHandover(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="bhs-btn-confirm"
+                disabled={verifySubmitting}
+                onClick={handleConfirmVerify}
+              >
+                {verifySubmitting ? 'Verifying…' : 'Verify and Approve'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </BankShell>
   )
 }

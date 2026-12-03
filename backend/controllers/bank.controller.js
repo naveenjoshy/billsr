@@ -243,6 +243,9 @@ export async function getDashboard(req, res) {
         cashInHand: num(h.cash_in_hand),
         transactionCount: h.transaction_count ?? 0,
         confirmedAt: h.confirmed_at,
+        bankVerified: Boolean(h.bank_verified),
+        bankVerifiedAt: h.bank_verified_at || null,
+        bankComment: h.bank_comment || '',
       })),
     })
   } catch (error) {
@@ -1820,7 +1823,7 @@ export async function listBankCustomers(req, res) {
 
     // Agent filter
     if (agentId && agentId !== 'all' && mongoose.isValidObjectId(agentId)) {
-      filter.agent_id = agentId
+      filter.agent_id = new mongoose.Types.ObjectId(agentId)
     }
 
     // Search filter
@@ -1839,16 +1842,62 @@ export async function listBankCustomers(req, res) {
     const limit = Math.max(Number(pageSize) || 15, 1)
     const skip = (pg - 1) * limit
 
-    const [customers, totalFiltered, allBankCustomers, bankAgents, bankSchemes] = await Promise.all([
-      Customer.find(filter)
-        .sort({ 'audit_trail.created_at': -1, _id: -1 })
-        .skip(skip)
-        .limit(limit)
-        .populate({
-          path: 'agent_id',
-          populate: { path: 'user_id', select: 'userID name is_active status' },
-        })
-        .lean(),
+    const [rawCustomers, totalFiltered, allBankCustomers, bankAgents, bankSchemes] = await Promise.all([
+      Customer.aggregate([
+        { $match: filter },
+        {
+          $addFields: {
+            _effStatus: {
+              $ifNull: [
+                '$status',
+                { $cond: [{ $ne: ['$is_approved', false] }, 'A', 'P'] },
+              ],
+            },
+            _sortName: { $toLower: { $ifNull: ['$name', ''] } },
+          },
+        },
+        {
+          $addFields: {
+            _sortBucket: {
+              $switch: {
+                branches: [
+                  {
+                    case: { $eq: ['$_effStatus', 'I'] },
+                    then: 3,
+                  },
+                  {
+                    case: {
+                      $or: [
+                        { $eq: ['$_effStatus', 'P'] },
+                        {
+                          $and: [
+                            { $ne: ['$_effStatus', 'A'] },
+                            { $eq: ['$approval_status', 'PENDING_ENROLLMENT'] },
+                          ],
+                        },
+                      ],
+                    },
+                    then: 0,
+                  },
+                  {
+                    case: {
+                      $or: [
+                        { $eq: ['$approval_status', 'PENDING_UPDATE'] },
+                        { $ne: [{ $ifNull: ['$pending_update', null] }, null] },
+                      ],
+                    },
+                    then: 1,
+                  },
+                ],
+                default: 2,
+              },
+            },
+          },
+        },
+        { $sort: { _sortBucket: 1, _sortName: 1, _id: 1 } },
+        { $skip: skip },
+        { $limit: limit },
+      ]),
       Customer.countDocuments(filter),
       Customer.find({ bank_id: bank._id }).select('status approval_status pending_update is_approved').lean(),
       Agent.find({ bank_id: bank._id })
@@ -1858,6 +1907,11 @@ export async function listBankCustomers(req, res) {
         .select('scheme_name scheme_description permitted_operation')
         .lean(),
     ])
+
+    const customers = await Customer.populate(rawCustomers, {
+      path: 'agent_id',
+      populate: { path: 'user_id', select: 'userID name is_active status' },
+    })
 
     // KPI Counts across entire bank customer base
     let activeCount = 0
@@ -2799,5 +2853,227 @@ export async function getBankCustomerTransactionReport(req, res) {
   } catch (error) {
     console.error('getBankCustomerTransactionReport error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to generate customer statement report.' })
+  }
+}
+
+export async function getMonthlyConsolidatedReport(req, res) {
+  try {
+    const bank = await findOwnBank(req, res)
+    if (!bank) return
+
+    const monthRows = await Transaction.aggregate([
+      { $match: { bank_id: bank._id, transaction_status: 'A' } },
+      {
+        $group: {
+          _id: {
+            $dateToString: { format: '%Y-%m', date: '$collect_date', timezone: '+05:30' },
+          },
+        },
+      },
+      { $sort: { _id: -1 } },
+    ])
+
+    const availableMonths = monthRows
+      .map((r) => r._id)
+      .filter((m) => /^(\d{4})-(0[1-9]|1[0-2])$/.test(m))
+      .map((m) => {
+        const [y, mo] = m.split('-').map(Number)
+        return {
+          value: m,
+          label: new Date(y, mo - 1, 1).toLocaleDateString('en-IN', {
+            month: 'short',
+            year: 'numeric',
+          }),
+        }
+      })
+
+    const now = new Date()
+    const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    const requestedMonth = typeof req.query.month === 'string' && req.query.month.trim()
+      ? req.query.month.trim()
+      : (availableMonths[0]?.value || currentMonth)
+
+    const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(requestedMonth)
+    if (!match) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
+        message: 'Invalid month format. Expected YYYY-MM.',
+      })
+    }
+
+    const monthParam = availableMonths.length > 0 && !availableMonths.some((m) => m.value === requestedMonth)
+      ? availableMonths[0].value
+      : requestedMonth
+    const [, yearStr, monthStr] = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(monthParam)
+    const year = Number(yearStr)
+    const monthIndex = Number(monthStr) - 1
+    const startOfMonth = new Date(year, monthIndex, 1, 0, 0, 0, 0)
+    const endOfMonth = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999)
+
+    const monthLabel = startOfMonth.toLocaleDateString('en-IN', {
+      month: 'long',
+      year: 'numeric',
+    })
+
+    const txFilter = {
+      bank_id: bank._id,
+      transaction_status: 'A',
+      collect_date: { $gte: startOfMonth, $lte: endOfMonth },
+    }
+
+    let agentName = 'All Agents'
+    const agentParam = typeof req.query.agentId === 'string' ? req.query.agentId.trim() : ''
+    if (agentParam && agentParam !== 'all' && mongoose.isValidObjectId(agentParam)) {
+      txFilter.agent_id = new mongoose.Types.ObjectId(agentParam)
+      const matchedAgent = await Agent.findOne({ _id: txFilter.agent_id, bank_id: bank._id })
+        .populate('user_id', 'name')
+        .lean()
+      agentName = matchedAgent?.user_id?.name || 'Selected Agent'
+    }
+
+    let schemeName = 'All Schemes'
+    const schemeParam = typeof req.query.schemeId === 'string' ? req.query.schemeId.trim() : ''
+    if (schemeParam && schemeParam !== 'all' && mongoose.isValidObjectId(schemeParam)) {
+      txFilter.scheme_id = new mongoose.Types.ObjectId(schemeParam)
+      const matchedScheme = await Scheme.findOne({ _id: txFilter.scheme_id, bank_id: bank._id })
+        .select('scheme_name')
+        .lean()
+      schemeName = matchedScheme?.scheme_name || 'Selected Scheme'
+    }
+
+    const txs = await Transaction.find(txFilter)
+      .populate('customer_id', 'name shop_name account_no')
+      .populate('scheme_id', 'scheme_name')
+      .lean()
+
+    const customerMap = new Map()
+
+    for (const t of txs) {
+      const cust = t.customer_id
+      const custId = cust?._id ? String(cust._id) : 'unknown'
+      const schemeId = t.scheme_id?._id ? String(t.scheme_id._id) : 'default'
+      const schemeName = t.scheme_id?.scheme_name || 'General'
+      const amt = num(t.transact_amt)
+      const isDeposit = t.transact_type === 'D'
+      const delta = isDeposit ? amt : -amt
+
+      if (!customerMap.has(custId)) {
+        customerMap.set(custId, {
+          customerId: custId,
+          customerName: cust?.name || cust?.shop_name || '—',
+          accountNo: cust?.account_no || '—',
+          schemesMap: new Map(),
+          totalCollected: 0,
+        })
+      }
+
+      const entry = customerMap.get(custId)
+      if (!entry.schemesMap.has(schemeId)) {
+        entry.schemesMap.set(schemeId, {
+          schemeId,
+          schemeName,
+          collected: 0,
+        })
+      }
+      const schemeEntry = entry.schemesMap.get(schemeId)
+      schemeEntry.collected = roundMoney(schemeEntry.collected + delta)
+      entry.totalCollected = roundMoney(entry.totalCollected + delta)
+    }
+
+    const rows = Array.from(customerMap.values())
+      .sort((a, b) =>
+        String(a.accountNo || '').localeCompare(String(b.accountNo || ''), undefined, { numeric: true }) ||
+        String(a.customerName || '').localeCompare(String(b.customerName || '')),
+      )
+      .map((entry, idx) => ({
+        serialNumber: idx + 1,
+        customerId: entry.customerId,
+        customerName: entry.customerName,
+        accountNo: entry.accountNo,
+        schemes: Array.from(entry.schemesMap.values()).sort((a, b) =>
+          a.schemeName.localeCompare(b.schemeName),
+        ),
+        totalCollected: entry.totalCollected,
+      }))
+
+    const grandTotal = roundMoney(rows.reduce((sum, r) => sum + r.totalCollected, 0))
+
+    res.json({
+      bankName: bank.bank_name,
+      month: monthParam,
+      monthLabel,
+      availableMonths,
+      agentId: agentParam && agentParam !== 'all' ? agentParam : 'all',
+      agentName,
+      schemeId: schemeParam && schemeParam !== 'all' ? schemeParam : 'all',
+      schemeName,
+      rows,
+      grandTotal,
+    })
+  } catch (error) {
+    console.error('getMonthlyConsolidatedReport error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
+      message: 'Unable to generate monthly consolidated report.',
+    })
+  }
+}
+
+export async function verifyHandover(req, res) {
+  try {
+    const bank = await findOwnBank(req, res)
+    if (!bank) return
+
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid handover ID.' })
+    }
+
+    const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim().slice(0, 500) : ''
+
+    const handover = await Handover.findOne({ _id: id, bank_id: bank._id })
+    if (!handover) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Handover record not found.' })
+    }
+
+    const previousState = {
+      bank_verified: Boolean(handover.bank_verified),
+      bank_comment: handover.bank_comment || '',
+    }
+
+    handover.bank_verified = true
+    handover.bank_verified_by = req.auth.sub
+    handover.bank_verified_at = new Date()
+    handover.bank_comment = comment
+    await handover.save()
+
+    await AuditLog.create({
+      bank_id: bank._id,
+      collection_name: 'Handover',
+      document_id: handover._id,
+      description: comment
+        ? `Bank verified cash handover with comment: "${comment}"`
+        : 'Bank verified cash handover',
+      changed_field: 'bank_verified',
+      previous_value: previousState,
+      new_value: {
+        bank_verified: true,
+        bank_comment: comment,
+      },
+      updated_by: req.auth.sub,
+    })
+
+    res.json({
+      message: 'Handover verified and approved.',
+      handover: {
+        _id: String(handover._id),
+        bankVerified: true,
+        bankVerifiedAt: handover.bank_verified_at,
+        bankComment: handover.bank_comment,
+      },
+    })
+  } catch (error) {
+    console.error('verifyHandover error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
+      message: 'Unable to verify handover.',
+    })
   }
 }

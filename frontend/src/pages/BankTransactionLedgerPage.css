@@ -160,6 +160,31 @@
   color: #0f172a;
 }
 
+.monthly-report-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.monthly-report-select {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+[data-theme='dark'] .monthly-report-select,
+.dark .monthly-report-select {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
 .action-btn-escalation {
   display: inline-flex;
   align-items: center;
@@ -1502,7 +1527,32 @@
 }
 
 [data-theme='dark'] .action-btn-escalation,
-.dark .action-btn-escalation {
+.dark .monthly-report-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.monthly-report-select {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+[data-theme='dark'] .monthly-report-select,
+.dark .monthly-report-select {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+.action-btn-escalation {
   background-color: #1e293b !important;
   border-color: #334155 !important;
   color: #ffffff !important;

@@ -3,7 +3,6 @@ import BankShell from '../components/BankShell'
 import { useToast } from '../context/ToastContext'
 import {
   createBankScheme,
-  deleteBankScheme,
   getBankDashboard,
   getBankSchemes,
   updateBankScheme,
@@ -375,19 +374,6 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
     }
   }
 
-  const handleDelete = async (scheme) => {
-    if (!window.confirm(`Are you sure you want to delete scheme "${scheme.scheme_name}"?`)) {
-      return
-    }
-    try {
-      const res = await deleteBankScheme(scheme._id)
-      toast.success(res.message || `Scheme "${scheme.scheme_name}" deleted.`, 'Scheme Deleted')
-      await loadData()
-    } catch (err) {
-      toast.error(err.message || 'Failed to delete scheme.', 'Error')
-    }
-  }
-
   const handleToggleStatus = async (scheme) => {
     const nextStatus = scheme.status === 'A' ? 'S' : 'A'
     try {
@@ -487,7 +473,6 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
                   <th>Permitted Mode</th>
                   <th>Status</th>
                   <th>Enrolled Customers</th>
-                  <th>Ledger Transactions</th>
                   <th>Thermal Slip Model</th>
                   <th>Actions</th>
                 </tr>
@@ -517,9 +502,6 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
                       </td>
                       <td>
                         <strong>{scheme.enrolledCustomersCount || 0}</strong> Customers
-                      </td>
-                      <td>
-                        <strong>{scheme.activeTransactionsCount || 0}</strong> Txns
                       </td>
                       <td>
                         <div className="receipt-model-cell">
@@ -555,14 +537,6 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
                             title="Toggle Active / Suspended status"
                           >
                             {scheme.status === 'A' ? 'Suspend' : 'Activate'}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-table-delete"
-                            onClick={() => handleDelete(scheme)}
-                            title="Delete scheme (use for test cleanup)"
-                          >
-                            Delete
                           </button>
                         </div>
                       </td>
