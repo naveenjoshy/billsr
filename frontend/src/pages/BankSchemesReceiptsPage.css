@@ -891,10 +891,6 @@
   width: 280px;
 }
 
-.thermal-paper-slip.slip-80mm {
-  width: 330px;
-}
-
 .slip-header {
   text-align: center;
   display: flex;

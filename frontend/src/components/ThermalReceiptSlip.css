@@ -1,0 +1,198 @@
+/* ==========================================================================
+   Thermal Receipt Slip Component (58mm Print & Preview Design)
+   Edit this file to customize the thermal receipt layout, typography, or print rules.
+   ========================================================================== */
+
+:root {
+  --thermal-slip-bg: #ffffff;
+  --thermal-slip-ink: #1e293b;
+  --thermal-slip-muted: #64748b;
+  --thermal-slip-border: #e2e8f0;
+  --thermal-slip-highlight: #f1f5f9;
+}
+
+[data-theme='dark'] {
+  --thermal-slip-bg: #111827;
+  --thermal-slip-ink: #f3f4f6;
+  --thermal-slip-muted: #9ca3af;
+  --thermal-slip-border: #374151;
+  --thermal-slip-highlight: #1f2937;
+}
+
+.thermal-paper-slip {
+  background-color: var(--thermal-slip-bg);
+  color: var(--thermal-slip-ink);
+  border-left: 1px dashed var(--thermal-slip-border);
+  border-right: 1px dashed var(--thermal-slip-border);
+  border-radius: 4px;
+  padding: 16px 14px;
+  font-family: 'Courier New', Courier, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.35;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  position: relative;
+}
+
+/* Serrated top & bottom tear effect */
+.thermal-tear-edge {
+  height: 6px;
+  background-size: 12px 6px;
+  background-repeat: repeat-x;
+}
+
+.thermal-tear-edge.top-tear {
+  background-image: radial-gradient(circle, transparent 4px, var(--thermal-slip-bg) 4px);
+  margin-top: -16px;
+  margin-left: -14px;
+  margin-right: -14px;
+  margin-bottom: 10px;
+}
+
+.thermal-tear-edge.bottom-tear {
+  background-image: radial-gradient(circle, transparent 4px, var(--thermal-slip-bg) 4px);
+  margin-bottom: -16px;
+  margin-left: -14px;
+  margin-right: -14px;
+  margin-top: 12px;
+}
+
+.thermal-header {
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+.thermal-bank-name {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+}
+
+.thermal-system-tag {
+  font-size: 9px;
+  color: var(--thermal-slip-muted);
+  margin-top: 2px;
+}
+
+.thermal-voucher-mode {
+  font-size: 9.5px;
+  font-weight: 700;
+  margin-top: 4px;
+  padding: 2px 4px;
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 3px;
+  display: inline-block;
+}
+
+[data-theme='dark'] .thermal-voucher-mode {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.thermal-duplicate-badge {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: #b91c1c;
+  background-color: #fee2e2;
+  border: 1px dashed #ef4444;
+  padding: 2px 6px;
+  margin: 4px auto;
+  display: block;
+  border-radius: 3px;
+  text-align: center;
+}
+
+.thermal-divider-dashed {
+  border-top: 1px dashed #94a3b8;
+  margin: 8px 0;
+}
+
+.thermal-meta-grid,
+.thermal-fields-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.thermal-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.thermal-label {
+  font-weight: 600;
+  color: var(--thermal-slip-muted);
+  flex-shrink: 0;
+}
+
+.thermal-val {
+  text-align: right;
+  word-break: break-all;
+}
+
+.thermal-val.bold,
+.thermal-row.bold .thermal-val,
+.thermal-row.bold .thermal-label {
+  font-weight: 800;
+}
+
+.thermal-row.muted {
+  font-size: 10px;
+  color: var(--thermal-slip-muted);
+}
+
+.thermal-amount-highlight {
+  background: var(--thermal-slip-highlight);
+  border: 1px solid rgba(59, 130, 246, 0.25);
+  border-radius: 4px;
+  padding: 5px 6px;
+  margin: 4px 0;
+}
+
+.thermal-amount-highlight .thermal-row.large {
+  font-size: 11.5px;
+}
+
+.thermal-balance-block {
+  padding: 4px 0;
+}
+
+.thermal-footer {
+  text-align: center;
+  font-size: 9px;
+  color: var(--thermal-slip-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.thermal-footer-line.bold {
+  font-weight: 700;
+  color: var(--thermal-slip-ink);
+}
+
+@media print {
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+
+  .print-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 58mm !important;
+    max-width: 58mm !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .thermal-tear-edge {
+    display: none !important;
+  }
+}

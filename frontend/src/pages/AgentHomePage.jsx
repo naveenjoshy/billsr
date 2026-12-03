@@ -355,6 +355,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       : '—'
     const customerAcct = selectedTx.customerId ? `#${String(selectedTx.customerId).slice(-6).toUpperCase()}` : '—'
     const aName = homeData?.agent?.name || user?.name || '—'
+    const aPhone = homeData?.agent?.phone || user?.phone || ''
     const openingBal =
       selectedTx.openingBalance ??
       selectedTx.balance_snapshot?.old_balance ??
@@ -373,6 +374,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       (openingBal != null ? `*Opening Balance:* ${money(openingBal)}\n` : '') +
       `*Date/Time:* ${txDate}\n` +
       `*Agent:* ${aName}\n` +
+      (aPhone ? `*Agent Phone:* ${aPhone}\n` : '') +
       `--------------------------------\n` +
       `_Duplicate copy generated via Billsr CBS_`
     )

@@ -40,7 +40,6 @@ function ThermalPaperSlip({
   schemeName,
   fields,
   previewMode = 'deposit',
-  paperWidth = '58mm',
 }) {
   const activeFields = Array.isArray(fields) ? fields : DEFAULT_THERMAL_FIELDS
   const isWithdrawal = previewMode === 'withdrawal'
@@ -51,14 +50,14 @@ function ThermalPaperSlip({
   const hasFooter = hasField('footer') || hasField('disclaimer')
 
   return (
-    <div className={`thermal-paper-slip ${paperWidth === '80mm' ? 'slip-80mm' : 'slip-58mm'}`}>
+    <div className="thermal-paper-slip slip-58mm">
       {/* Receipt Serrated Tear Marks & Header */}
       <div className="slip-header">
         <div className="slip-bank-name">
           {bankName || '—'}
         </div>
         <div className="slip-scheme-name">{schemeName || '—'}</div>
-        <div className="slip-dpi-tag">ESC/POS 203 DPI • {paperWidth.toUpperCase()}</div>
+        <div className="slip-dpi-tag">ESC/POS 203 DPI • 58MM</div>
       </div>
 
       <div className="slip-divider" />
@@ -155,15 +154,9 @@ function ThermalPaperSlip({
 
           if (fn.includes('agent') || fn.includes('gps')) {
             return (
-              <div key={field.field_name}>
-                <div className="slip-row">
-                  <span className="slip-label">AGENT:</span>
-                  <span className="slip-val">R. Iyer</span>
-                </div>
-                <div className="slip-row muted">
-                  <span className="slip-label">GPS PING:</span>
-                  <span className="slip-val">10.0889°N, 77.0595°E</span>
-                </div>
+              <div className="slip-row" key={field.field_name}>
+                <span className="slip-label">AGENT:</span>
+                <span className="slip-val">R. Iyer</span>
               </div>
             )
           }
@@ -226,7 +219,6 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
 
   // Preview Mode Controls
   const [previewMode, setPreviewMode] = useState('deposit') // 'deposit' | 'withdrawal'
-  const [paperWidth, setPaperWidth] = useState('58mm') // '58mm' | '80mm'
 
   // Standalone Quick Receipt Preview Modal
   const [previewScheme, setPreviewScheme] = useState(null)
@@ -450,7 +442,7 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
           <div>
             <h1 className="schemes-title">Schemes & Thermal Receipt Configuration</h1>
             <p className="schemes-subtitle">
-              Manage core deposit/withdrawal products and define 58mm/80mm Bluetooth ESC/POS thermal receipt slip templates for field agents.
+              Manage core deposit/withdrawal products and define 58mm Bluetooth ESC/POS thermal receipt slip templates for field agents.
             </p>
           </div>
           <div className="schemes-header-actions">
@@ -831,23 +823,6 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
                             Withdrawal
                           </button>
                         </div>
-
-                        <div className="toggle-pill-group">
-                          <button
-                            type="button"
-                            className={`toggle-pill ${paperWidth === '58mm' ? 'active' : ''}`}
-                            onClick={() => setPaperWidth('58mm')}
-                          >
-                            58mm
-                          </button>
-                          <button
-                            type="button"
-                            className={`toggle-pill ${paperWidth === '80mm' ? 'active' : ''}`}
-                            onClick={() => setPaperWidth('80mm')}
-                          >
-                            80mm
-                          </button>
-                        </div>
                       </div>
                     </div>
 
@@ -858,7 +833,6 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
                         schemeName={formName || '—'}
                         fields={formReceiptFields}
                         previewMode={previewMode}
-                        paperWidth={paperWidth}
                       />
                     </div>
 
@@ -955,7 +929,6 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
                     schemeName={previewScheme.scheme_name}
                     fields={previewScheme.receipt_config?.fields || DEFAULT_THERMAL_FIELDS}
                     previewMode={previewMode}
-                    paperWidth="58mm"
                   />
                 </div>
               </div>

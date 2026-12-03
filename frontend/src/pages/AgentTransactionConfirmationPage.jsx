@@ -20,6 +20,7 @@ import txShareSmsIcon from '../assets/agent/tx-share-sms.svg'
 import navHomeIcon from '../assets/Agents/Images/nav-home.svg'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
+import ThermalReceiptSlip from '../components/ThermalReceiptSlip'
 
 const money = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {
@@ -113,7 +114,7 @@ export default function AgentTransactionConfirmationPage({
   const messagePreview = useMemo(() => {
     const heading = isDuplicate
       ? '*DUPLICATE TRANSACTION RECEIPT*'
-      : '*FIELD TRANSACTION ACKNOWLEDGEMENT*'
+      : '*TRANSACTION RECEIPT*'
     return (
       `*${bankName}*\n` +
       `--------------------------------\n` +
@@ -128,10 +129,10 @@ export default function AgentTransactionConfirmationPage({
       `*New Balance:* ${money(newBal)}\n` +
       `*Date/Time:* ${txDate}\n` +
       `*Agent:* ${agentName}\n` +
-      (hasAgentPhoneField && agentPhone ? `*Agent Phone:* ${agentPhone}\n` : '') +
-      (isDuplicate ? `--------------------------------\n_Duplicate copy generated via Billsr CBS_` : '')
+      (agentPhone ? `*Agent Phone:* ${agentPhone}\n` : '') +
+      (isDuplicate ? `--------------------------------\nThis is a duplicate copy.` : '')
     )
-  }, [bankName, isDuplicate, receiptNo, isDeposit, isCash, amountVal, customerName, customerAcct, schemeName, openingBal, newBal, txDate, agentName, hasAgentPhoneField, agentPhone])
+  }, [bankName, isDuplicate, receiptNo, isDeposit, isCash, amountVal, customerName, customerAcct, schemeName, openingBal, newBal, txDate, agentName, agentPhone])
 
   // Handler: Print Slip
   const handlePrintSlip = () => {
@@ -285,7 +286,6 @@ export default function AgentTransactionConfirmationPage({
                 </div>
                 <div className="succ-print-info">
                   <h3 className="succ-card-title">{isDuplicate ? 'Print Duplicate Slip' : 'Print Slip'}</h3>
-                  <span className="succ-card-sub">ESC/POS 203 DPI • Ready</span>
                 </div>
               </div>
 
@@ -303,157 +303,25 @@ export default function AgentTransactionConfirmationPage({
 
             {/* Thermal Print Preview Moved Below the Print Slip Option */}
             <div className="succ-thermal-slip-wrapper">
-              <div className="thermal-paper-slip print-area" id="thermal-receipt-slip">
-                <div className="thermal-tear-edge top-tear" />
-
-                <div className="thermal-header">
-                  <div className="thermal-bank-name">{bankName}</div>
-                  <div className="thermal-system-tag">FIELD TRANS LOG SYSTEM - BILLSR</div>
-                  {isDuplicate && <div className="thermal-duplicate-badge">*** DUPLICATE RECEIPT ***</div>}
-                  <div className="thermal-voucher-mode">
-                    {isDeposit
-                      ? `COLLECTION RECEIPT (${isCash ? 'CASH RECEIVED' : 'TRANSFER RECEIVED'})`
-                      : `WITHDRAWAL VOUCHER (${isCash ? 'CASH DISBURSED' : 'TRANSFER DISBURSED'})`}
-                  </div>
-                </div>
-
-                <div className="thermal-divider-dashed" />
-
-                {/* Core Technical Identifiers */}
-                <div className="thermal-meta-grid">
-                  <div className="thermal-row">
-                    <span className="thermal-label">TXN ID:</span>
-                    <span className="thermal-val">{transaction?._id ? `TXN-${String(transaction._id).slice(-6).toUpperCase()}` : '—'}</span>
-                  </div>
-                  <div className="thermal-row">
-                    <span className="thermal-label">REC NO:</span>
-                    <span className="thermal-val bold">{receiptNo}</span>
-                  </div>
-                  <div className="thermal-row">
-                    <span className="thermal-label">DATE/TIME:</span>
-                    <span className="thermal-val">{txDate}</span>
-                  </div>
-                  <div className="thermal-row">
-                    <span className="thermal-label">AGENT:</span>
-                    <span className="thermal-val">{agentName}</span>
-                  </div>
-                  <div className="thermal-row">
-                    <span className="thermal-label">AUTH CODE:</span>
-                    <span className="thermal-val">{receiptNo && receiptNo !== '—' ? `AUTH-CBS-${receiptNo.replace(/[^A-Z0-9]/gi, '').slice(-4)}` : '—'}</span>
-                  </div>
-                </div>
-
-                <div className="thermal-divider-dashed" />
-
-                {/* Dynamic Scheme Configured Report Fields */}
-                <div className="thermal-fields-body">
-                  {receiptFields.map((field, idx) => {
-                    const fn = (field.field_name || '').toLowerCase()
-
-                    if (fn.includes('header') || fn.includes('date') || fn.includes('receipt reference') || fn.includes('disclaimer') || fn.includes('footer')) {
-                      return null
-                    }
-
-                    if (fn.includes('customer') || fn.includes('shop') || fn.includes('account')) {
-                      return (
-                        <div key={idx} className="thermal-block">
-                          <div className="thermal-row">
-                            <span className="thermal-label">CUSTOMER:</span>
-                            <span className="thermal-val bold">{customerName}</span>
-                          </div>
-                          {customerShop && (
-                            <div className="thermal-row muted">
-                              <span className="thermal-label">SHOP:</span>
-                              <span className="thermal-val">{customerShop}</span>
-                            </div>
-                          )}
-                          <div className="thermal-row">
-                            <span className="thermal-label">ACC / ID:</span>
-                            <span className="thermal-val">{customerAcct}</span>
-                          </div>
-                        </div>
-                      )
-                    }
-
-                    if (fn.includes('scheme') || fn.includes('product')) {
-                      return (
-                        <div key={idx} className="thermal-row">
-                          <span className="thermal-label">SCHEME:</span>
-                          <span className="thermal-val bold">{schemeName}</span>
-                        </div>
-                      )
-                    }
-
-                    if (fn.includes('amount') || fn.includes('mode')) {
-                      return (
-                        <div key={idx} className="thermal-amount-highlight">
-                          <div className="thermal-row bold large">
-                            <span className="thermal-label">{isDeposit ? 'AMOUNT COLLECTED:' : 'AMOUNT DISBURSED:'}</span>
-                            <span className="thermal-val">
-                              {money(amountVal)} [{isCash ? 'CASH' : 'TRANSFER'}]
-                            </span>
-                          </div>
-                        </div>
-                      )
-                    }
-
-                    if (fn.includes('balance') || fn.includes('ledger')) {
-                      return (
-                        <div key={idx} className="thermal-balance-block">
-                          <div className="thermal-row">
-                            <span className="thermal-label">OPENING BALANCE:</span>
-                            <span className="thermal-val">{money(openingBal)}</span>
-                          </div>
-                          <div className="thermal-row bold">
-                            <span className="thermal-label">NEW BALANCE:</span>
-                            <span className="thermal-val">{money(newBal)}</span>
-                          </div>
-                        </div>
-                      )
-                    }
-
-                    if (fn.includes('agent') && (fn.includes('phone') || fn.includes('mobile') || fn.includes('contact'))) {
-                      return (
-                        <div key={idx} className="thermal-row">
-                          <span className="thermal-label">AGENT PHONE:</span>
-                          <span className="thermal-val">{agentPhone || '—'}</span>
-                        </div>
-                      )
-                    }
-
-                    if (fn.includes('agent') || fn.includes('gps')) {
-                      return (
-                        <div key={idx} className="thermal-row muted">
-                          <span className="thermal-label">GPS PING:</span>
-                          <span className="thermal-val">10.0889°N, 77.0595°E (LOCK: ±3m)</span>
-                        </div>
-                      )
-                    }
-
-                    return (
-                      <div key={idx} className="thermal-row">
-                        <span className="thermal-label">{field.field_name.toUpperCase()}:</span>
-                        <span className="thermal-val">
-                          {field.data_type === 'currency'
-                            ? money(amountVal)
-                            : field.data_type === 'number'
-                              ? '1'
-                              : 'CONFIRMED'}
-                        </span>
-                      </div>
-                    )
-                  })}
-                </div>
-
-                <div className="thermal-divider-dashed" />
-
-                <div className="thermal-footer">
-                  <div className="thermal-footer-line bold">TRANSACTION COMMITTED • CBS RECORD</div>
-                  <div className="thermal-footer-line">*** Thank you for banking with us! ***</div>
-                </div>
-
-                <div className="thermal-tear-edge bottom-tear" />
-              </div>
+              <ThermalReceiptSlip
+                bankName={bankName}
+                isDuplicate={isDuplicate}
+                isDeposit={isDeposit}
+                isCash={isCash}
+                receiptNo={receiptNo}
+                txDate={txDate}
+                agentName={agentName}
+                agentPhone={agentPhone}
+                customerName={customerName}
+                customerShop={customerShop}
+                customerAcct={customerAcct}
+                schemeName={schemeName}
+                amountVal={amountVal}
+                openingBal={openingBal}
+                newBal={newBal}
+                receiptFields={receiptFields}
+                money={money}
+              />
             </div>
 
             {/* B. Digital Receipt Dispatch / Messaging Card with Phone Number & Message Preview (Node 4:4463) */}

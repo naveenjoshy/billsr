@@ -22,6 +22,7 @@ import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
 import CustomerCardModal from '../components/CustomerCardModal'
 import CustomerQrPassCard from '../components/CustomerQrPassCard'
+import ThermalCustomerStatementSlip from '../components/ThermalCustomerStatementSlip'
 import txMerchantStoreIcon from '../assets/agent/tx-merchant-store.svg'
 import txShareWhatsappIcon from '../assets/agent/tx-share-whatsapp.svg'
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
@@ -1010,69 +1011,11 @@ export default function AgentCustomersPage({
                     {/* =========================================================
                         PRINTABLE ESC/POS 58mm CONTINUOUS ROLL AREA (Hidden on screen)
                         ========================================================= */}
-                    <div className="print-area">
-                      <div className="thermal-print-slip">
-                        <div className="tp-center tp-bank">{reportData.bank?.name || '—'}</div>
-                        <div className="tp-center tp-branch">DOORSTEP COLLECTION SERVICE</div>
-                        <div className="tp-divider">================================</div>
-                        <div className="tp-center tp-title">CUSTOMER STATEMENT OF ACCOUNT</div>
-                        <div className="tp-divider">--------------------------------</div>
-                        <div className="tp-row"><span>CUSTOMER:</span><strong>{reportData.customer?.name}</strong></div>
-                        {reportData.customer?.shopName && (
-                          <div className="tp-row"><span>SHOP:</span><span>{reportData.customer?.shopName}</span></div>
-                        )}
-                        <div className="tp-row"><span>ACCOUNT:</span><span>{reportData.customer?.accountNo}</span></div>
-                        <div className="tp-row"><span>PHONE:</span><span>{reportData.customer?.phone}</span></div>
-                        <div className="tp-row"><span>AGENT:</span><span>{reportData.agent?.name || agent?.name || '—'}</span></div>
-                        <div className="tp-row"><span>PERIOD:</span><strong>{reportData.period?.label}</strong></div>
-                        <div className="tp-divider">--------------------------------</div>
-                        <div className="tp-row tp-bold">
-                          <span>OPENING BAL:</span>
-                          <span>{money(reportData.openingBalance)}</span>
-                        </div>
-                        <div className="tp-divider">================================</div>
-                        <div className="tp-row tp-bold">
-                          <span>DATE/REC</span>
-                          <span>CR/DR</span>
-                          <span>AMT</span>
-                          <span>BAL</span>
-                        </div>
-                        <div className="tp-divider">--------------------------------</div>
-
-                        {reportData.transactions?.map((tx) => (
-                          <div key={tx._id} className="tp-tx-block">
-                            <div className="tp-row">
-                              <span>{tx.date}</span>
-                              <span>{tx.type} ({tx.mode[0]})</span>
-                              <span>₹{tx.amount}</span>
-                              <span>₹{tx.runningBalance}</span>
-                            </div>
-                            <div className="tp-tx-sub">#{tx.receiptNo} • {tx.scheme}</div>
-                          </div>
-                        ))}
-
-                        <div className="tp-divider">================================</div>
-                        <div className="tp-center tp-bold">FINANCIAL TOTALS</div>
-                        <div className="tp-divider">--------------------------------</div>
-                        <div className="tp-row"><span>Cash Receipts:</span><span>{money(reportData.summary?.receipts?.cash)}</span></div>
-                        <div className="tp-row"><span>Transfer Receipts:</span><span>{money(reportData.summary?.receipts?.transfer)}</span></div>
-                        <div className="tp-row tp-bold"><span>TOTAL RECEIPTS (CR):</span><span>{money(reportData.summary?.receipts?.total)}</span></div>
-                        <div className="tp-divider">--------------------------------</div>
-                        <div className="tp-row"><span>Cash Payments:</span><span>{money(reportData.summary?.payments?.cash)}</span></div>
-                        <div className="tp-row"><span>Transfer Payments:</span><span>{money(reportData.summary?.payments?.transfer)}</span></div>
-                        <div className="tp-row tp-bold"><span>TOTAL PAYMENTS (DR):</span><span>{money(reportData.summary?.payments?.total)}</span></div>
-                        <div className="tp-divider">--------------------------------</div>
-                        <div className="tp-row"><span>Net Flow:</span><span>{money(reportData.summary?.netDifference)}</span></div>
-                        <div className="tp-row tp-bold tp-closing">
-                          <span>CLOSING BAL:</span>
-                          <span>{money(reportData.summary?.closingBalance)}</span>
-                        </div>
-                        <div className="tp-divider">================================</div>
-                        <div className="tp-center">Generated: {formatDateTimeDDMMYYYY(new Date())}</div>
-                        <div className="tp-center">*** CUSTOMER COPY ***</div>
-                        <div className="tp-cut-space" />
-                      </div>
-                    </div>
+                    <ThermalCustomerStatementSlip
+                      reportData={reportData}
+                      agentName={agent?.name}
+                      money={money}
+                    />
                   </>
                 )}
               </div>
