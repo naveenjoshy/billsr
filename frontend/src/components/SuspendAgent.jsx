@@ -43,7 +43,7 @@ export default function SuspendAgent({
       const res = await setAgentStatus(agent._id, !isReactivate, trimmedReason)
       onSuccess?.(
         res.message ||
-          `Agent ${agent.name} has been ${isReactivate ? 'reactivated' : 'suspended'}.`,
+        `Agent ${agent.name} has been ${isReactivate ? 'reactivated' : 'suspended'}.`,
       )
       onClose?.()
     } catch (err) {
@@ -155,7 +155,7 @@ export default function SuspendAgent({
               <div className="reallocate-callout-content">
                 <strong>Active Route Notice</strong>
                 <p>
-                  This agent currently manages <strong>{customerCount} assigned vendor{customerCount === 1 ? '' : 's'}</strong>. To prevent collection delays, you can reallocate these customers to another active agent.
+                  This agent currently manages <strong>{customerCount} assigned Customer{customerCount === 1 ? '' : 's'}</strong>. To prevent collection delays, you can reallocate these customers to another active agent.
                 </p>
               </div>
               <button
@@ -166,7 +166,7 @@ export default function SuspendAgent({
                   onOpenReallocate?.(agent)
                 }}
               >
-                Reallocate Vendors Now →
+                Reallocate Customers
               </button>
             </div>
           )}

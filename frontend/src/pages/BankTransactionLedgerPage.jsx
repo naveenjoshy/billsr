@@ -82,7 +82,6 @@ export default function BankTransactionLedgerPage({
   const [reviewTxn, setReviewTxn] = useState(null)
   const [actionLoading, setActionLoading] = useState(false)
   const [forensicTxn, setForensicTxn] = useState(null)
-  const [copiedId, setCopiedId] = useState(null)
 
   // Reload transactions & summaries helper
   const handleRefresh = async () => {
@@ -306,13 +305,6 @@ export default function BankTransactionLedgerPage({
   // Print Report handler
   const handlePrintReport = () => {
     window.print()
-  }
-
-  // Copy receipt number to clipboard
-  const handleCopyReceipt = (receiptNo) => {
-    navigator.clipboard.writeText(receiptNo)
-    setCopiedId(receiptNo)
-    setTimeout(() => setCopiedId(null), 1800)
   }
 
   // Summary Metrics shortcut
@@ -898,7 +890,6 @@ export default function BankTransactionLedgerPage({
                   txData.transactions.map((txn) => {
                     const isCancelled = txn.status === 'C'
                     const isPending = txn.status === 'P'
-                    const isCopied = copiedId === txn.receiptNo
 
                     return (
                       <tr
@@ -913,14 +904,6 @@ export default function BankTransactionLedgerPage({
                           </div>
                           <div className="id-receipt-row">
                             <span className="receipt-text">{txn.receiptNo}</span>
-                            <button
-                              type="button"
-                              className="copy-receipt-btn"
-                              title="Copy receipt number"
-                              onClick={() => handleCopyReceipt(txn.receiptNo)}
-                            >
-                              {isCopied ? '✓' : '⧉'}
-                            </button>
                           </div>
                         </td>
 

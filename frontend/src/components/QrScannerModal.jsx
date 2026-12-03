@@ -22,13 +22,13 @@ export default function QrScannerModal({ isOpen, onClose, onScanSuccess }) {
     scanner
       .start(
         { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 220, height: 220 } },
+        { fps: 10, qrbox: { width: 200, height: 200 } },
         (decodedText) => {
           if (cancelled || handledRef.current) return
           handledRef.current = true
           onScanSuccess(decodedText)
         },
-        () => {},
+        () => { },
       )
       .then(() => {
         if (!cancelled) setCameraError('')
@@ -38,8 +38,8 @@ export default function QrScannerModal({ isOpen, onClose, onScanSuccess }) {
         const msg = err instanceof Error ? err.message : String(err || '')
         setCameraError(
           msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('notallowed')
-            ? 'Camera permission denied. Allow camera access or enter Customer ID below.'
-            : 'Unable to start camera. Ensure HTTPS/localhost or enter Customer ID below.',
+            ? 'Camera permission denied. Allow camera access or enter Account Number below.'
+            : 'Unable to start camera. Enter Account Number below.',
         )
       })
 
@@ -51,7 +51,7 @@ export default function QrScannerModal({ isOpen, onClose, onScanSuccess }) {
         active
           .stop()
           .then(() => active.clear())
-          .catch(() => {})
+          .catch(() => { })
       }
     }
   }, [isOpen, onScanSuccess])
@@ -99,7 +99,7 @@ export default function QrScannerModal({ isOpen, onClose, onScanSuccess }) {
           <input
             type="text"
             className="qr-manual-input"
-            placeholder="Or paste QR code / Customer ID..."
+            placeholder="Or paste QR code / Account Number..."
             value={manualCode}
             onChange={(e) => setManualCode(e.target.value)}
           />

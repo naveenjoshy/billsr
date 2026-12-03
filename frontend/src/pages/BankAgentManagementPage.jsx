@@ -346,7 +346,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
         {/* Top Header Row */}
         <header className="am-header-section">
           <div className="am-title-block">
-            <h1 className="am-title">Field Collection Agent Directory &amp; Risk Controls</h1>
+            <h1 className="am-title">Field Collection Agent Directory</h1>
           </div>
 
           <div className="am-header-controls">
@@ -487,7 +487,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
           <div className="am-policy-col am-policy-col-switch">
             <div className="am-policy-head">
               <span className="am-alert-dot" />
-              <span className="am-policy-label">THRESHOLD VIOLATION ALERT</span>
+              <span className="am-policy-label">LIMIT VIOLATION ALERT</span>
             </div>
             <div className="am-switch-row">
               <div className="am-switch-text-block">
@@ -689,7 +689,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                         <td>
                           <div className="am-branch-cell">
                             <strong className="am-branch-title">{agent.branch || 'Central Market'}</strong>
-                            <span className="am-vendor-count">{agent.customers ?? 0} Assigned Vendors</span>
+                            <span className="am-vendor-count">{agent.customers ?? 0} Assigned Customers</span>
                             <span className="am-route-link">{agent.route || 'Route #CM-04'}</span>
                           </div>
                         </td>
@@ -828,10 +828,10 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
           </section>
 
           {/* Right Column: Live Agent Telemetry Sidebar */}
-          <aside className="am-telemetry-sidebar" aria-label="Live Agent Telemetry">
+          <aside className="am-telemetry-sidebar" aria-label="Agent Actions">
             {/* Header */}
             <div className="telemetry-top-header">
-              <span className="telemetry-title">LIVE AGENT TELEMETRY</span>
+              <span className="telemetry-title">LIVE AGENT Details</span>
               {!selected?.isActive ? (
                 <span className="telemetry-badge badge-suspended">
                   <span className="pulse-dot suspended-dot" /> Suspended
@@ -840,11 +840,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                 <span className="telemetry-badge badge-warning">
                   <span className="pulse-dot warning-dot" /> Warning Active
                 </span>
-              ) : (
-                <span className="telemetry-badge badge-safe">
-                  <span className="pulse-dot safe-dot" /> Synchronized
-                </span>
-              )}
+              ) : null}
             </div>
 
             {selected ? (
@@ -899,8 +895,8 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                   <h4 className="telemetry-subheading">FIELD ROUTE BREAKDOWN</h4>
                   <div className="telemetry-stats-duo">
                     <div className="telemetry-stat-card">
-                      <span className="stat-label">Vendors Assigned</span>
-                      <strong className="stat-number">{selected.customers ?? 0} Vendors</strong>
+                      <span className="stat-label">Customers Assigned</span>
+                      <strong className="stat-number">{selected.customers ?? 0} Customers</strong>
                     </div>
                     <div className="telemetry-stat-card">
                       <span className="stat-label">Settlement Lapse</span>
@@ -928,7 +924,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                     <svg viewBox="0 0 20 20" fill="currentColor">
                       <path d="M8 5a1 1 0 100 2h5.586l-1.293 1.293a1 1 0 001.414 1.414l3-3a1 1 0 000-1.414l-3-3a1 1 0 10-1.414 1.414L13.586 5H8zM12 15a1 1 0 100-2H6.414l1.293-1.293a1 1 0 10-1.414-1.414l-3 3a1 1 0 000 1.414l3 3a1 1 0 001.414-1.414L6.414 15H12z" />
                     </svg>
-                    Reallocate Vendors ({selected.customers ?? 0})
+                    Reallocate Customers ({selected.customers ?? 0})
                   </button>
 
                   {/* Button 3: Suspend / Reactivate Agent */}
@@ -990,7 +986,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                     <svg viewBox="0 0 20 20" fill="currentColor">
                       <path d="M9 4.804A7.968 7.968 0 005.5 4c-1.255 0-2.443.29-3.5.804v10A7.969 7.969 0 015.5 14c1.669 0 3.218.51 4.5 1.385A7.962 7.962 0 0114.5 14c1.255 0 2.443.29 3.5.804v-10A7.968 7.968 0 0014.5 4c-1.255 0-2.443.29-3.5.804V12a1 1 0 11-2 0V4.804z" />
                     </svg>
-                    View Live Ledger
+                    View Ledger
                   </button>
 
                   {/* Button 5: Adjust Custom Limit */}
@@ -1080,7 +1076,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                 </div>
               </div>
             ) : (
-              <div className="telemetry-empty">Select an agent to inspect telemetry</div>
+              <div className="telemetry-empty">Select an agent to inspect Reports</div>
             )}
           </aside>
         </div>
@@ -1159,7 +1155,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
         <div className="am-modal-overlay" role="dialog" aria-modal="true">
           <div className="am-modal-card">
             <div className="am-modal-header">
-              <h3>Adjust Risk Limits: {adjustingAgent.name}</h3>
+              <h3>Adjust Limits: {adjustingAgent.name}</h3>
               <button
                 type="button"
                 className="am-modal-close"
@@ -1184,7 +1180,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                   required
                 />
                 <span className="am-modal-hint">
-                  Maximum permissible cash in hand before supervisor alert triggers.
+                  Maximum permissible cash in hand before bank alert triggers.
                 </span>
               </div>
 
@@ -1200,7 +1196,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                   required
                 />
                 <span className="am-modal-hint">
-                  Mandatory vault hand-off period in days.
+                  Mandatory cash hand-off period in days.
                 </span>
               </div>
 
@@ -1345,7 +1341,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                   required
                 />
                 <span className="am-modal-hint">
-                  Mandatory vault hand-off period in days.
+                  Mandatory cash hand-off period in days.
                 </span>
               </div>
 

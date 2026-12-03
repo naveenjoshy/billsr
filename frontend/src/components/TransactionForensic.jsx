@@ -86,7 +86,7 @@ export default function TransactionForensic({
                 <span className="forensic-line" />
               </div>
               <div className="forensic-step-content">
-                <h4 className="forensic-step-title">{formatTime(timeValue)} - Terminal Transmission</h4>
+                <h4 className="forensic-step-title">{formatTime(timeValue)} - Transaction</h4>
                 <p className="forensic-step-desc">
                   Captured by Agent <strong>{transaction.agentName || '—'}</strong>
                   {transaction.agentCode ? ` (${transaction.agentCode})` : ''}.

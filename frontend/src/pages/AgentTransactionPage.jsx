@@ -236,14 +236,20 @@ export default function AgentTransactionPage({
 
   const handleQrScanSuccess = useCallback(
     (rawText) => {
-      const customerId = decodeCustomerQr(rawText)
-      if (!customerId) {
-        toast.error('Unrecognized QR code. Scan a valid Billsr customer pass.', 'Invalid QR')
-        return
-      }
-      const match = agentData?.customers?.find((c) => c._id === customerId)
+      const trimmed = String(rawText || '').trim()
+      const customerId = decodeCustomerQr(trimmed)
+      const match = customerId
+        ? agentData?.customers?.find((c) => c._id === customerId)
+        : agentData?.customers?.find(
+            (c) => String(c.accountNo || '').trim().toLowerCase() === trimmed.toLowerCase(),
+          )
       if (!match) {
-        toast.error('Scanned customer was not found in your assigned route.', 'Customer Not Found')
+        toast.error(
+          customerId
+            ? 'Scanned customer was not found in your assigned route.'
+            : 'No customer found for that QR code or Account Number.',
+          'Customer Not Found',
+        )
         return
       }
       if (!isCustomerApproved(match)) {

@@ -105,7 +105,7 @@ export default function AgentCustomersPage({
       })
       .catch((err) => {
         toast.error(
-          err instanceof Error ? err.message : 'Unable to load customer directory.',
+          err instanceof Error ? err.message : 'Unable to load customer...',
           'Connection Error',
         )
       })
@@ -127,12 +127,12 @@ export default function AgentCustomersPage({
     const list = !q
       ? customers
       : customers.filter((c) => {
-          const name = (c.name || '').toLowerCase()
-          const shop = (c.shopName || '').toLowerCase()
-          const phone = (c.phone || '').toLowerCase()
-          const acct = (c.accountNo || '').toLowerCase()
-          return name.includes(q) || shop.includes(q) || phone.includes(q) || acct.includes(q)
-        })
+        const name = (c.name || '').toLowerCase()
+        const shop = (c.shopName || '').toLowerCase()
+        const phone = (c.phone || '').toLowerCase()
+        const acct = (c.accountNo || '').toLowerCase()
+        return name.includes(q) || shop.includes(q) || phone.includes(q) || acct.includes(q)
+      })
     return [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
   }, [customers, searchQuery])
 
@@ -295,7 +295,7 @@ export default function AgentCustomersPage({
       })
       .catch((err) => {
         toast.error(
-          err instanceof Error ? err.message : 'Unable to generate statement report.',
+          err instanceof Error ? err.message : 'Unable to generate Statement.',
           'Report Error',
         )
       })
@@ -396,7 +396,7 @@ export default function AgentCustomersPage({
     }
 
     lines.push(`--------------------------------`)
-    lines.push(`Field Agent: ${reportData.agent?.name || agent?.name || '—'}`)
+    lines.push(`Agent: ${reportData.agent?.name || agent?.name || '—'}`)
     lines.push(`Generated: ${formatDateTimeDDMMYYYY(new Date())}`)
     lines.push(`Thank you for banking with us!`)
 
@@ -461,7 +461,7 @@ export default function AgentCustomersPage({
           </div>
           <div className="agent-customers-summary-bar">
             <span className="summary-count">
-              Showing <strong>{filteredCustomers.length}</strong> of {customers.length} merchants
+              Showing <strong>{filteredCustomers.length}</strong> of {customers.length} Customers
             </span>
           </div>
 
@@ -887,11 +887,11 @@ export default function AgentCustomersPage({
                 {isLoadingReport ? (
                   <div className="report-loading">
                     <div className="agent-customers-spinner" />
-                    <span>Compiling ledger statement...</span>
+                    <span>Generating statement...</span>
                   </div>
                 ) : !reportData ? (
                   <div className="report-loading">
-                    <span>Unable to load report data.</span>
+                    <span>Unable to load statement.</span>
                   </div>
                 ) : (
                   <>
@@ -952,7 +952,7 @@ export default function AgentCustomersPage({
 
                       {/* Statement End Summary Report */}
                       <div className="stmt-summary-card">
-                        <div className="summary-title">Statement Financial Summary</div>
+                        <div className="summary-title">Statement Summary</div>
                         <div className="summary-grid">
                           <div className="summary-item">
                             <span className="summary-item-label">Cash Receipts</span>
@@ -1029,7 +1029,7 @@ export default function AgentCustomersPage({
                   disabled={isLoadingReport || !reportData}
                 >
                   <img src={succPrinterIcon} alt="" width="18" height="18" />
-                  <span>Print Slip (58mm)</span>
+                  <span>Print</span>
                 </button>
 
                 <button
@@ -1039,7 +1039,7 @@ export default function AgentCustomersPage({
                   disabled={isLoadingReport || !reportData}
                 >
                   <img src={txShareWhatsappIcon} alt="" width="18" height="18" />
-                  <span>Share WhatsApp</span>
+                  <span>Share on WhatsApp</span>
                 </button>
               </div>
             </div>

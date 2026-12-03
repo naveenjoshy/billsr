@@ -97,7 +97,7 @@ export default function ReallocateCustomers({
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!targetAgentId) {
-      setError('Please select a destination agent.')
+      setError('Please select the new agent.')
       return
     }
 
@@ -148,10 +148,10 @@ export default function ReallocateCustomers({
             </div>
             <div>
               <h3 id="reallocate-modal-title" className="am-modal-title">
-                Reallocate Customer Route
+                Reallocate Customer
               </h3>
               <p className="am-reallocate-subtitle">
-                Transfer vendor accounts from {sourceAgent?.name || 'Agent'}
+                Transfer customers from {sourceAgent?.name || 'Agent'}
               </p>
             </div>
           </div>
@@ -176,7 +176,7 @@ export default function ReallocateCustomers({
               <strong>{sourceAgent?.name}</strong>
               <span className="agent-badge-code">{sourceAgent?.agentCode}</span>
               <span className="agent-vendor-pill">
-                {customers.length} Total Assigned Vendors
+                {customers.length} Total Assigned Customers
               </span>
             </div>
           </div>
@@ -218,14 +218,14 @@ export default function ReallocateCustomers({
                 className={`scope-tab-btn ${mode === 'all' ? 'is-active' : ''}`}
                 onClick={() => setMode('all')}
               >
-                All Vendors ({customers.length})
+                All Customers ({customers.length})
               </button>
               <button
                 type="button"
                 className={`scope-tab-btn ${mode === 'selected' ? 'is-active' : ''}`}
                 onClick={() => setMode('selected')}
               >
-                Select Specific Vendors ({selectedIds.size})
+                Selected Customers ({selectedIds.size})
               </button>
             </div>
           </div>

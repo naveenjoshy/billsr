@@ -376,15 +376,25 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       `*Agent:* ${aName}\n` +
       (aPhone ? `*Agent Phone:* ${aPhone}\n` : '') +
       `--------------------------------\n` +
-      `_Duplicate copy generated via Billsr CBS_`
+      `Duplicate copy generated via Billsr CBS`
     )
   }, [selectedTx, homeData?.agent, user])
 
   const handleQrDecoded = useCallback(
     (rawText) => {
-      const customerId = decodeCustomerQr(rawText)
+      const trimmed = String(rawText || '').trim()
+      const decodedId = decodeCustomerQr(trimmed)
+      const matchedCustomer = decodedId
+        ? homeData?.customers?.find((c) => c._id === decodedId)
+        : homeData?.customers?.find(
+          (c) => String(c.accountNo || '').trim().toLowerCase() === trimmed.toLowerCase(),
+        )
+      const customerId = decodedId || matchedCustomer?._id
       if (!customerId) {
-        toast.error('Unrecognized QR code. Scan a valid Billsr customer pass.', 'Invalid QR')
+        toast.error(
+          'Unrecognized QR code or Account Number. Scan a valid pass or enter a valid Account Number.',
+          'Invalid QR / Account',
+        )
         return
       }
       setIsQrScannerOpen(false)
@@ -392,7 +402,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       setTransactType('D')
       setActiveTab('transact')
     },
-    [toast],
+    [homeData?.customers, toast],
   )
 
   const handleModalShareWhatsapp = () => {
@@ -1160,115 +1170,115 @@ export default function AgentHomePage({ user, onLoggedOut }) {
 
                 <div className="agent-vendor-list" data-node-id="4:1831">
                   {todayTransactions.length === 0 ? (
-                      <div className="agent-empty-queue">No transactions recorded yet today. Tap Transact to record a collection.</div>
-                    ) : (
-                      todayTransactions.map((item, index) => {
-                        const isDeposit = item.type === 'D'
-                        const isCompleted = item.statusCode === 'A' || item.status === 'Completed'
-                        const isPendingCancel = item.statusCode === 'P' || item.status === 'Pending Cancellation'
-                        const isCancelled = item.statusCode === 'C' || item.status === 'Cancelled'
+                    <div className="agent-empty-queue">No transactions recorded yet today. Tap Transact to record a collection.</div>
+                  ) : (
+                    todayTransactions.map((item, index) => {
+                      const isDeposit = item.type === 'D'
+                      const isCompleted = item.statusCode === 'A' || item.status === 'Completed'
+                      const isPendingCancel = item.statusCode === 'P' || item.status === 'Pending Cancellation'
+                      const isCancelled = item.statusCode === 'C' || item.status === 'Cancelled'
 
-                        const itemRowClass = isPendingCancel
-                          ? 'status-pending-cancel'
-                          : isCancelled
-                            ? 'status-cancelled'
-                            : 'status-completed'
+                      const itemRowClass = isPendingCancel
+                        ? 'status-pending-cancel'
+                        : isCancelled
+                          ? 'status-cancelled'
+                          : 'status-completed'
 
-                        const iconBg = isPendingCancel
-                          ? 'bg-orange-light'
-                          : isCancelled
-                            ? 'bg-red-light'
-                            : isDeposit
-                              ? 'bg-emerald-light'
-                              : 'bg-peach'
+                      const iconBg = isPendingCancel
+                        ? 'bg-orange-light'
+                        : isCancelled
+                          ? 'bg-red-light'
+                          : isDeposit
+                            ? 'bg-emerald-light'
+                            : 'bg-peach'
 
-                        const iconSrc = isPendingCancel
-                          ? storeNextIcon
-                          : isCancelled
-                            ? payoutIcon
-                            : isDeposit
-                              ? storeCheckIcon
-                              : payoutIcon
+                      const iconSrc = isPendingCancel
+                        ? storeNextIcon
+                        : isCancelled
+                          ? payoutIcon
+                          : isDeposit
+                            ? storeCheckIcon
+                            : payoutIcon
 
-                        const schemeTagClass =
-                          item.scheme?.includes('RD')
-                            ? 'tag-cyan'
-                            : item.scheme?.includes('Savings')
-                              ? 'tag-teal'
-                              : 'tag-purple'
+                      const schemeTagClass =
+                        item.scheme?.includes('RD')
+                          ? 'tag-cyan'
+                          : item.scheme?.includes('Savings')
+                            ? 'tag-teal'
+                            : 'tag-purple'
 
-                        const amountClass = isCancelled
-                          ? 'text-cancelled'
-                          : isPendingCancel
-                            ? 'text-orange'
-                            : !isDeposit
-                              ? 'text-rust'
-                              : 'text-emerald'
+                      const amountClass = isCancelled
+                        ? 'text-cancelled'
+                        : isPendingCancel
+                          ? 'text-orange'
+                          : !isDeposit
+                            ? 'text-rust'
+                            : 'text-emerald'
 
-                        return (
-                          <div
-                            key={item._id || `tx-${index}`}
-                            className={`agent-vendor-item is-clickable ${itemRowClass}`}
-                            onClick={() => {
-                              setSelectedTx(item)
-                              const cust = homeData?.customers?.find((c) => c._id === item.customerId)
-                              setEreceiptPhone(normalizePhoneDigits(item.phone || cust?.phone || ''))
-                              setShowEreceiptSection(false)
-                              setShowCancelForm(false)
-                              setCancelReason('')
-                            }}
-                            data-node-id={`tx-${index}`}
-                            title="Click to view transaction details & options"
-                          >
-                            <div className="agent-vendor-left">
-                              <div className={`agent-vendor-icon-bg ${iconBg}`}>
-                                <img src={iconSrc} alt="" width="15" height="15" />
-                              </div>
-                              <div className="agent-vendor-details">
-                                <div className="agent-vendor-name-row">
-                                  <span className={`agent-vendor-name ${isCancelled ? 'name-cancelled' : ''}`}>{item.customer}</span>
-                                  {item.shopName && <small className="agent-vendor-shop">({item.shopName})</small>}
-                                </div>
-                                <div className="agent-vendor-tags">
-                                  <span className={`agent-scheme-tag ${schemeTagClass}`}>
-                                    {item.scheme}
-                                  </span>
-                                  <span className={`agent-mode-badge ${item.mode === 'T' ? 'mode-transfer' : 'mode-cash'}`}>
-                                    {item.mode === 'T' ? 'Transfer' : 'Cash'}
-                                  </span>
-                                  <span className="agent-vendor-meta">
-                                    {item.receiptNo ? `Slip #${item.receiptNo}` : '—'}
-                                  </span>
-                                </div>
-                              </div>
+                      return (
+                        <div
+                          key={item._id || `tx-${index}`}
+                          className={`agent-vendor-item is-clickable ${itemRowClass}`}
+                          onClick={() => {
+                            setSelectedTx(item)
+                            const cust = homeData?.customers?.find((c) => c._id === item.customerId)
+                            setEreceiptPhone(normalizePhoneDigits(item.phone || cust?.phone || ''))
+                            setShowEreceiptSection(false)
+                            setShowCancelForm(false)
+                            setCancelReason('')
+                          }}
+                          data-node-id={`tx-${index}`}
+                          title="Click to view transaction details & options"
+                        >
+                          <div className="agent-vendor-left">
+                            <div className={`agent-vendor-icon-bg ${iconBg}`}>
+                              <img src={iconSrc} alt="" width="15" height="15" />
                             </div>
-                            <div className="agent-vendor-right">
-                              <span className={`agent-vendor-amount ${amountClass}`}>
-                                {isDeposit ? '+' : '-'}{money(item.amount)}
-                              </span>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                {/* Hide Completed status badge on agent home page as requested */}
-                                {!isCompleted && (
-                                  <span
-                                    className={`agent-status-tag ${isPendingCancel
-                                      ? 'tag-pending-cancel'
-                                      : isCancelled
-                                        ? 'tag-cancelled'
-                                        : 'tag-pending'
-                                      }`}
-                                  >
-                                    {isPendingCancel ? 'Pending' : isCancelled ? 'Cancelled' : item.status}
-                                  </span>
-                                )}
-                                {(item.transactTime || item.at) && (
-                                  <span className="agent-vendor-time">{formatTime(item.transactTime || item.at)}</span>
-                                )}
+                            <div className="agent-vendor-details">
+                              <div className="agent-vendor-name-row">
+                                <span className={`agent-vendor-name ${isCancelled ? 'name-cancelled' : ''}`}>{item.customer}</span>
+                                {item.shopName && <small className="agent-vendor-shop">({item.shopName})</small>}
+                              </div>
+                              <div className="agent-vendor-tags">
+                                <span className={`agent-scheme-tag ${schemeTagClass}`}>
+                                  {item.scheme}
+                                </span>
+                                <span className={`agent-mode-badge ${item.mode === 'T' ? 'mode-transfer' : 'mode-cash'}`}>
+                                  {item.mode === 'T' ? 'Transfer' : 'Cash'}
+                                </span>
+                                <span className="agent-vendor-meta">
+                                  {item.receiptNo ? `Slip #${item.receiptNo}` : '—'}
+                                </span>
                               </div>
                             </div>
                           </div>
-                        )
-                      })
-                    )}
+                          <div className="agent-vendor-right">
+                            <span className={`agent-vendor-amount ${amountClass}`}>
+                              {isDeposit ? '+' : '-'}{money(item.amount)}
+                            </span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              {/* Hide Completed status badge on agent home page as requested */}
+                              {!isCompleted && (
+                                <span
+                                  className={`agent-status-tag ${isPendingCancel
+                                    ? 'tag-pending-cancel'
+                                    : isCancelled
+                                      ? 'tag-cancelled'
+                                      : 'tag-pending'
+                                    }`}
+                                >
+                                  {isPendingCancel ? 'Pending' : isCancelled ? 'Cancelled' : item.status}
+                                </span>
+                              )}
+                              {(item.transactTime || item.at) && (
+                                <span className="agent-vendor-time">{formatTime(item.transactTime || item.at)}</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })
+                  )}
                 </div>
               </section>
             </>

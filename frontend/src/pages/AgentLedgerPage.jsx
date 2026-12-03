@@ -236,7 +236,7 @@ export default function AgentLedgerPage({
                 type="button"
                 className="agent-ledger-print-action-btn"
                 onClick={handlePrint}
-                title="Print 58mm ESC/POS Thermal Daily Ledger Slip"
+                title="Print Thermal Daily Ledger Slip"
               >
                 <img src={succPrinterIcon} alt="" width="16" height="16" />
                 <span>Print Slip</span>
@@ -620,7 +620,7 @@ export default function AgentLedgerPage({
                                 </div>
                                 {tx.notes && (
                                   <div className="agent-ledger-cancel-reason">
-                                    Void Reason: {tx.notes}
+                                    Reason: {tx.notes}
                                   </div>
                                 )}
                               </div>
@@ -642,17 +642,17 @@ export default function AgentLedgerPage({
                       {/* Cancelled Subtotals Bar */}
                       <div className="agent-ledger-group-subtotal-bar is-cancelled-bar">
                         <div className="agent-ledger-subtotal-col">
-                          <span className="subtotal-label">Voided Receipts ({groupedTransactions.cancelled.receiptCount})</span>
+                          <span className="subtotal-label">Cancelled Receipts ({groupedTransactions.cancelled.receiptCount})</span>
                           <span className="subtotal-val text-rose">{money(groupedTransactions.cancelled.receipts)}</span>
                         </div>
                         {groupedTransactions.cancelled.paymentCount > 0 && (
                           <div className="agent-ledger-subtotal-col">
-                            <span className="subtotal-label">Voided Payments ({groupedTransactions.cancelled.paymentCount})</span>
+                            <span className="subtotal-label">Cancelled Payments ({groupedTransactions.cancelled.paymentCount})</span>
                             <span className="subtotal-val text-rose">{money(groupedTransactions.cancelled.payments)}</span>
                           </div>
                         )}
                         <div className="agent-ledger-subtotal-col is-net">
-                          <span className="subtotal-label">Total Voided Value ({groupedTransactions.cancelled.totalCount} tx)</span>
+                          <span className="subtotal-label">Total Cancelled Value ({groupedTransactions.cancelled.totalCount} tx)</span>
                           <span className="subtotal-val text-rose">{money(groupedTransactions.cancelled.total)}</span>
                         </div>
                       </div>
@@ -751,7 +751,7 @@ export default function AgentLedgerPage({
           onNavigateTransact={onNavigateTransact}
           onNavigateCustomers={onNavigateCustomers || onNavigateHome}
           onNavigateRoutes={onNavigateRoutes}
-          onNavigateLedger={() => {}}
+          onNavigateLedger={() => { }}
         />
       </div>
     </div>

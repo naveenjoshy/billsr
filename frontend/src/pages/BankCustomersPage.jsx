@@ -280,7 +280,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
     try {
       await approveCustomerUpdate(reviewingCustomer._id)
       toast.success(
-        `Updated customer profile for "${reviewingCustomer.name}" approved and committed to master records.`,
+        `Updated customer profile for "${reviewingCustomer.name}" approved and saved to customer records.`,
         'Update Approved',
       )
       setReviewingCustomer(null)
@@ -434,7 +434,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
           longitude: editLongitude,
         }),
       })
-      toast.success(`Master details for "${editName}" updated successfully.`, 'Customer Updated')
+      toast.success(`Customer details for "${editName}" updated successfully.`, 'Customer Updated')
       setEditingCustomer(null)
       loadCustomers()
     } catch (err) {
@@ -528,7 +528,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
         setReportData(data)
       })
       .catch((err) => {
-        toast.error(err instanceof Error ? err.message : 'Unable to compile statement', 'Report Error')
+        toast.error(err instanceof Error ? err.message : 'Unable to generate statement', 'Report Error')
       })
       .finally(() => {
         setIsLoadingReport(false)
@@ -548,7 +548,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
         setReportData(data)
       })
       .catch((err) => {
-        toast.error(err instanceof Error ? err.message : 'Unable to compile statement', 'Report Error')
+        toast.error(err instanceof Error ? err.message : 'Unable to generate statement', 'Report Error')
       })
       .finally(() => {
         setIsLoadingReport(false)
@@ -567,7 +567,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
         setReportData(data)
       })
       .catch((err) => {
-        toast.error(err instanceof Error ? err.message : 'Unable to compile statement', 'Report Error')
+        toast.error(err instanceof Error ? err.message : 'Unable to generate statement', 'Report Error')
       })
       .finally(() => {
         setIsLoadingReport(false)
@@ -612,24 +612,6 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
     window.open(url, '_blank')
   }
 
-  const handleCopySummary = () => {
-    if (!reportData || !reportingCustomer) return
-    const summaryText = [
-      `STATEMENT: ${reportData.customer?.name} (${reportData.customer?.accountNo})`,
-      `Period: ${reportData.period?.label}`,
-      `Opening Balance: ${money(reportData.openingBalance)}`,
-      `Receipts (CR): ${money(reportData.summary?.receipts?.total)} (Cash: ${money(reportData.summary?.receipts?.cash)}, Transfer: ${money(reportData.summary?.receipts?.transfer)})`,
-      `Payments (DR): ${money(reportData.summary?.payments?.total)} (Cash: ${money(reportData.summary?.payments?.cash)}, Transfer: ${money(reportData.summary?.payments?.transfer)})`,
-      `Net Movement: ${money(reportData.summary?.netDifference)}`,
-      `Closing Balance: ${money(reportData.summary?.closingBalance)}`,
-    ].join('\n')
-
-    navigator.clipboard
-      .writeText(summaryText)
-      .then(() => toast.success('Statement summary copied to clipboard.', 'Copied'))
-      .catch(() => toast.error('Unable to copy to clipboard', 'Error'))
-  }
-
   // Schemes lookup helper
   const schemeLookup = useMemo(() => {
     const map = new Map()
@@ -651,7 +633,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
         <header className="bcp-header">
           <div className="bcp-title-group">
             <div className="bcp-badge-bar">
-              <span className="bcp-portal-tag">CORE BANKING OPERATIONS</span>
+              <span className="bcp-portal-tag">BANKING OPERATIONS</span>
               {counts.pendingTotal > 0 && (
                 <span className="bcp-pending-pulse">
                   {counts.pendingTotal} Pending Approval{counts.pendingTotal > 1 ? 's' : ''}
@@ -660,8 +642,8 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
             </div>
             <h1 className="bcp-title">Customer Portfolio &amp; Route Directory</h1>
             <p className="bcp-subtitle">
-              Verify customer onboarding, inspect scheme passbook balances, authorize field edits, reallocate agent routes,
-              and audit transactional ledgers.
+              Verify customer onboarding, inspect balances, authorize edits, reallocate agent routes,
+              and audit transactions.
             </p>
           </div>
 
@@ -708,7 +690,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
             <div className="bcp-kpi-content">
               <span className="bcp-kpi-label">Active Route Merchants</span>
               <span className="bcp-kpi-value">{counts.active.toLocaleString()}</span>
-              <span className="bcp-kpi-sub">Field Transactions Authorized</span>
+              <span className="bcp-kpi-sub">Transactions Authorized</span>
             </div>
           </div>
 
@@ -1785,8 +1767,8 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
                   {isSubmittingStatus
                     ? 'Updating...'
                     : statusTogglingCustomer.status === 'A'
-                    ? 'Confirm Deactivation'
-                    : 'Confirm Reactivation'}
+                      ? 'Confirm Deactivation'
+                      : 'Confirm Reactivation'}
                 </button>
               </div>
             </div>
@@ -1833,12 +1815,12 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
                     {r === 'today'
                       ? 'Today'
                       : r === 'week'
-                      ? 'This Week'
-                      : r === 'month'
-                      ? 'This Month'
-                      : r === 'year'
-                      ? 'This Year'
-                      : 'Custom Date'}
+                        ? 'This Week'
+                        : r === 'month'
+                          ? 'This Month'
+                          : r === 'year'
+                            ? 'This Year'
+                            : 'Custom Date'}
                   </button>
                 ))}
               </div>
@@ -1986,9 +1968,8 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
                         <div className="bcp-summary-row bcp-summary-highlight">
                           <span className="bcp-summary-label">Net Movement</span>
                           <span
-                            className={`bcp-summary-val ${
-                              (reportData.summary?.netDifference || 0) >= 0 ? 'text-emerald' : 'text-rust'
-                            }`}
+                            className={`bcp-summary-val ${(reportData.summary?.netDifference || 0) >= 0 ? 'text-emerald' : 'text-rust'
+                              }`}
                           >
                             {money(reportData.summary?.netDifference)}
                           </span>
@@ -2108,19 +2089,6 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
 
             {/* Modal Footer Actions */}
             <div className="bcp-modal-footer no-print">
-              <button
-                type="button"
-                className="bcp-btn bcp-btn-secondary"
-                onClick={handleCopySummary}
-                disabled={!reportData}
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                </svg>
-                <span>Copy Summary</span>
-              </button>
-
               <button
                 type="button"
                 className="bcp-btn bcp-btn-whatsapp"

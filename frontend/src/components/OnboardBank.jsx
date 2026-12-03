@@ -237,7 +237,7 @@ export default function OnboardBank({ onClose, onCreated }) {
         onSubmit={submit}
         role="dialog"
       >
-        <h2 id="onboard-title">Onboard New Bank Tenant</h2>
+        <h2 id="onboard-title">Onboard New Bank</h2>
 
         <fieldset>
           <legend>Login details</legend>

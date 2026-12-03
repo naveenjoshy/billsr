@@ -1,8 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
-import { QRCodeCanvas } from 'qrcode.react'
 import { getAgentHome, onboardCustomer } from '../services/agentService'
 import { useToast } from '../context/ToastContext'
-import { encodeCustomerQr } from '../utils/qrPayload'
 import { toStoredPhone, validatePhone } from '../utils/validators'
 import PhoneInput from '../components/PhoneInput'
 import EmailOtpVerify from '../components/EmailOtpVerify'
@@ -10,15 +8,13 @@ import { uploadPhoto, validateImageFile } from '../services/uploadService'
 import { CUSTOMER_CATEGORIES, DEFAULT_CUSTOMER_CATEGORY } from '../constants/customerCategories'
 import { ACCOUNT_NO_PATTERN } from '../constants/accountNo'
 import './AgentCustomerOnboardingPage.css'
-import '../styles/thermal-print.css'
 
 import iconGpsPin from '../assets/onboard/3e701.svg'
 import iconRefreshGps from '../assets/onboard/35ac1.svg'
 import iconPrintPass from '../assets/onboard/9c3d3.svg'
-import succPrinterIcon from '../assets/agent/succ-printer.svg'
-import txShareWhatsappIcon from '../assets/agent/tx-share-whatsapp.svg'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
+import CustomerQrPassCard from '../components/CustomerQrPassCard'
 
 export default function AgentCustomerOnboardingPage({
   user,
@@ -49,7 +45,6 @@ export default function AgentCustomerOnboardingPage({
   const [latitude, setLatitude] = useState(null)
   const [longitude, setLongitude] = useState(null)
   const [gpsLocked, setGpsLocked] = useState(false)
-  const [systemCustId] = useState(() => `CUST-DEV-${Math.floor(1000 + Math.random() * 9000)}`)
 
   // Photos state
   // Preview URLs for display; *PhotoKey holds the stored S3 key sent on submit.
@@ -137,7 +132,7 @@ export default function AgentCustomerOnboardingPage({
   const handleRefreshGps = () => {
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
       setGpsLocked(false)
-      toast.error('Geolocation is not supported on this device. Location cannot be captured.', 'GPS Unavailable')
+      toast.error('Geolocation is not supported on this device.', 'GPS Unavailable')
       return
     }
     navigator.geolocation.getCurrentPosition(
@@ -265,57 +260,7 @@ export default function AgentCustomerOnboardingPage({
     : null
   const dailyEquivalent = totalMonthlyTarget === null ? null : (totalMonthlyTarget / 24).toFixed(0)
 
-  const handlePrintCustomerQr = () => {
-    window.print()
-    }
-
-  const handleShareCustomerWhatsapp = async () => {
-    if (!onboardedCustomer) return
-    const qrValue = encodeCustomerQr(onboardedCustomer._id)
-    const cleanPhone = onboardedCustomer.phone
-      ? String(onboardedCustomer.phone).replace(/[^0-9]/g, '')
-      : ''
-    const shareText =
-      `*Welcome to ${user?.bankName || 'Billsr Daily Collection'}!*\n` +
-      `*Shop:* ${onboardedCustomer.shopName || onboardedCustomer.name}\n` +
-      `*Customer:* ${onboardedCustomer.name}\n` +
-      `*Customer ID:* ${onboardedCustomer._id}\n` +
-      `*Schemes:* ${onboardedCustomer.enrolledSchemes || 'Daily Collection'}\n` +
-      `*Opening Slip:* #${onboardedCustomer.receiptNo || 'REC'}\n` +
-      `*QR Pass Code:* ${qrValue}`
-
-    const canvas = document.getElementById('onboard-qr-canvas')
-    if (canvas && navigator.share && navigator.canShare) {
-      try {
-        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
-        if (blob) {
-          const file = new File(
-            [blob],
-            `qr-pass-${String(onboardedCustomer._id).slice(-6)}.png`,
-            { type: 'image/png' },
-          )
-          if (navigator.canShare({ files: [file] })) {
-            await navigator.share({
-              files: [file],
-              title: `${onboardedCustomer.shopName || onboardedCustomer.name} QR Pass`,
-              text: shareText,
-            })
-            return
-          }
-        }
-      } catch (err) {
-        if (err?.name === 'AbortError') return
-      }
-    }
-
-    const url = cleanPhone
-      ? `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(shareText)}`
-      : `https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`
-    window.open(url, '_blank')
-  }
-
   if (onboardedCustomer) {
-    const qrValue = encodeCustomerQr(onboardedCustomer._id)
     return (
       <div className="onboard-shell">
         <div className="onboard-container">
@@ -326,75 +271,11 @@ export default function AgentCustomerOnboardingPage({
           />
 
           <main className="onboard-main onboard-pass-main">
-            <div className="onboard-pass-slip print-area" id="thermal-customer-qr-pass">
-              <div className="onboard-pass-header">
-                <strong>{user?.bankName || 'BILLSR COLLECTION PASS'}</strong>
-                <span>CUSTOMER QR IDENTITY</span>
-              </div>
-
-              <div className="onboard-pass-qr-wrap">
-                <QRCodeCanvas
-                  id="onboard-qr-canvas"
-                  value={qrValue}
-                  size={176}
-                  level="M"
-                  includeMargin
-                />
-              </div>
-
-              <div className="onboard-pass-details">
-                <div className="onboard-pass-shop">
-                  {onboardedCustomer.shopName || onboardedCustomer.name}
-                </div>
-                <div className="onboard-pass-row">
-                  <span>Customer</span>
-                  <strong>{onboardedCustomer.name}</strong>
-                </div>
-                <div className="onboard-pass-row">
-                  <span>Phone</span>
-                  <strong>{onboardedCustomer.phone || '—'}</strong>
-                </div>
-                <div className="onboard-pass-row">
-                  <span>Pass ID</span>
-                  <strong>{String(onboardedCustomer._id).slice(-8).toUpperCase()}</strong>
-                </div>
-                {onboardedCustomer.receiptNo && (
-                  <div className="onboard-pass-row">
-                    <span>Receipt</span>
-                    <strong>#{onboardedCustomer.receiptNo}</strong>
-                  </div>
-                )}
-                {onboardedCustomer.enrolledSchemes && (
-                  <div className="onboard-pass-schemes">
-                    Schemes: {onboardedCustomer.enrolledSchemes}
-                  </div>
-                )}
-              </div>
-
-              <div className="onboard-pass-footer">
-                Scan this QR during daily collection
-              </div>
-            </div>
-
-            <div className="onboard-pass-actions">
-              <button
-                type="button"
-                className="onboard-pass-btn is-print"
-                onClick={handlePrintCustomerQr}
-              >
-                <img src={succPrinterIcon} alt="" width="16" height="16" />
-                <span>Print Thermal QR</span>
-              </button>
-
-              <button
-                type="button"
-                className="onboard-pass-btn is-whatsapp"
-                onClick={handleShareCustomerWhatsapp}
-              >
-                <img src={txShareWhatsappIcon} alt="" width="16" height="16" />
-                <span>Share WhatsApp</span>
-              </button>
-            </div>
+            <CustomerQrPassCard
+              customer={onboardedCustomer}
+              bankName={user?.bankName}
+              canvasId="onboard-qr-canvas"
+            />
 
             <button
               type="button"
@@ -430,13 +311,6 @@ export default function AgentCustomerOnboardingPage({
 
         {/* Scrollable Form Body */}
         <main className="onboard-main">
-          {/* 1. Unique Customer Identifier Live Banner */}
-          <section className="onboard-id-banner" data-node-id="4:2567">
-            <div className="onboard-id-left">
-              <span className="onboard-id-label">SYSTEM CUST ID</span>
-              <span className="onboard-id-code">{systemCustId}</span>
-            </div>
-          </section>
 
           {/* 3. Form Section: Personal & Business Info */}
           <section className="onboard-card" data-node-id="4:2579">

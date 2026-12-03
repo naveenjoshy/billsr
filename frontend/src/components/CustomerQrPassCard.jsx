@@ -30,7 +30,7 @@ export default function CustomerQrPassCard({
       <div className="qr-pass-slip qr-pass-print-target">
         <div className="qr-pass-header">
           <strong>{bankName || 'BILLSR COLLECTION PASS'}</strong>
-          <span>CUSTOMER QR IDENTITY</span>
+          <span>CUSTOMER QR IDENTITY CARD</span>
         </div>
 
         <div className="qr-pass-qr-box">
@@ -80,7 +80,7 @@ export default function CustomerQrPassCard({
       <div className="qr-pass-actions">
         <button type="button" className="qr-pass-btn is-print" onClick={handlePrint}>
           <img src={succPrinterIcon} alt="" width="16" height="16" />
-          <span>Print Thermal QR</span>
+          <span>Print QR</span>
         </button>
 
         <button type="button" className="qr-pass-btn is-whatsapp" onClick={handleShare}>

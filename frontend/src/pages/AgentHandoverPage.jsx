@@ -160,7 +160,7 @@ export default function AgentHandoverPage({
         // Reload summary so the saved handover appears in history.
         getHandoverSummary(fromDate, toDate)
           .then((data) => setSummary(data))
-          .catch(() => {})
+          .catch(() => { })
       } catch (err) {
         toast.error(err?.message ?? 'Confirmation failed.', 'Handover', 3000)
         setConfirming(false)
@@ -287,7 +287,7 @@ export default function AgentHandoverPage({
         {/* Overlap warning (screen only) */}
         {overlaps.length > 0 && (
           <div className="ahp-overlap-warning" role="alert">
-            <strong>This period overlaps an existing handover, so it cannot be confirmed.</strong>
+            <strong>This period overlaps an existing handover.</strong>
             {overlaps.map((o) => (
               <div key={o._id ?? `${o.from_date}-${o.to_date}`}>
                 {displayFromDate(o.from_date)} – {displayFromDate(o.to_date)}
