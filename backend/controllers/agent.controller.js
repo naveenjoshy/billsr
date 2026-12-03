@@ -1977,6 +1977,15 @@ export async function confirmHandover(req, res) {
 
     // Serialize confirms per agent so overlap check and snapshot+marking run as one unit.
     const result = await withTxLock(`handover_${agent._id}`, async () => {
+      // A cancellation awaiting bank decision could still change the cash total, so block the handover until resolved.
+      const pendingCancelCount = await Transaction.countDocuments({
+        agent_id: agent._id,
+        transaction_status: 'P',
+        handover_status: { $ne: 'handed_over' },
+        collect_date: { $lte: handoverDate },
+      })
+      if (pendingCancelCount > 0) return { pendingCancellation: pendingCancelCount }
+
       const existing = await Handover.findOne({
         agent_id: agent._id,
         $or: [
@@ -2070,6 +2079,12 @@ export async function confirmHandover(req, res) {
         created: true,
       }
     })
+
+    if (result.pendingCancellation) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
+        message: `Handover cannot be requested while ${result.pendingCancellation} transaction(s) are pending cancellation approval from the bank.`,
+      })
+    }
 
     if (result.overlaps) {
       return res.status(HTTP_STATUS.CONFLICT).json({

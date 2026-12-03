@@ -438,6 +438,7 @@ describe('confirmHandover idempotent re-run', () => {
       makeChainableQuery({ _id: new mongoose.Types.ObjectId(), agent_id: agentId, to_date: new Date('2026-01-04T18:29:59.999Z'), requested_to_date: new Date('2026-01-04T23:59:59.999Z'), confirmed_at: new Date('2026-01-04T20:00:00.000Z') }),
     )
     t.mock.method(Transaction, 'updateMany', async () => ({ modifiedCount: 0 }))
+    t.mock.method(Transaction, 'countDocuments', async () => 0)
     t.mock.method(Transaction, 'find', () =>
       makeChainableQuery([{ transact_type: 'D', transact_mode: 'C', transact_amt: 500, collect_date: pendingAt }]),
     )
@@ -488,6 +489,7 @@ describe('confirmHandover idempotent re-run', () => {
       throw new Error('Handover.create should not be called on re-run')
     })
     const updateManyMock = t.mock.method(Transaction, 'updateMany', async () => ({ modifiedCount: 2 }))
+    t.mock.method(Transaction, 'countDocuments', async () => 0)
     // No un-handed-over cash after the earlier confirm, so the existing record is returned.
     t.mock.method(Transaction, 'find', () => makeChainableQuery([]))
 
@@ -515,6 +517,39 @@ describe('confirmHandover idempotent re-run', () => {
     assert.equal(agentSaved, true)
     assert.deepEqual(agentDoc.last_handover_date, requestedToDate)
     assert.deepEqual(res.body.lastHandoverDate, requestedToDate)
+  })
+
+  it('blocks a handover while transactions are pending cancellation from the bank', async (t) => {
+    const userId = new mongoose.Types.ObjectId().toString()
+    const agentId = new mongoose.Types.ObjectId()
+    const agentDoc = {
+      _id: agentId,
+      bank_id: new mongoose.Types.ObjectId(),
+      user_id: userId,
+      last_handover_date: null,
+      audit_trail: {},
+      async save() {},
+    }
+
+    t.mock.method(Agent, 'findOne', async () => agentDoc)
+    const countMock = t.mock.method(Transaction, 'countDocuments', async () => 2)
+    const createHandoverMock = t.mock.method(Handover, 'create', async () => {
+      throw new Error('Handover.create should not be called while cancellations are pending')
+    })
+    const updateManyMock = t.mock.method(Transaction, 'updateMany', async () => {
+      throw new Error('Transaction.updateMany should not be called while cancellations are pending')
+    })
+
+    const req = { auth: { sub: userId }, body: { fromDate: '2026-01-02', toDate: '2026-01-06' } }
+    const res = createMockRes()
+
+    await confirmHandover(req, res)
+
+    assert.equal(res.statusCode, 400)
+    assert.match(res.body.message, /pending cancellation approval from the bank/)
+    assert.equal(countMock.mock.calls[0].arguments[0].transaction_status, 'P')
+    assert.equal(createHandoverMock.mock.callCount(), 0)
+    assert.equal(updateManyMock.mock.callCount(), 0)
   })
 })
 
