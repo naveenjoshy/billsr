@@ -13,8 +13,6 @@ import succDigitalReceiptIcon from '../assets/agent/succ-digital-receipt.svg'
 import succPhoneIcon from '../assets/agent/succ-phone.svg'
 import succBigCheckIcon from '../assets/agent/succ-big-check.svg'
 import succScanQrIcon from '../assets/agent/succ-scan-qr.svg'
-import succDailyLedgerIcon from '../assets/agent/succ-daily-ledger.svg'
-import succStoreProfileIcon from '../assets/agent/succ-store-profile.svg'
 
 // Share Icons
 import txShareWhatsappIcon from '../assets/agent/tx-share-whatsapp.svg'
@@ -64,18 +62,18 @@ export default function AgentTransactionConfirmationPage({
   const amountVal = Number(transaction?.amount ?? 0)
   const openingBal = Number(
     transaction?.openingBalance ??
-      transaction?.balance_snapshot?.old_balance ??
-      transaction?.balance_snapshot?.opening_bal ??
-      transaction?.balanceSnapshot?.old_balance ??
-      transaction?.balanceSnapshot?.opening_bal ??
-      customer?.balance ??
-      0,
+    transaction?.balance_snapshot?.old_balance ??
+    transaction?.balance_snapshot?.opening_bal ??
+    transaction?.balanceSnapshot?.old_balance ??
+    transaction?.balanceSnapshot?.opening_bal ??
+    customer?.balance ??
+    0,
   )
   const newBal = Number(
     transaction?.newBalance ??
-      transaction?.balance_snapshot?.new_balance ??
-      transaction?.balanceSnapshot?.new_balance ??
-      (isDeposit ? openingBal + amountVal : Math.max(openingBal - amountVal, 0)),
+    transaction?.balance_snapshot?.new_balance ??
+    transaction?.balanceSnapshot?.new_balance ??
+    (isDeposit ? openingBal + amountVal : Math.max(openingBal - amountVal, 0)),
   )
 
   const receiptNo = transaction?.receiptNo || '—'
@@ -450,8 +448,7 @@ export default function AgentTransactionConfirmationPage({
                 <div className="thermal-divider-dashed" />
 
                 <div className="thermal-footer">
-                  <div className="thermal-footer-line bold">INSTANT CBS COMMITTED • THERMAL RECORD</div>
-                  <div className="thermal-footer-line">BATTERY: 87% • BT-PRINTER ONLINE • 203 DPI</div>
+                  <div className="thermal-footer-line bold">TRANSACTION COMMITTED • CBS RECORD</div>
                   <div className="thermal-footer-line">*** Thank you for banking with us! ***</div>
                 </div>
 
@@ -525,28 +522,6 @@ export default function AgentTransactionConfirmationPage({
               <img src={isDuplicate ? navHomeIcon : succScanQrIcon} alt="" width="18" height="18" />
               <span>{isDuplicate ? 'Return to Home Dashboard' : 'Next Customer / Scan QR'}</span>
             </button>
-
-            <div className="succ-secondary-ctas-row" data-node-id="4:4554">
-              <button
-                type="button"
-                className="succ-secondary-cta"
-                onClick={onNavigateLedger || onNavigateHome}
-                data-node-id="4:4555"
-              >
-                <img src={succDailyLedgerIcon} alt="" width="15" height="15" />
-                <span>Daily Ledger</span>
-              </button>
-
-              <button
-                type="button"
-                className="succ-secondary-cta"
-                onClick={onNewTransaction || onNavigateHome}
-                data-node-id="4:4560"
-              >
-                <img src={succStoreProfileIcon} alt="" width="16" height="15" />
-                <span>Store Profile</span>
-              </button>
-            </div>
           </section>
         </main>
 
