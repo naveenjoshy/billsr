@@ -35,6 +35,38 @@ export async function getPendingCustomerApprovalsCount(req, res) {
   }
 }
 
+// Effective status of a customer. Old records may have no status, so fall back to is_approved.
+const EFF_STATUS = { $ifNull: ['$status', { $cond: [{ $ne: ['$is_approved', false] }, 'A', 'P'] }] }
+
+// Bucket used for the KPI counts. Same order and rules as the list's row status.
+const COUNT_BUCKET = {
+  $switch: {
+    branches: [
+      { case: { $eq: ['$_effStatus', 'I'] }, then: 'inactive' },
+      { case: { $eq: ['$_effStatus', 'R'] }, then: 'rejected' },
+      {
+        case: {
+          $or: [
+            { $eq: ['$_effStatus', 'P'] },
+            { $and: [{ $ne: ['$_effStatus', 'A'] }, { $eq: ['$approval_status', 'PENDING_ENROLLMENT'] }] },
+          ],
+        },
+        then: 'pendingEnrollment',
+      },
+      {
+        case: {
+          $or: [
+            { $eq: ['$approval_status', 'PENDING_UPDATE'] },
+            { $ne: [{ $ifNull: ['$pending_update', null] }, null] },
+          ],
+        },
+        then: 'pendingUpdate',
+      },
+    ],
+    default: 'active',
+  },
+}
+
 export async function listBankCustomers(req, res) {
   try {
     const bank = await findOwnBank(req, res)
@@ -100,17 +132,12 @@ export async function listBankCustomers(req, res) {
     const limit = Math.min(Math.max(Number(pageSize) || 15, 1), 100)
     const skip = (pg - 1) * limit
 
-    const [rawCustomers, totalFiltered, allBankCustomers, bankAgents, bankSchemes] = await Promise.all([
+    const [rawCustomers, totalFiltered, bankCountRows, bankAgents, bankSchemes] = await Promise.all([
       Customer.aggregate([
         { $match: filter },
         {
           $addFields: {
-            _effStatus: {
-              $ifNull: [
-                '$status',
-                { $cond: [{ $ne: ['$is_approved', false] }, 'A', 'P'] },
-              ],
-            },
+            _effStatus: EFF_STATUS,
             _sortName: { $toLower: { $ifNull: ['$name', ''] } },
           },
         },
@@ -157,7 +184,11 @@ export async function listBankCustomers(req, res) {
         { $limit: limit },
       ]),
       Customer.countDocuments(filter),
-      Customer.find({ bank_id: bank._id }).select('status approval_status pending_update is_approved').lean(),
+      Customer.aggregate([
+        { $match: { bank_id: bank._id } },
+        { $addFields: { _effStatus: EFF_STATUS } },
+        { $group: { _id: COUNT_BUCKET, n: { $sum: 1 } } },
+      ]),
       Agent.find({ bank_id: bank._id })
         .populate('user_id', 'userID name is_active')
         .lean(),
@@ -171,24 +202,14 @@ export async function listBankCustomers(req, res) {
       populate: { path: 'user_id', select: 'userID name is_active status' },
     })
 
-    // KPI Counts across entire bank customer base
-    let activeCount = 0
-    let pendingApprovalCount = 0
-    let pendingUpdateCount = 0
-    let inactiveCount = 0
-    let rejectedCount = 0
-
-    allBankCustomers.forEach((c) => {
-      const st = c.status
-      const appSt = c.approval_status
-      const hasPendingUpdate = c.pending_update != null
-
-      if (st === 'I') inactiveCount++
-      else if (st === 'R') rejectedCount++
-      else if (st === 'P' || (st !== 'A' && appSt === 'PENDING_ENROLLMENT')) pendingApprovalCount++
-      else if (appSt === 'PENDING_UPDATE' || hasPendingUpdate) pendingUpdateCount++
-      else activeCount++
-    })
+    // KPI counts across the entire bank customer base, counted in the database
+    const tally = Object.fromEntries(bankCountRows.map((r) => [r._id, r.n]))
+    const totalBankCustomers = bankCountRows.reduce((sum, r) => sum + r.n, 0)
+    const activeCount = tally.active ?? 0
+    const pendingApprovalCount = tally.pendingEnrollment ?? 0
+    const pendingUpdateCount = tally.pendingUpdate ?? 0
+    const inactiveCount = tally.inactive ?? 0
+    const rejectedCount = tally.rejected ?? 0
 
     // Fetch schemes, latest per-(customer, scheme) balances, and per-customer summary totals
     const customerIds = customers.map((c) => c._id)
@@ -335,7 +356,7 @@ export async function listBankCustomers(req, res) {
     res.json({
       customers: formattedCustomers,
       counts: {
-        total: allBankCustomers.length,
+        total: totalBankCustomers,
         active: activeCount,
         pendingEnrollment: pendingApprovalCount,
         pendingUpdate: pendingUpdateCount,
