@@ -1,4 +1,4 @@
-import { del, post, put, request } from './apiClient'
+import { post, put, request } from './apiClient'
 
 export const getBankDashboard = (query = {}) => {
   const params = new URLSearchParams()
@@ -100,8 +100,6 @@ export const getBankSchemes = () => request('/api/bank/schemes')
 export const createBankScheme = (payload) => post('/api/bank/schemes', payload)
 
 export const updateBankScheme = (id, payload) => put(`/api/bank/schemes/${id}`, payload)
-
-export const deleteBankScheme = (id) => del(`/api/bank/schemes/${id}`)
 
 // Bank Customer Operations & Approvals
 export const notifyCustomersChanged = () => {

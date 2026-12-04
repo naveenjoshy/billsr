@@ -6,6 +6,7 @@ import { useToast } from '../context/ToastContext'
 import {
   listOfflineTransactions,
   OUTBOX_UPDATED_EVENT,
+  removeOfflineTransaction,
   syncOfflineTransactions,
 } from '../utils/offlineCollections'
 import './AgentHeader.css'
@@ -39,6 +40,19 @@ export default function AgentHeader({
     setPendingCount(items.filter((i) => i.status === 'pending').length)
     setFailedCount(items.filter((i) => i.status === 'failed').length)
   }, [user, agent])
+
+  const handleDiscardFailed = async () => {
+    const failed = (await listOfflineTransactions(user || agent)).filter((i) => i.status === 'failed')
+    if (failed.length === 0) return refreshOutboxCounts()
+    const ok = window.confirm(
+      `Discard ${failed.length} failed collection${failed.length > 1 ? 's' : ''}?\n\n` +
+        'These were NOT recorded. Record them again on the transaction page if the customer still paid.\n\n' +
+        `Reason: ${failed[0].errorMessage || 'unknown'}`,
+    )
+    if (!ok) return
+    await Promise.all(failed.map((i) => removeOfflineTransaction(i.clientTxId)))
+    await refreshOutboxCounts()
+  }
 
   const handleSync = useCallback(
     async (silent = false) => {
@@ -128,12 +142,14 @@ export default function AgentHeader({
             <button
               type="button"
               className={`agent-sync-pill ${failedCount > 0 ? 'has-failed' : ''}`}
-              disabled={!isOnline || isSyncing}
-              onClick={() => handleSync(false)}
+              disabled={isSyncing || (pendingCount > 0 && !isOnline)}
+              onClick={() => (pendingCount > 0 ? handleSync(false) : handleDiscardFailed())}
               title={
-                !isOnline
-                  ? 'Waiting for network connection to sync'
-                  : 'Sync queued offline collections now'
+                pendingCount === 0
+                  ? 'Failed collections were not recorded. Click to discard them.'
+                  : !isOnline
+                    ? 'Waiting for network connection to sync'
+                    : 'Sync queued offline collections now'
               }
             >
               {isSyncing
