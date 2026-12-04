@@ -475,19 +475,20 @@ export async function createAgentTransaction(req, res) {
     }
   }
 
-  // Check customer status and bank approval
-  if (customer.status === 'P' || (customer.status && customer.status !== 'A')) {
-    if (customer.status === 'P' || customer.is_approved === false) {
+  // Check customer status and bank approval. Old records may have no status, so read it the way the bank screens do.
+  const status = customer.status ?? (customer.is_approved !== false ? 'A' : 'P')
+  if (status !== 'A') {
+    if (status === 'P' || customer.is_approved === false) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({
         message: `Customer "${customer.name}" enrollment is pending bank approval. Transactions are enabled once approved by the bank.`,
       })
     }
-    if (customer.status === 'I') {
+    if (status === 'I') {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({
         message: `Customer "${customer.name}" is currently deactivated. Please contact the branch to reactivate account.`,
       })
     }
-    if (customer.status === 'R') {
+    if (status === 'R') {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({
         message: `Customer "${customer.name}" enrollment was rejected by the bank.`,
       })
