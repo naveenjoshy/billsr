@@ -38,7 +38,7 @@ export async function sendEmailOtpController(req, res) {
       const elapsedSec = Math.floor((Date.now() - new Date(existing.created_at).getTime()) / 1000)
       if (elapsedSec < OTP_RESEND_COOLDOWN_SECONDS) {
         const waitSec = OTP_RESEND_COOLDOWN_SECONDS - elapsedSec
-        return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
+        return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({
           message: `Please wait ${waitSec}s before requesting another OTP.`,
           retryAfterSeconds: waitSec,
         })
@@ -118,7 +118,7 @@ export async function verifyEmailOtpController(req, res) {
     )
     if (!claimed) {
       await OtpChallenge.deleteOne({ _id: challenge._id })
-      return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
+      return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({
         message: 'Too many invalid attempts. Please request a new OTP.',
       })
     }

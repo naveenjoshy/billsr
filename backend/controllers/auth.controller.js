@@ -13,7 +13,6 @@ import { fieldFromSchema, NAME, USER_ID, validateEmailFormat, validateSection } 
 import { sendEmailOtp } from '../utils/mailer.js'
 import { escapeRegex } from '../utils/regex.js'
 import {
-  OTP_MAX_ATTEMPTS,
   OTP_RESEND_COOLDOWN_SECONDS,
   generateOtpCode,
   getOtpTtlSeconds,
@@ -31,6 +30,26 @@ const REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 const DUMMY_PASSWORD_HASH = '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'
 const MAX_FAILED_LOGINS = 5
 const LOGIN_LOCKOUT_MS = 15 * 60 * 1000
+// Failed attempts per key (login or password reset, keyed by client IP and identifier), so one attacker
+// cannot lock a user out for everyone else. In memory: safe only because the README requires one backend process.
+const failedAttempts = new Map()
+const isLocked = (key) => {
+  const entry = failedAttempts.get(key)
+  return Boolean(entry && entry.count >= MAX_FAILED_LOGINS && entry.until > Date.now())
+}
+const recordFailure = (key) => {
+  const now = Date.now()
+  let entry = failedAttempts.get(key)
+  if (!entry || entry.until <= now) entry = { count: 0, until: 0 }
+  entry.count += 1
+  entry.until = now + LOGIN_LOCKOUT_MS
+  failedAttempts.set(key, entry)
+  // shortcut: expired entries are swept only past 10,000 keys; raise the cap if many IPs fail at once
+  if (failedAttempts.size > 10000) {
+    for (const [k, v] of failedAttempts) if (v.until <= now) failedAttempts.delete(k)
+  }
+  return entry.count
+}
 
 const cookieBaseOpts = SESSION_COOKIE_OPTS
 
@@ -184,53 +203,31 @@ export async function login(req, res) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.AUTH.REQUIRED_CREDENTIALS })
   }
 
+  const failureKey = `login|${req.ip}|${identifier.toLowerCase()}`
+  if (isLocked(failureKey)) {
+    return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({
+      message: 'Too many failed login attempts. Please try again later.',
+    })
+  }
+
   const user = await User.findOne({
     $or: [
       { email: identifier.toLowerCase() },
       { userID: new RegExp(`^${escapeRegex(identifier)}$`, 'i') },
     ],
   })
-  if (user?.login_locked_until) {
-    const now = new Date()
-    if (new Date(user.login_locked_until) > now) {
-      return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
-        message: 'Too many failed login attempts. Please try again later.',
-      })
-    }
-    await User.updateOne(
-      { _id: user._id, login_locked_until: { $lte: now } },
-      { $set: { failed_login_attempts: 0, login_locked_until: null } },
-    )
-    user.failed_login_attempts = 0
-    user.login_locked_until = null
-  }
-
   const hashMatches = await bcrypt.compare(password, user?.password_hash || DUMMY_PASSWORD_HASH)
   const ok = Boolean(user && user.is_active && hashMatches)
   if (!ok) {
-    if (user && user.is_active) {
-      const updated = await User.findOneAndUpdate(
-        { _id: user._id },
-        { $inc: { failed_login_attempts: 1 } },
-        { new: true },
-      )
-      const attempts = updated?.failed_login_attempts ?? 0
-      if (attempts >= MAX_FAILED_LOGINS) {
-        const lockedUntil = new Date(Date.now() + LOGIN_LOCKOUT_MS)
-        await User.updateOne(
-          { _id: user._id },
-          { $set: { login_locked_until: lockedUntil } },
-        )
-        return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
-          message: 'Too many failed login attempts. Please try again later.',
-        })
-      }
+    if (recordFailure(failureKey) >= MAX_FAILED_LOGINS) {
+      return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({
+        message: 'Too many failed login attempts. Please try again later.',
+      })
     }
     return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.INVALID_CREDENTIALS })
   }
 
-  user.failed_login_attempts = 0
-  user.login_locked_until = null
+  failedAttempts.delete(failureKey)
   const oldSid = extractSessionIdFromReq(req)
 
   if (!user.first_login_at) {
@@ -359,7 +356,7 @@ export async function sendPasswordResetOtp(req, res) {
 
     const ttlSeconds = getOtpTtlSeconds()
     const user = await findActiveUserByEmail(target)
-    if (!user || (user.reset_otp_locked_until && new Date(user.reset_otp_locked_until) > new Date())) {
+    if (!user) {
       return res.status(HTTP_STATUS.OK).json({
         message: 'If an active account exists for that email, a verification OTP has been sent.',
         expiresInSeconds: ttlSeconds,
@@ -378,7 +375,7 @@ export async function sendPasswordResetOtp(req, res) {
       const elapsedSec = Math.floor((Date.now() - new Date(existing.created_at).getTime()) / 1000)
       if (elapsedSec < OTP_RESEND_COOLDOWN_SECONDS) {
         const waitSec = OTP_RESEND_COOLDOWN_SECONDS - elapsedSec
-        return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
+        return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({
           message: `Please wait ${waitSec}s before requesting another OTP.`,
           retryAfterSeconds: waitSec,
         })
@@ -441,19 +438,16 @@ export async function resetPassword(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: weakness })
     }
 
-    const user = await findActiveUserByEmail(target)
-    if (user?.reset_otp_locked_until) {
-      if (new Date(user.reset_otp_locked_until) > new Date()) {
-        return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
-          message: 'Too many failed OTP attempts. Please try again later.',
-        })
-      }
-      user.reset_otp_attempts = 0
-      user.reset_otp_locked_until = null
-      // Persist the unlock now: the attempt counter below increments in the database, not on this copy.
-      await User.updateOne({ _id: user._id }, { $set: { reset_otp_attempts: 0, reset_otp_locked_until: null } })
+    const failureKey = `reset|${req.ip}|${target}`
+    if (isLocked(failureKey)) {
+      return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({
+        message: 'Too many failed OTP attempts. Please try again later.',
+      })
     }
+    // Counted before any await, so parallel guesses cannot slip past the limit.
+    recordFailure(failureKey)
 
+    const user = await findActiveUserByEmail(target)
     const challenge = user
       ? await OtpChallenge.findOne({
           target,
@@ -466,53 +460,20 @@ export async function resetPassword(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid or expired OTP.' })
     }
 
-    const tooManyAttempts = () => res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
-      message: 'Too many failed OTP attempts. Please request a new code.',
-    })
-    if ((user.reset_otp_attempts || 0) >= OTP_MAX_ATTEMPTS) {
-      await OtpChallenge.deleteOne({ _id: challenge._id })
-      return tooManyAttempts()
-    }
-
-    // Count the attempt in the database before checking the code, so parallel guesses cannot all pass.
-    const claimed = await OtpChallenge.findOneAndUpdate(
-      { _id: challenge._id, attempts: { $lt: OTP_MAX_ATTEMPTS } },
-      { $inc: { attempts: 1 } },
-      { new: true },
-    )
-    if (!claimed) {
-      await OtpChallenge.deleteOne({ _id: challenge._id })
-      return tooManyAttempts()
-    }
-
     const valid = verifyOtpHash({
       code: otp,
       target,
       purpose: 'password_reset',
       expectedHash: challenge.code_hash,
     })
-
     if (!valid) {
-      const failed = await User.findByIdAndUpdate(user._id, { $inc: { reset_otp_attempts: 1 } }, { new: true })
-      if (failed.reset_otp_attempts >= OTP_MAX_ATTEMPTS) {
-        await Promise.all([
-          User.updateOne({ _id: user._id }, { $set: { reset_otp_locked_until: new Date(Date.now() + 15 * 60 * 1000) } }),
-          OtpChallenge.deleteOne({ _id: challenge._id }),
-        ])
-        return res.status(HTTP_STATUS.TOO_MANY_REQUESTS ?? 429).json({
-          message: 'Too many failed OTP attempts. Please try again later.',
-        })
-      }
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid OTP.' })
     }
 
+    failedAttempts.delete(failureKey)
     await OtpChallenge.deleteOne({ _id: challenge._id })
 
     user.password_hash = await bcrypt.hash(newPassword, 12)
-    user.reset_otp_attempts = 0
-    user.reset_otp_locked_until = null
-    user.failed_login_attempts = 0
-    user.login_locked_until = null
     user.set('audit_trail.modified_at', new Date())
     await user.save()
 
