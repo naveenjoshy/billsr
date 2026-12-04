@@ -408,6 +408,7 @@ export async function createAgentTransaction(req, res) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid positive amount is required.' })
   }
 
+  const REPLAY_CONFLICT_MSG = 'Client transaction ID was already used for a different transaction.'
   // A reused clientTxId only counts as a replay when it matches this request's customer, type and amount.
   const isSameReplay = (doc) =>
     String(doc.customer_id?._id ?? doc.customer_id) === String(customerId) &&
@@ -465,7 +466,7 @@ export async function createAgentTransaction(req, res) {
       .populate('scheme_id', 'scheme_name scheme_description receipt_config')
       .lean()
     if (existing) {
-      if (!isSameReplay(existing)) return res.status(HTTP_STATUS.CONFLICT).json({ message: 'Client transaction ID was already used for a different transaction.' })
+      if (!isSameReplay(existing)) return res.status(HTTP_STATUS.CONFLICT).json({ message: REPLAY_CONFLICT_MSG })
       return res.status(HTTP_STATUS.OK).json({
         message: 'Transaction already recorded.',
         idempotent: true,
@@ -605,7 +606,7 @@ export async function createAgentTransaction(req, res) {
       if (err?.code === 11000 && (err?.keyPattern?.client_tx_id || String(err?.message || '').includes('client_tx_id'))) {
         transaction = await Transaction.findOne({ agent_id: agent._id, client_tx_id: normalizedClientTxId })
         if (!transaction) throw err
-        if (!isSameReplay(transaction)) return { errorStatus: HTTP_STATUS.CONFLICT, errorMessage: 'Client transaction ID was already used for a different transaction.' }
+        if (!isSameReplay(transaction)) return { errorStatus: HTTP_STATUS.CONFLICT, errorMessage: REPLAY_CONFLICT_MSG }
         idempotentHit = true
       } else if (err?.code === 11000 && (err?.keyPattern?.receipt_no || String(err?.message || '').includes('receipt_no'))) {
         transaction = await Transaction.create({ ...txPayload, receipt_no: makeReceiptNo() })
