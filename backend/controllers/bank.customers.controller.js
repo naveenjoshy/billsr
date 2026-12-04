@@ -97,7 +97,7 @@ export async function listBankCustomers(req, res) {
     }
 
     const pg = Math.max(Number(page) || 1, 1)
-    const limit = Math.max(Number(pageSize) || 15, 1)
+    const limit = Math.min(Math.max(Number(pageSize) || 15, 1), 100)
     const skip = (pg - 1) * limit
 
     const [rawCustomers, totalFiltered, allBankCustomers, bankAgents, bankSchemes] = await Promise.all([

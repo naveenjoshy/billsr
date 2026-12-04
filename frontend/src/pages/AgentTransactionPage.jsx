@@ -23,12 +23,7 @@ import txAmountIcon from '../assets/agent/tx-amount-icon.svg'
 import txCollectPrintIcon from '../assets/agent/tx-collect-print.svg'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
-import { money } from '../utils/money'
-
-const moneyShort = (val) =>
-  `₹${Number(val || 0).toLocaleString('en-IN', {
-    maximumFractionDigits: 0,
-  })}`
+import { money, moneyShort } from '../utils/money'
 
 const isCustomerApproved = (cust) =>
   Boolean(cust && cust.isApproved !== false && cust.status !== 'P')

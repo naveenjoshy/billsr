@@ -7,6 +7,7 @@ import {
 } from '../controllers/bank.agents.controller.js'
 import {
   approveCustomerEnrollment,
+  listBankCustomers,
   reallocateSingleCustomer,
 } from '../controllers/bank.customers.controller.js'
 import {
@@ -17,6 +18,8 @@ import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'
 import { Customer } from '../models/Customer.js'
+import { CustomerScheme } from '../models/CustomerScheme.js'
+import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 
 function createMockRes() {
@@ -248,5 +251,24 @@ describe('bank approval and reassign actions', () => {
     )
 
     assert.equal(res.statusCode, 404)
+  })
+})
+
+describe('bank customer list paging', () => {
+  it('caps pageSize at 100 so one request cannot pull the whole customer table', async (t) => {
+    const { userId } = stubBankContext(t)
+    t.mock.method(Customer, 'aggregate', async () => [])
+    t.mock.method(Customer, 'countDocuments', async () => 0)
+    t.mock.method(Customer, 'find', () => makeChainableQuery([]))
+    t.mock.method(Customer, 'populate', async (rows) => rows)
+    t.mock.method(Agent, 'find', () => makeChainableQuery([]))
+    t.mock.method(Scheme, 'find', () => makeChainableQuery([]))
+    t.mock.method(CustomerScheme, 'find', () => makeChainableQuery([]))
+
+    const res = createMockRes()
+    await listBankCustomers({ auth: { sub: userId }, query: { pageSize: '1000' } }, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.body.pagination.pageSize, 100)
   })
 })

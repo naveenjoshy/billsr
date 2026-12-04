@@ -7,3 +7,8 @@ export const money = (value) => {
   })}`
   return num < 0 ? `-${formatted}` : formatted
 }
+
+export const moneyShort = (val) =>
+  `₹${Number(val || 0).toLocaleString('en-IN', {
+    maximumFractionDigits: 0,
+  })}`
