@@ -9,8 +9,7 @@ import { User } from '../models/User.js'
 import { toLatLng } from '../utils/geo.js'
 import { deletePhotoIfReplaced, getPhotoUrl } from '../utils/s3.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
-import { APPROACH_THRESHOLD, DAY_MS, buildBankAuditFilter, findOwnBank, money, num } from './bank.common.js'
-import { licenseState } from './bank.dashboard.controller.js'
+import { APPROACH_THRESHOLD, DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, money, num } from './bank.common.js'
 
 export async function listAgents(req, res) {
   try {

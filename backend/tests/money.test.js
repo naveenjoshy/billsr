@@ -393,6 +393,38 @@ describe('createAgentTransaction withdrawal limit check', () => {
     assert.equal(createMock.mock.callCount(), 0)
   })
 
+  it('rejects a duplicate-key race whose existing transaction has a different amount', async (t) => {
+    stubActiveContext(t, { lastBalance: 500 })
+    let clientLookups = 0
+    t.mock.method(Transaction, 'findOne', (query) => {
+      if (!query?.client_tx_id) return makeChainableQuery(null)
+      clientLookups += 1
+      // First lookup (early replay check) finds nothing; the lookup after the duplicate-key error finds the other request's row.
+      return makeChainableQuery(clientLookups === 1 ? null : {
+        _id: new mongoose.Types.ObjectId(),
+        customer_id: ids.customerId,
+        transact_amt: 200,
+        transact_type: 'D',
+      })
+    })
+    const createMock = t.mock.method(Transaction, 'create', async () => {
+      const err = new Error('E11000 duplicate key error collection: transactions index: client_tx_id')
+      err.code = 11000
+      err.keyPattern = { client_tx_id: 1 }
+      throw err
+    })
+
+    const res = createMockRes()
+    await createAgentTransaction({
+      auth: { sub: ids.userId },
+      body: { customerId: ids.customerId, schemeId: ids.schemeId, amount: 300, type: 'D', mode: 'C', clientTxId: 'offline-tx-789' },
+    }, res)
+
+    assert.equal(res.statusCode, 409)
+    assert.equal(createMock.mock.callCount(), 1)
+    assert.equal(res.body.transaction, undefined)
+  })
+
   it('allows a live transaction later today even when a handover for today set last_handover_date to end of day', async (t) => {
     const endOfToday = new Date()
     endOfToday.setHours(23, 59, 59, 999)

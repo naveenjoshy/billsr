@@ -6,16 +6,7 @@ import { Handover } from '../models/Handover.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { getPhotoUrl } from '../utils/s3.js'
-import { DAY_MS, RISK_THRESHOLD, findOwnBank, num, parseDateBounds } from './bank.common.js'
-
-export function licenseState(bank) {
-  const daysLeft = Math.ceil((new Date(bank.license_expiry).getTime() - Date.now()) / DAY_MS)
-  const accountStatus = bank.compliance_status?.account_status
-  let status = daysLeft <= 15 ? 'expiring' : 'active'
-  if (accountStatus === 'Suspended') status = 'suspended'
-  else if (accountStatus === 'Grace') status = 'grace'
-  return { daysLeft, status }
-}
+import { DAY_MS, RISK_THRESHOLD, findOwnBank, licenseState, num, parseDateBounds } from './bank.common.js'
 
 // Signed cash an agent still holds: cash deposits minus withdrawals within the holding window.
 async function agentHoldings(bankId) {

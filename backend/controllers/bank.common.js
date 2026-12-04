@@ -50,3 +50,12 @@ export function buildBankAuditFilter(bankId, dateQuery = null) {
   }
   return filter
 }
+
+export function licenseState(bank) {
+  const daysLeft = Math.ceil((new Date(bank.license_expiry).getTime() - Date.now()) / DAY_MS)
+  const accountStatus = bank.compliance_status?.account_status
+  let status = daysLeft <= 15 ? 'expiring' : 'active'
+  if (accountStatus === 'Suspended') status = 'suspended'
+  else if (accountStatus === 'Grace') status = 'grace'
+  return { daysLeft, status }
+}

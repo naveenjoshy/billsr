@@ -10,8 +10,7 @@ import { User } from '../models/User.js'
 import { applyEntry, roundMoney, startsNewCycle } from '../utils/schemeOpening.js'
 import { withTxLock } from '../utils/txLock.js'
 import { escapeRegex } from '../utils/regex.js'
-import { DAY_MS, buildBankAuditFilter, findOwnBank, money, num, parseDateBounds } from './bank.common.js'
-import { licenseState } from './bank.dashboard.controller.js'
+import { DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, money, num, parseDateBounds } from './bank.common.js'
 
 export async function listTransactions(req, res) {
   try {
