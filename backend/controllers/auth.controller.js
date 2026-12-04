@@ -37,6 +37,7 @@ const isLocked = (key) => {
   const entry = failedAttempts.get(key)
   return Boolean(entry && entry.count >= MAX_FAILED_LOGINS && entry.until > Date.now())
 }
+let lastSweep = 0
 const recordFailure = (key) => {
   const now = Date.now()
   let entry = failedAttempts.get(key)
@@ -44,8 +45,9 @@ const recordFailure = (key) => {
   entry.count += 1
   entry.until = now + LOGIN_LOCKOUT_MS
   failedAttempts.set(key, entry)
-  // shortcut: expired entries are swept only past 10,000 keys; raise the cap if many IPs fail at once
-  if (failedAttempts.size > 10000) {
+  // shortcut: expired entries are swept at most once a minute and only past 10,000 keys; raise the cap if many IPs fail at once
+  if (failedAttempts.size > 10000 && now - lastSweep > 60 * 1000) {
+    lastSweep = now
     for (const [k, v] of failedAttempts) if (v.until <= now) failedAttempts.delete(k)
   }
   return entry.count
