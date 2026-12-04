@@ -23,12 +23,7 @@ import AgentHeader from '../components/AgentHeader'
 import ThermalReceiptSlip from '../components/ThermalReceiptSlip'
 import { buildTransactionEReceiptMessage } from '../components/messages/TransactionEReceiptTemplate'
 import { buildTransactionSmsMessage } from '../components/messages/TransactionSmsTemplate'
-
-const money = (val) =>
-  `₹${Number(val || 0).toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
+import { money } from '../utils/money'
 
 const formatFullDate = (d) => formatDateTimeDDMMYYYY(d || new Date()).toUpperCase()
 

@@ -3,6 +3,8 @@ import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Session, SESSION_COOKIE_OPTS, SESSION_INACTIVITY_MS } from '../models/Session.js'
 import { User } from '../models/User.js'
 
+const SESSION_TOUCH_MS = 60 * 1000
+
 function authenticate({ allowPending }) {
   return async (req, res, next) => {
     const token =
@@ -40,11 +42,19 @@ function authenticate({ allowPending }) {
       }
 
       const now = new Date()
-      const session = await Session.findOneAndUpdate(
-        { session_id: req.auth.sid, user_id: req.auth.sub, expires_at: { $gt: now } },
-        { $set: { last_activity_at: now, expires_at: new Date(now.getTime() + SESSION_INACTIVITY_MS) } },
-        { new: true },
-      ).lean()
+      const session = await Session.findOne({
+        session_id: req.auth.sid,
+        user_id: req.auth.sub,
+        expires_at: { $gt: now },
+      }).select('last_activity_at').lean()
+
+      // shortcut: the session slides at most once a minute, so an idle user can be logged out up to a minute early; raise SESSION_TOUCH_MS if that matters.
+      if (session && now - session.last_activity_at >= SESSION_TOUCH_MS) {
+        await Session.updateOne(
+          { session_id: req.auth.sid },
+          { $set: { last_activity_at: now, expires_at: new Date(now.getTime() + SESSION_INACTIVITY_MS) } },
+        )
+      }
 
       if (!session) {
         res.clearCookie('accessToken', SESSION_COOKIE_OPTS)

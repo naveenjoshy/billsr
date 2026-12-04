@@ -31,7 +31,7 @@ export function generateOtpCode() {
 
 export function hashOtpCode({ code, target, purpose }) {
   return crypto
-    .createHmac('sha256', process.env.JWT_SECRET)
+    .createHmac('sha256', process.env.OTP_SECRET)
     .update(`email:${purpose}:${normalizeEmail(target)}:${String(code).trim()}`)
     .digest('hex')
 }

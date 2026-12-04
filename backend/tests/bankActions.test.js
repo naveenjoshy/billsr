@@ -3,12 +3,16 @@ import { afterEach, describe, it } from 'node:test'
 import mongoose from 'mongoose'
 
 import {
-  approveCustomerEnrollment,
-  approveTransaction,
   reallocateAgentCustomers,
+} from '../controllers/bank.agents.controller.js'
+import {
+  approveCustomerEnrollment,
   reallocateSingleCustomer,
+} from '../controllers/bank.customers.controller.js'
+import {
+  approveTransaction,
   rejectCancellation,
-} from '../controllers/bank.controller.js'
+} from '../controllers/bank.transactions.controller.js'
 import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'

@@ -1,0 +1,61 @@
+import { describe, it } from 'node:test'
+import assert from 'node:assert/strict'
+import { applyOutboxToAgentHome } from './offlineCollections.js'
+
+const pending = (type, amount, mode = 'C', extra = {}) => ({
+  clientTxId: `tx-${type}-${amount}-${mode}`,
+  status: 'pending',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  payload: { customerId: 'c1', schemeId: 's1', type, amount, mode, transactTime: '2026-01-01T10:00:00.000Z' },
+  meta: { customerName: 'Asha', schemeName: 'Daily' },
+  ...extra,
+})
+
+const homeData = () => ({
+  customers: [{ _id: 'c1', balance: 1000, totalBalance: 1000, enrolledSchemes: [{ schemeId: 's1', balance: 500 }] }],
+  todayTransactions: [{ _id: 'server-1' }],
+  agent: { cashInHand: 2000, todayDeposits: 0, todayWithdrawals: 0 },
+})
+
+describe('applyOutboxToAgentHome', () => {
+  it('applies cash deposits and withdrawals to balances, cash in hand and today totals', () => {
+    const out = applyOutboxToAgentHome(homeData(), [pending('D', 200), pending('W', 50)])
+
+    assert.equal(out.customers[0].balance, 1150)
+    assert.equal(out.customers[0].totalBalance, 1150)
+    assert.equal(out.customers[0].enrolledSchemes[0].balance, 650)
+    assert.equal(out.agent.cashInHand, 2150)
+    assert.equal(out.agent.todayDeposits, 200)
+    assert.equal(out.agent.todayWithdrawals, 50)
+  })
+
+  it('changes balances but not cash in hand for transfers (mode T)', () => {
+    const out = applyOutboxToAgentHome(homeData(), [pending('D', 300, 'T')])
+
+    assert.equal(out.customers[0].balance, 1300)
+    assert.equal(out.agent.cashInHand, 2000)
+    assert.equal(out.agent.todayDeposits, 300)
+  })
+
+  it('ignores items that are not pending and returns the same object when nothing is pending', () => {
+    const data = homeData()
+    assert.equal(applyOutboxToAgentHome(data, [pending('D', 200, 'C', { status: 'failed' })]), data)
+    assert.equal(applyOutboxToAgentHome(data, []), data)
+  })
+
+  it('never takes a customer balance below zero', () => {
+    const out = applyOutboxToAgentHome(homeData(), [pending('W', 1500)])
+    assert.equal(out.customers[0].balance, 0)
+  })
+
+  it('shows queued items first in today transactions, marked as pending sync', () => {
+    const out = applyOutboxToAgentHome(homeData(), [pending('D', 200)])
+    const [offline, server] = out.todayTransactions
+
+    assert.equal(offline.isOfflinePending, true)
+    assert.equal(offline.status, 'Pending Sync')
+    assert.equal(offline.amount, 200)
+    assert.equal(offline.customer, 'Asha')
+    assert.equal(server._id, 'server-1')
+  })
+})

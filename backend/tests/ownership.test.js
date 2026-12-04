@@ -2,13 +2,19 @@ import { describe, it, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
 import {
+  listAgents,
+} from '../controllers/bank.agents.controller.js'
+import {
+  getBankCustomerTransactionReport,
+} from '../controllers/bank.reports.controller.js'
+import {
   createScheme,
   updateScheme,
   deleteScheme,
+} from '../controllers/bank.schemes.controller.js'
+import {
   getAuditEvents,
-  getBankCustomerTransactionReport,
-  listAgents,
-} from '../controllers/bank.controller.js'
+} from '../controllers/bank.transactions.controller.js'
 import {
   getCustomerTransactionReport,
   updateAgentCustomer,

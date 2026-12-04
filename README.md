@@ -107,6 +107,7 @@ MONGODB_DB=billsr
 # Authentication & Security
 JWT_SECRET=your_super_secret_jwt_key_here
 JWT_REFRESH_SECRET=your_super_secret_refresh_jwt_key_here
+OTP_SECRET=your_separate_secret_for_email_otp_here
 ```
 
 > **Note:** The Vite frontend development server proxies `/api` requests to `http://localhost:3000` by default (defined in `vite.config.js`).

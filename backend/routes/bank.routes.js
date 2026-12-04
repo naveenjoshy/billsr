@@ -1,28 +1,17 @@
 import { Router } from 'express'
 import { validateAddAgent, validateUpdateAgent } from '../middleware/add-agent.validator.js'
 import {
-  approveTransaction,
-  cancelTransaction,
   createAgent,
-  createScheme,
-  deleteScheme,
-  getAuditEvents,
-  getDashboard,
-  getPendingCancellationsCount,
   listAgentCustomers,
   listAgents,
-  listSchemes,
-  listTransactions,
-  getMonthlyConsolidatedReport,
-  verifyHandover,
   reallocateAgentCustomers,
-  rejectCancellation,
   setAgentSuspension,
   updateAgent,
   updateAgentLimit,
   approveAgentUpdate,
   rejectAgentUpdate,
-  updateScheme,
+} from '../controllers/bank.agents.controller.js'
+import {
   getPendingCustomerApprovalsCount,
   listBankCustomers,
   approveCustomerEnrollment,
@@ -32,8 +21,29 @@ import {
   updateBankCustomer,
   setBankCustomerStatus,
   reallocateSingleCustomer,
+} from '../controllers/bank.customers.controller.js'
+import {
+  getDashboard,
+  verifyHandover,
+} from '../controllers/bank.dashboard.controller.js'
+import {
+  getMonthlyConsolidatedReport,
   getBankCustomerTransactionReport,
-} from '../controllers/bank.controller.js'
+} from '../controllers/bank.reports.controller.js'
+import {
+  createScheme,
+  deleteScheme,
+  listSchemes,
+  updateScheme,
+} from '../controllers/bank.schemes.controller.js'
+import {
+  approveTransaction,
+  cancelTransaction,
+  getAuditEvents,
+  getPendingCancellationsCount,
+  listTransactions,
+  rejectCancellation,
+} from '../controllers/bank.transactions.controller.js'
 import { requireAuth, requireRole } from '../middleware/auth.js'
 import { bankSchemas } from '../middleware/requestSchemas.js'
 

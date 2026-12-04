@@ -408,6 +408,13 @@ export async function createAgentTransaction(req, res) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid positive amount is required.' })
   }
 
+  // A reused clientTxId only counts as a replay when it matches this request's customer, type and amount.
+  const isSameReplay = (doc) =>
+    String(doc.customer_id?._id ?? doc.customer_id) === String(customerId) &&
+    doc.transact_type === type &&
+    num(doc.transact_amt) === transactAmount
+  const replayConflict = { status: HTTP_STATUS.CONFLICT, message: 'Client transaction ID was already used for a different transaction.' }
+
   // Allow up to 1-day backdating for offline entries; reject future dates and already-handed-over dates.
   const rawClientTime = req.body?.transactTime ?? req.body?.transactionTime ?? req.body?.time
   const now = new Date()
@@ -459,6 +466,7 @@ export async function createAgentTransaction(req, res) {
       .populate('scheme_id', 'scheme_name scheme_description receipt_config')
       .lean()
     if (existing) {
+      if (!isSameReplay(existing)) return res.status(replayConflict.status).json({ message: replayConflict.message })
       return res.status(HTTP_STATUS.OK).json({
         message: 'Transaction already recorded.',
         idempotent: true,
@@ -598,6 +606,7 @@ export async function createAgentTransaction(req, res) {
       if (err?.code === 11000 && (err?.keyPattern?.client_tx_id || String(err?.message || '').includes('client_tx_id'))) {
         transaction = await Transaction.findOne({ agent_id: agent._id, client_tx_id: normalizedClientTxId })
         if (!transaction) throw err
+        if (!isSameReplay(transaction)) return { errorStatus: replayConflict.status, errorMessage: replayConflict.message }
         idempotentHit = true
       } else if (err?.code === 11000 && (err?.keyPattern?.receipt_no || String(err?.message || '').includes('receipt_no'))) {
         transaction = await Transaction.create({ ...txPayload, receipt_no: makeReceiptNo() })

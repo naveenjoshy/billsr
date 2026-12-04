@@ -8,6 +8,7 @@ import { useToast } from '../context/ToastContext'
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import './AgentHandoverPage.css'
 import '../styles/thermal-print.css'
+import { money } from '../utils/money'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -29,12 +30,6 @@ const displayFromDate = (d) => {
 }
 
 /** Currency formatter */
-const money = (val) =>
-  `₹${Number(val || 0).toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
-
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function AgentHandoverPage({

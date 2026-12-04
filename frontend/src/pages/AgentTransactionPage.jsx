@@ -23,12 +23,7 @@ import txAmountIcon from '../assets/agent/tx-amount-icon.svg'
 import txCollectPrintIcon from '../assets/agent/tx-collect-print.svg'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
-
-const money = (val) =>
-  `₹${Number(val || 0).toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
+import { money } from '../utils/money'
 
 const moneyShort = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {

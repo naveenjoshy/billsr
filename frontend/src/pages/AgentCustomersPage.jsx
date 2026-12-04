@@ -26,12 +26,7 @@ import { buildAgentCustomerStatementMessage } from '../components/messages/Agent
 import txMerchantStoreIcon from '../assets/agent/tx-merchant-store.svg'
 import txShareWhatsappIcon from '../assets/agent/tx-share-whatsapp.svg'
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
-
-const money = (val) =>
-  `₹${Number(val || 0).toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
+import { money } from '../utils/money'
 
 export default function AgentCustomersPage({
   user,

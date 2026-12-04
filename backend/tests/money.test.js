@@ -7,7 +7,9 @@ import {
   confirmHandover,
   requestTransactionCancellation,
 } from '../controllers/agent.controller.js'
-import { cancelTransaction } from '../controllers/bank.controller.js'
+import {
+  cancelTransaction,
+} from '../controllers/bank.transactions.controller.js'
 import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'
@@ -328,7 +330,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
           _id: existingId,
           receipt_no: 'REC-2026-IDEM0001',
           client_tx_id: 'offline-tx-123',
-          customer_id: { name: 'Test Customer', shop_name: '', account_no: 'ACC-1', phone: '' },
+          customer_id: { _id: ids.customerId, name: 'Test Customer', shop_name: '', account_no: 'ACC-1', phone: '' },
           scheme_id: { scheme_name: 'Daily', receipt_config: null },
           transact_amt: 200,
           transact_type: 'D',
@@ -362,6 +364,32 @@ describe('createAgentTransaction withdrawal limit check', () => {
     assert.equal(res.body.idempotent, true)
     assert.equal(res.body.transaction.receiptNo, 'REC-2026-IDEM0001')
     assert.equal(res.body.transaction.newBalance, 500)
+    assert.equal(createMock.mock.callCount(), 0)
+  })
+
+  it('rejects a reused clientTxId that was recorded with a different amount', async (t) => {
+    stubActiveContext(t, { lastBalance: 500 })
+    t.mock.method(Transaction, 'findOne', (query) =>
+      makeChainableQuery(query?.client_tx_id === 'offline-tx-456'
+        ? {
+          _id: new mongoose.Types.ObjectId(),
+          customer_id: { _id: ids.customerId },
+          transact_amt: 200,
+          transact_type: 'D',
+        }
+        : null),
+    )
+    const createMock = t.mock.method(Transaction, 'create', async () => {
+      throw new Error('Transaction.create should not be called on a conflicting replay')
+    })
+
+    const res = createMockRes()
+    await createAgentTransaction({
+      auth: { sub: ids.userId },
+      body: { customerId: ids.customerId, schemeId: ids.schemeId, amount: 300, type: 'D', mode: 'C', clientTxId: 'offline-tx-456' },
+    }, res)
+
+    assert.equal(res.statusCode, 409)
     assert.equal(createMock.mock.callCount(), 0)
   })
 

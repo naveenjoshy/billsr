@@ -10,12 +10,7 @@ import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
 import ThermalLedgerSlip from '../components/ThermalLedgerSlip'
 import { formatDateDDMMYYYY } from '../utils/dateFormat'
-
-const money = (val) =>
-  `₹${Number(val || 0).toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
+import { money } from '../utils/money'
 
 const formatTimeOnly = (d) => {
   if (!d) return '--:--'

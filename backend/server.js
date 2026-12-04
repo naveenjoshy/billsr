@@ -25,6 +25,9 @@ dotenv.config({ path: envPath });
 if (!process.env.JWT_SECRET) {
   throw new Error('JWT_SECRET environment variable is required');
 }
+if (!process.env.OTP_SECRET) {
+  throw new Error('OTP_SECRET environment variable is required');
+}
 
 // 2. Establish connection to your MongoDB Cluster
 connectDB();

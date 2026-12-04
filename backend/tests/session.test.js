@@ -12,6 +12,7 @@ import { User } from '../models/User.js'
 import { hashOtpCode } from '../utils/otp.js'
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret_for_unit_tests'
+process.env.OTP_SECRET = process.env.OTP_SECRET || 'test_otp_secret_for_unit_tests'
 process.env.NODE_ENV = 'development'
 process.env.OTP_DEV_LOG = 'true'
 
@@ -123,20 +124,30 @@ describe('session management', () => {
 
     t.mock.method(User, 'findById', () => makeChainableQuery({ _id: userId, is_active: true }))
 
-    // 1. Active session slides expiry
+    // 1. Active session slides expiry once its last write is over a minute old
     let calledNext = false
-    const slideMock = t.mock.method(Session, 'findOneAndUpdate', () =>
-      makeChainableQuery({ session_id: sid, user_id: userId }),
+    const staleAt = new Date(Date.now() - 2 * 60 * 1000)
+    const findMock = t.mock.method(Session, 'findOne', () =>
+      makeChainableQuery({ session_id: sid, user_id: userId, last_activity_at: staleAt }),
     )
+    const slideMock = t.mock.method(Session, 'updateOne', async () => ({ modifiedCount: 1 }))
     const activeRes = createMockRes()
     await requireAuth({ cookies: { accessToken: token }, headers: {} }, activeRes, () => {
       calledNext = true
     })
     assert.equal(calledNext, true)
+    assert.equal(findMock.mock.callCount(), 1)
+    assert.equal(slideMock.mock.callCount(), 1)
+
+    // 1b. A session written a few seconds ago is not written again
+    findMock.mock.mockImplementation(() =>
+      makeChainableQuery({ session_id: sid, user_id: userId, last_activity_at: new Date() }),
+    )
+    await requireAuth({ cookies: { accessToken: token }, headers: {} }, createMockRes(), () => {})
     assert.equal(slideMock.mock.callCount(), 1)
 
     // 2. Expired / logged-out session returns 401 and clears cookies
-    slideMock.mock.mockImplementation(() => makeChainableQuery(null))
+    findMock.mock.mockImplementation(() => makeChainableQuery(null))
     const expiredRes = createMockRes()
     let calledNextExpired = false
     await requireAuth({ cookies: { accessToken: token }, headers: {} }, expiredRes, () => {

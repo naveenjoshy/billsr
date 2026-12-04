@@ -6,6 +6,7 @@ import {
   withdrawCancellationRequest,
 } from '../services/agentService'
 import { useToast } from '../context/ToastContext'
+import { money } from '../utils/money'
 // Sub-screens load on demand; the nearest Suspense boundary (in main.jsx) shows the fallback.
 const AgentCustomerOnboardingPage = lazy(() => import('./AgentCustomerOnboardingPage'))
 const AgentTransactionPage = lazy(() => import('./AgentTransactionPage'))
@@ -44,12 +45,6 @@ import { normalizePhoneDigits, PHONE_DIGITS, PHONE_PREFIX } from '../utils/valid
 import PhoneInput from '../components/PhoneInput'
 import { buildTransactionEReceiptMessage } from '../components/messages/TransactionEReceiptTemplate'
 import { buildTransactionSmsMessage } from '../components/messages/TransactionSmsTemplate'
-
-const money = (val) =>
-  `₹${Number(val || 0).toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
 
 const moneyShort = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', {
