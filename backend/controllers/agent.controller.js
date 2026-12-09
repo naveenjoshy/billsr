@@ -1,4 +1,3 @@
-import crypto from 'crypto'
 import mongoose from 'mongoose'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
@@ -6,33 +5,25 @@ import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'
 import { Customer } from '../models/Customer.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
-import { Handover } from '../models/Handover.js'
 import { Route } from '../models/Route.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
-import { roundMoney, startsNewCycle, computeReportOpening } from '../utils/schemeOpening.js'
+import { computeReportOpening } from '../utils/schemeOpening.js'
 import { toLatLng } from '../utils/geo.js'
 import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
 import { deletePhotoIfReplaced, getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
-import { LOCK_TIMEOUT, withTxLock } from '../utils/txLock.js'
 import { pad2 } from '../utils/date.js'
 import { num } from './bank.common.js'
-import { emitToBank, emitToAgent } from '../realtime/socket.js'
+import { emitToBank } from '../realtime/socket.js'
+import { toRouteView } from './agent.route.controller.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const sumBy = (rows, type) =>
   rows.filter((row) => row.transact_type === type).reduce((sum, row) => sum + num(row.transact_amt), 0)
-
-const toRouteView = (route) => ({
-  _id: String(route._id),
-  name: route.name,
-  description: route.description || '',
-  customerIds: (route.customer_ids || []).map(String),
-})
 
 function formatHomeTransaction(t) {
   if (!t) return null
@@ -342,323 +333,6 @@ export async function getAgentHome(req, res) {
       receiptConfig: s.receipt_config,
       monthlyTarget: s.default_monthly_target != null ? num(s.default_monthly_target) : null,
     })),
-  })
-}
-
-function formatAgentTransactionResponse(populated, overrides = {}) {
-  return {
-    _id: String(populated._id),
-    receiptNo: populated.receipt_no,
-    clientTxId: populated.client_tx_id || null,
-    customer: populated.customer_id?.name || populated.customer_id?.shop_name || null,
-    shopName: populated.customer_id?.shop_name || '',
-    accountNo: populated.customer_id?.account_no ?? null,
-    phone: populated.customer_id?.phone || '',
-    scheme: populated.scheme_id?.scheme_name || null,
-    receiptConfig: populated.scheme_id?.receipt_config || null,
-    amount: Number(populated.transact_amt),
-    type: populated.transact_type,
-    mode: populated.transact_mode,
-    openingBalance: overrides.openingBalance ?? num(populated.balance_snapshot?.opening_bal),
-    newBalance: overrides.newBalance ?? num(populated.balance_snapshot?.new_balance),
-    status: populated.transaction_status,
-    at: populated.collect_date,
-    transactTime: populated.collect_date,
-    transactionTime: populated.collect_date,
-  }
-}
-
-const REPLAY_CONFLICT_MSG = 'Client transaction ID was already used for a different transaction.'
-
-// Checks the request fields. Returns the cleaned values, or an error message for the user.
-function parseTransactionInput(body) {
-  const { customerId, schemeId, amount, type = 'D', mode = 'C', clientTxId } = body ?? {}
-  const clientId = typeof clientTxId === 'string' && clientTxId.trim() ? clientTxId.trim() : null
-  if (clientId && clientId.length > 100) return { error: 'Invalid client transaction ID.' }
-  if (!customerId || !mongoose.isValidObjectId(customerId)) return { error: 'Valid customer ID is required.' }
-  if (schemeId && !mongoose.isValidObjectId(schemeId)) return { error: 'Valid scheme ID is required.' }
-  if (type !== 'D' && type !== 'W') return { error: 'Transaction type must be D (Deposit) or W (Withdrawal).' }
-  if (mode !== 'C' && mode !== 'T') return { error: 'Transaction mode must be C (Cash) or T (Transfer).' }
-  const rawAmount = Number(amount)
-  const transactAmount = Number.isFinite(rawAmount) ? roundMoney(rawAmount) : NaN
-  if (!Number.isFinite(transactAmount) || transactAmount <= 0) return { error: 'Valid positive amount is required.' }
-  return { input: { customerId, schemeId, type, mode, clientTxId: clientId, transactAmount } }
-}
-
-// A reused client id only counts as a replay when it matches this request's customer, type and amount.
-const isSameReplay = (doc, { customerId, type, transactAmount }) =>
-  String(doc.customer_id?._id ?? doc.customer_id) === String(customerId) &&
-  doc.transact_type === type &&
-  num(doc.transact_amt) === transactAmount
-
-// Allows up to 1-day backdating for offline entries. Rejects future dates and dates inside a confirmed handover.
-// Returns the time to record (now when none was sent), or an error message.
-async function resolveTransactionTime(agent, rawClientTime, now) {
-  if (rawClientTime == null || rawClientTime === '') return { txTime: now }
-  const parsed = new Date(rawClientTime)
-  if (isNaN(parsed.getTime())) return { error: 'Invalid transaction date.' }
-  if (parsed.getTime() > now.getTime() + 5 * 60 * 1000) return { error: 'Transaction date cannot be in the future.' }
-  if (parsed.getTime() < now.getTime() - DAY_MS) return { error: 'Transactions can only be backdated up to 1 day.' }
-  if (agent.last_handover_date) {
-    const lastHandoverMs = new Date(agent.last_handover_date).getTime()
-    let effectiveCutoffMs = lastHandoverMs
-    // When a handover was confirmed for today, last_handover_date is 23:59:59.999 of today;
-    // allow collections made after the latest handover's actual confirmed_at timestamp.
-    if (lastHandoverMs > now.getTime()) {
-      const latestHandover = await Handover.findOne({ agent_id: agent._id })
-        .sort({ confirmed_at: -1 })
-        .select('confirmed_at')
-        .lean()
-      effectiveCutoffMs = latestHandover?.confirmed_at
-        ? new Date(latestHandover.confirmed_at).getTime()
-        : lastHandoverMs
-    }
-    if (parsed.getTime() <= effectiveCutoffMs) {
-      return { error: 'Transaction date falls within an already confirmed handover period.' }
-    }
-  }
-  return { txTime: parsed }
-}
-
-// Bank approval status. Old records may have no status, so read it the way the bank screens do.
-// Returns the message to show when the customer cannot take entries, or null.
-function customerBlockMessage(customer) {
-  const status = customer.status ?? (customer.is_approved !== false ? 'A' : 'P')
-  if (status === 'A') return null
-  if (status === 'P' || customer.is_approved === false) {
-    return `Customer "${customer.name}" enrollment is pending bank approval. Transactions are enabled once approved by the bank.`
-  }
-  if (status === 'I') {
-    return `Customer "${customer.name}" is currently deactivated. Please contact the branch to reactivate account.`
-  }
-  if (status === 'R') return `Customer "${customer.name}" enrollment was rejected by the bank.`
-  return null
-}
-
-// Picks the scheme for this entry: the requested one (active, and enrolled when the customer has enrolments),
-// else the customer's first enrolled scheme, else any active scheme of the bank.
-async function resolveScheme(agent, schemeId, enrolledCustomerSchemes) {
-  if (schemeId) {
-    const activeScheme = await Scheme.findOne({ _id: schemeId, bank_id: agent.bank_id, status: 'A' }).lean()
-    if (!activeScheme) return { error: 'Selected scheme does not exist or is inactive.' }
-    if (enrolledCustomerSchemes.length > 0) {
-      const isEnrolled = enrolledCustomerSchemes.some((cs) => String(cs.scheme_id?._id || cs.scheme_id) === String(schemeId))
-      if (!isEnrolled) {
-        return {
-          error: `Customer is not enrolled in scheme '${activeScheme.scheme_name}'. Only customer's enrolled schemes are available for transactions.`,
-        }
-      }
-    }
-    return { finalSchemeId: schemeId, activeScheme }
-  }
-  if (enrolledCustomerSchemes.length > 0 && enrolledCustomerSchemes[0].scheme_id) {
-    const activeScheme = enrolledCustomerSchemes[0].scheme_id
-    return { finalSchemeId: activeScheme._id, activeScheme }
-  }
-  const activeScheme = await Scheme.findOne({ bank_id: agent.bank_id, status: 'A' }).lean()
-  if (!activeScheme) return { error: 'No active scheme found.' }
-  return { finalSchemeId: activeScheme._id, activeScheme }
-}
-
-// Runs inside the customer-and-scheme lock and transaction: reads the running balance, checks it, and writes the entry.
-async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enrolledCustomerSchemes, type, mode, transactAmount, txTime, clientTxId }) {
-  const lastTx = await Transaction.findOne({
-    customer_id: customerId,
-    scheme_id: finalSchemeId,
-    transaction_status: { $ne: 'C' },
-  })
-    .session(session)
-    .sort({ collect_date: -1, _id: -1 })
-    .lean()
-
-  // The running balance comes from the newest row, so an entry older than it would be left out of the balance.
-  if (lastTx && txTime < lastTx.collect_date) {
-    return {
-      errorStatus: HTTP_STATUS.BAD_REQUEST,
-      errorMessage: 'This entry is earlier than the latest entry for this customer and scheme.',
-    }
-  }
-
-  const { reset_opening_monthly: resetMonthly } = (await Scheme.findById(finalSchemeId).session(session).select('reset_opening_monthly').lean()) ?? {}
-
-  let openingBal = null
-  if (startsNewCycle(lastTx?.collect_date, txTime, resetMonthly)) {
-    openingBal = 0
-  } else if (lastTx && lastTx.balance_snapshot?.new_balance != null) {
-    openingBal = roundMoney(Number(lastTx.balance_snapshot.new_balance))
-  } else {
-    const custScheme = enrolledCustomerSchemes.find(
-      (cs) => String(cs.scheme_id?._id || cs.scheme_id) === String(finalSchemeId),
-    )
-    if (custScheme && custScheme.scheme_opening_amount != null) {
-      openingBal = roundMoney(Number(custScheme.scheme_opening_amount))
-    }
-  }
-
-  if (openingBal == null) {
-    return {
-      errorStatus: HTTP_STATUS.BAD_REQUEST,
-      errorMessage: 'No ledger balance on record for this scheme.',
-    }
-  }
-
-  // STRICT WITHDRAWAL BALANCE CHECK
-  if (type === 'W' && transactAmount > openingBal) {
-    return {
-      errorStatus: HTTP_STATUS.BAD_REQUEST,
-      errorMessage: `Withdrawal amount (₹${transactAmount.toLocaleString('en-IN')}) exceeds available ledger balance (₹${openingBal.toLocaleString('en-IN')}).`,
-    }
-  }
-
-  const newBalance =
-    type === 'D'
-      ? roundMoney(openingBal + transactAmount)
-      : Math.max(roundMoney(openingBal - transactAmount), 0)
-  const makeReceiptNo = () => `REC-${txTime.getFullYear()}-${crypto.randomBytes(8).toString('hex').toUpperCase()}`
-  const txPayload = {
-    bank_id: agent.bank_id,
-    customer_id: customerId,
-    agent_id: agent._id,
-    scheme_id: finalSchemeId,
-    transact_amt: transactAmount,
-    transact_type: type,
-    transaction_status: 'A',
-    transact_mode: mode,
-    balance_snapshot: {
-      opening_bal: openingBal,
-      new_balance: newBalance,
-    },
-    collect_date: txTime,
-    ...(clientTxId && { client_tx_id: clientTxId }),
-  }
-
-  // A concurrent request with the same client id may have committed while we waited for the lock.
-  if (clientTxId) {
-    const replay = await Transaction.findOne({ agent_id: agent._id, client_tx_id: clientTxId }).session(session)
-    if (replay) {
-      if (!isSameReplay(replay, { customerId, type, transactAmount })) {
-        return { errorStatus: HTTP_STATUS.CONFLICT, errorMessage: REPLAY_CONFLICT_MSG }
-      }
-      return { transaction: replay, openingBal, newBalance, idempotentHit: true }
-    }
-  }
-  const transaction = await Transaction.create({ ...txPayload, receipt_no: makeReceiptNo() }, { session })
-
-  return { transaction, openingBal, newBalance, idempotentHit: false }
-}
-
-export async function createAgentTransaction(req, res) {
-  const agent = await Agent.findOne({ user_id: req.auth.sub })
-  if (!agent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
-
-  const parsed = parseTransactionInput(req.body)
-  if (parsed.error) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: parsed.error })
-  const { customerId, schemeId, type, mode, clientTxId, transactAmount } = parsed.input
-
-  const timed = await resolveTransactionTime(agent, req.body?.transactTime ?? req.body?.transactionTime ?? req.body?.time, new Date())
-  if (timed.error) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: timed.error })
-
-  // Verify customer belongs to this agent
-  const customer = await Customer.findOne({ _id: customerId, agent_id: agent._id })
-  if (!customer) {
-    return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found or not assigned to you.' })
-  }
-
-  if (clientTxId) {
-    const existing = await Transaction.findOne({
-      agent_id: agent._id,
-      client_tx_id: clientTxId,
-    })
-      .populate('customer_id', 'name shop_name account_no phone address')
-      .populate('scheme_id', 'scheme_name scheme_description receipt_config')
-      .lean()
-    if (existing) {
-      if (!isSameReplay(existing, { customerId, type, transactAmount })) {
-        return res.status(HTTP_STATUS.CONFLICT).json({ message: REPLAY_CONFLICT_MSG })
-      }
-      return res.status(HTTP_STATUS.OK).json({
-        message: 'Transaction already recorded.',
-        idempotent: true,
-        transaction: formatAgentTransactionResponse(existing),
-      })
-    }
-  }
-
-  const blocked = customerBlockMessage(customer)
-  if (blocked) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: blocked })
-
-  const enrolledCustomerSchemes = await CustomerScheme.find({ customer_id: customerId }).populate('scheme_id').lean()
-  const scheme = await resolveScheme(agent, schemeId, enrolledCustomerSchemes)
-  if (scheme.error) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: scheme.error })
-  const { finalSchemeId, activeScheme } = scheme
-
-  if (type === 'W' && activeScheme && activeScheme.permitted_operation === 'S') {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({
-      message: `Withdrawals are not permitted for scheme '${activeScheme.scheme_name}' (Deposit Only).`,
-    })
-  }
-
-  // The handover lock is taken first, so a handover confirm either finishes before this entry is checked
-  // against its cutoff, or waits until the entry is saved. The cutoff is checked again with a fresh read.
-  const rawTime = req.body?.transactTime ?? req.body?.transactionTime ?? req.body?.time
-  let result
-  try {
-    result = await withTxLock(`handover_${agent._id}`, async () => {
-      const fresh = await Agent.findById(agent._id).select('last_handover_date').lean()
-      if (!fresh) return { errorStatus: HTTP_STATUS.NOT_FOUND, errorMessage: MESSAGES.AGENT.NO_PROFILE }
-      const checked = await resolveTransactionTime(fresh, rawTime, new Date())
-      if (checked.error) return { errorStatus: HTTP_STATUS.BAD_REQUEST, errorMessage: checked.error }
-      return withTxLock(`${customerId}_${finalSchemeId}`, (session) => postLedgerEntry(session, {
-        agent,
-        customerId,
-        finalSchemeId,
-        enrolledCustomerSchemes,
-        type,
-        mode,
-        transactAmount,
-        txTime: checked.txTime,
-        clientTxId,
-      }))
-    })
-  } catch (err) {
-    if (err?.code === LOCK_TIMEOUT) {
-      return res.status(HTTP_STATUS.SERVICE_UNAVAILABLE).json({ message: 'Another entry is being saved for this agent. Please try again.' })
-    }
-    throw err
-  }
-
-  if (result.errorStatus) {
-    return res.status(result.errorStatus).json({ message: result.errorMessage })
-  }
-
-  const { transaction, openingBal, newBalance, idempotentHit } = result
-
-  const populated = await Transaction.findById(transaction._id)
-    .populate('customer_id', 'name shop_name account_no phone address')
-    .populate('scheme_id', 'scheme_name scheme_description receipt_config')
-    .lean()
-
-  if (!idempotentHit) {
-    const payload = {
-      transactionId: String(transaction._id),
-      receiptNo: transaction.receipt_no,
-      agentId: String(agent._id),
-      type: transaction.transaction_type,
-      amount: num(transaction.amount),
-    }
-    emitToBank(agent.bank_id, 'transaction:created', payload)
-    emitToAgent(agent._id, 'transaction:created', payload)
-  }
-
-  res.status(idempotentHit ? HTTP_STATUS.OK : HTTP_STATUS.CREATED).json({
-    message: idempotentHit
-      ? 'Transaction already recorded.'
-      : 'Transaction successfully processed and recorded.',
-    ...(idempotentHit && { idempotent: true }),
-    transaction: formatAgentTransactionResponse(populated, {
-      openingBalance: openingBal,
-      newBalance,
-    }),
   })
 }
 
@@ -1296,59 +970,6 @@ export async function getAgentCustomersList(req, res) {
   } catch (error) {
     console.error('getAgentCustomersList error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to load customer directory.' })
-  }
-}
-
-export async function createAgentRoute(req, res) {
-  try {
-    const agent = await Agent.findOne({ user_id: req.auth.sub }).lean()
-    if (!agent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
-
-    const name = String(req.body.name ?? '').trim()
-    if (!name) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Route name is required.' })
-    const description = String(req.body.description ?? '').trim()
-
-    const route = await Route.create({ agent_id: agent._id, bank_id: agent.bank_id, name, description })
-    return res.status(HTTP_STATUS.CREATED).json({ route: toRouteView(route) })
-  } catch (error) {
-    console.error('createAgentRoute error:', error)
-    return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.GENERAL.SERVER_ERROR })
-  }
-}
-
-// Replaces the route's full ordered customer list. Last write wins if two devices save at once.
-export async function setAgentRouteCustomers(req, res) {
-  try {
-    const agent = await Agent.findOne({ user_id: req.auth.sub }).lean()
-    if (!agent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
-
-    const { id } = req.params
-    if (!mongoose.isValidObjectId(id)) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid route ID.' })
-    }
-    const route = await Route.findOne({ _id: id, agent_id: agent._id })
-    if (!route) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Route not found.' })
-
-    const customerIds = [...new Set(req.body.customerIds)]
-    if (!customerIds.every((cid) => typeof cid === 'string' && mongoose.isValidObjectId(cid))) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid customer ID in route.' })
-    }
-    const ownedCount = await Customer.countDocuments({ _id: { $in: customerIds }, agent_id: agent._id })
-    if (ownedCount !== customerIds.length) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Some customers are not assigned to you.' })
-    }
-
-    // A customer belongs to one route at a time: moving them here removes them from the other routes.
-    await Route.updateMany(
-      { agent_id: agent._id, _id: { $ne: route._id } },
-      { $pull: { customer_ids: { $in: customerIds } } },
-    )
-    route.customer_ids = customerIds
-    await route.save()
-    return res.json({ route: toRouteView(route) })
-  } catch (error) {
-    console.error('setAgentRouteCustomers error:', error)
-    return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.GENERAL.SERVER_ERROR })
   }
 }
 

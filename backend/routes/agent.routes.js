@@ -5,12 +5,11 @@ import {
   getAgentCustomersList,
   updateAgentCustomer,
   getCustomerTransactionReport,
-  createAgentTransaction,
   onboardCustomer,
   getAgentTransactionDetail,
-  createAgentRoute,
-  setAgentRouteCustomers,
 } from '../controllers/agent.controller.js'
+import { createAgentTransaction } from '../controllers/agent.transactions.controller.js'
+import { createAgentRoute, setAgentRouteCustomers } from '../controllers/agent.route.controller.js'
 import { requestTransactionCancellation, withdrawCancellationRequest } from '../controllers/agent.cancellation.controller.js'
 import { getHandoverSummary, confirmHandover } from '../controllers/agent.handover.controller.js'
 import { requireAuth, requireRole } from '../middleware/auth.js'

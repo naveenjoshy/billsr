@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
-import { createAgentTransaction } from '../controllers/agent.controller.js'
+import { createAgentTransaction } from '../controllers/agent.transactions.controller.js'
 import { requestTransactionCancellation } from '../controllers/agent.cancellation.controller.js'
 import { summarizeHandoverTransactions, confirmHandover } from '../controllers/agent.handover.controller.js'
 import {
@@ -376,6 +376,51 @@ describe('createAgentTransaction withdrawal limit check', () => {
     assert.equal(res.body.idempotent, true)
     assert.equal(res.body.transaction.receiptNo, 'REC-2026-IDEM0001')
     assert.equal(res.body.transaction.newBalance, 500)
+    assert.equal(createMock.mock.calls.length, 0)
+  })
+
+  it('returns a saved offline entry as a replay even when its date is now too old to accept', async () => {
+    // A phone retries an entry saved two days ago. Without the replay check first, the 1-day backdate rule rejects it.
+    stubActiveContext({ lastBalance: 500 })
+    jest.spyOn(Transaction, 'findOne').mockImplementation((query) => {
+      if (query?.client_tx_id === 'offline-old-1') {
+        return makeChainableQuery({
+          _id: new mongoose.Types.ObjectId(),
+          receipt_no: 'REC-2026-OLD00001',
+          client_tx_id: 'offline-old-1',
+          customer_id: { _id: ids.customerId, name: 'Test Customer', shop_name: '', account_no: 'ACC-1', phone: '' },
+          scheme_id: { scheme_name: 'Daily', receipt_config: null },
+          transact_amt: 200,
+          transact_type: 'D',
+          transact_mode: 'C',
+          transaction_status: 'A',
+          balance_snapshot: { opening_bal: 300, new_balance: 500 },
+          collect_date: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+        })
+      }
+      return makeChainableQuery(null)
+    })
+    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async () => {
+      throw new Error('Transaction.create should not be called on a retry')
+    })
+
+    const res = createMockRes()
+    await createAgentTransaction({
+      auth: { sub: ids.userId },
+      body: {
+        customerId: ids.customerId,
+        schemeId: ids.schemeId,
+        amount: 200,
+        type: 'D',
+        mode: 'C',
+        clientTxId: 'offline-old-1',
+        transactTime: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+      },
+    }, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.body.idempotent, true)
+    assert.equal(res.body.transaction.receiptNo, 'REC-2026-OLD00001')
     assert.equal(createMock.mock.calls.length, 0)
   })
 
