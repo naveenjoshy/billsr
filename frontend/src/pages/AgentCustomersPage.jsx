@@ -27,6 +27,7 @@ import txMerchantStoreIcon from '../assets/agent/tx-merchant-store.svg'
 import txShareWhatsappIcon from '../assets/agent/tx-share-whatsapp.svg'
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
 import { money } from '../utils/money'
+import { istDayKey } from '../utils/dateFormat'
 
 export default function AgentCustomersPage({
   user,
@@ -80,14 +81,8 @@ export default function AgentCustomersPage({
   const [detailCustomer, setDetailCustomer] = useState(null)
   const [qrCustomer, setQrCustomer] = useState(null)
   const [reportRange, setReportRange] = useState('today') // today, week, month, year, custom
-  const [reportStartDate, setReportStartDate] = useState(() => {
-    const d = new Date()
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  })
-  const [reportEndDate, setReportEndDate] = useState(() => {
-    const d = new Date()
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  })
+  const [reportStartDate, setReportStartDate] = useState(istDayKey)
+  const [reportEndDate, setReportEndDate] = useState(istDayKey)
   const [reportData, setReportData] = useState(null)
   const [isLoadingReport, setIsLoadingReport] = useState(false)
 

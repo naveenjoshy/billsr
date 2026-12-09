@@ -6,7 +6,7 @@ import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { emitToBank } from '../realtime/socket.js'
-import { istDayKey } from '../utils/istDay.js'
+import { istDayEnd, istDayKey, istDayStart } from '../utils/istDay.js'
 
 const HANDOVER_HISTORY_LIMIT = 20
 
@@ -109,14 +109,12 @@ export async function getHandoverSummary(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'fromDate and toDate are required (YYYY-MM-DD).' })
     }
 
-    // Parse inclusive date range (local day boundaries, matching getAgentLedger)
+    // Parse inclusive date range (India day boundaries, matching getAgentLedger)
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid date format (expected YYYY-MM-DD).' })
     }
-    const [fy, fm, fd] = fromDate.split('-').map(Number)
-    const [ty, tm, td] = toDate.split('-').map(Number)
-    const from = new Date(fy, fm - 1, fd, 0, 0, 0, 0)
-    const to = new Date(ty, tm - 1, td, 23, 59, 59, 999)
+    const from = istDayStart(fromDate)
+    const to = istDayEnd(toDate)
     if (isNaN(from.getTime()) || isNaN(to.getTime()) || from > to) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid date range.' })
     }
@@ -167,11 +165,9 @@ export async function confirmHandover(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid fromDate and toDate (YYYY-MM-DD) are required.' })
     }
 
-    const [fy, fm, fd] = fromDate.split('-').map(Number)
-    const [ty, tm, td] = toDate.split('-').map(Number)
-    const from = new Date(fy, fm - 1, fd, 0, 0, 0, 0)
-    const toDayStart = new Date(ty, tm - 1, td, 0, 0, 0, 0)
-    const handoverDate = new Date(ty, tm - 1, td, 23, 59, 59, 999)
+    const from = istDayStart(fromDate)
+    const toDayStart = istDayStart(toDate)
+    const handoverDate = istDayEnd(toDate)
     if (isNaN(from.getTime()) || isNaN(handoverDate.getTime()) || from > handoverDate) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid date range.' })
     }

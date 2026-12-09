@@ -7,13 +7,12 @@ import {
 } from '../services/adminService'
 import { csvCell } from '../utils/csv'
 
-// Day as 'YYYY-MM-DD' in India time, the business day used by the server.
-const istDay = (date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(date)
 import './GlobalSecurityLogs.css'
 
 import securityIcon from '../assets/super-admin/nav-security.svg'
 import searchIcon from '../assets/super-admin/search.svg'
 import calendarIcon from '../assets/super-admin/authority-calendar.svg'
+import { istDayKey } from '../utils/dateFormat'
 
 const DATE_PRESETS = [
   { key: 'all', label: 'All Time' },
@@ -175,17 +174,17 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
       setStartDate('')
       setEndDate('')
     } else if (presetKey === 'today') {
-      const todayStr = istDay(now)
+      const todayStr = istDayKey(now)
       setStartDate(todayStr)
       setEndDate(todayStr)
     } else if (presetKey === '7days') {
       const past = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
-      setStartDate(istDay(past))
-      setEndDate(istDay(now))
+      setStartDate(istDayKey(past))
+      setEndDate(istDayKey(now))
     } else if (presetKey === '30days') {
       const past = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
-      setStartDate(istDay(past))
-      setEndDate(istDay(now))
+      setStartDate(istDayKey(past))
+      setEndDate(istDayKey(now))
     }
   }
 
@@ -255,7 +254,7 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.setAttribute('href', url)
-    link.setAttribute('download', `global_security_audit_logs_${new Date().toISOString().slice(0, 10)}.csv`)
+    link.setAttribute('download', `global_security_audit_logs_${istDayKey()}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)

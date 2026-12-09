@@ -14,6 +14,7 @@ import { csvCell } from '../utils/csv'
 import { toStoredPhone, validatePhone } from '../utils/validators'
 import { useToast } from '../context/ToastContext'
 import './BankAgentManagementPage.css'
+import { istDayKey } from '../utils/dateFormat'
 
 const PAGE_SIZE = 5
 
@@ -192,7 +193,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
     const encodedUri = encodeURI(csvContent)
     const link = document.createElement('a')
     link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `agent_risk_audit_${new Date().toISOString().slice(0, 10)}.csv`)
+    link.setAttribute('download', `agent_risk_audit_${istDayKey()}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)

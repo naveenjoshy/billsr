@@ -9,16 +9,10 @@ import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import './AgentHandoverPage.css'
 import '../styles/thermal-print.css'
 import { money } from '../utils/money'
+import { istDayKey, istDayStart } from '../utils/dateFormat'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-/** Format a Date → "YYYY-MM-DD" (local) */
-const toISODate = (d) => {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
 
 /** Format "YYYY-MM-DD" → "DD/MM/YYYY" for display */
 const displayDate = (iso) => formatDateDDMMYYYY(iso)
@@ -26,7 +20,7 @@ const displayDate = (iso) => formatDateDDMMYYYY(iso)
 /** Format a Date or ISO string → "DD/MM/YYYY" for display */
 const displayFromDate = (d) => {
   if (!d) return '—'
-  return displayDate(toISODate(new Date(d)))
+  return displayDate(istDayKey(d))
 }
 
 /** Currency formatter */
@@ -48,18 +42,12 @@ export default function AgentHandoverPage({
 
   // ── Default dates ──────────────────────────────────────────────────────────
   // toDate = yesterday (max = today); fromDate = day after last handover (capped at today)
-  const today = toISODate(new Date())
-  const yesterday = (() => {
-    const d = new Date()
-    d.setDate(d.getDate() - 1)
-    return toISODate(d)
-  })()
+  const today = istDayKey()
+  const yesterday = istDayKey(istDayStart(today).getTime() - 86400000)
 
   const defaultFrom = (() => {
     if (agent?.last_handover_date) {
-      const after = new Date(agent.last_handover_date)
-      after.setDate(after.getDate() + 1)
-      const result = toISODate(after)
+      const result = istDayKey(new Date(agent.last_handover_date).getTime() + 86400000)
       return result <= today ? result : today
     }
     return yesterday

@@ -12,20 +12,12 @@ import {
   getBankDashboard,
   getBankTransactions,
 } from '../services/bankService'
+import { istDayKey } from '../utils/dateFormat'
 
 const statusMeta = {
   P: { label: 'Pending', tone: 'pending' },
   A: { label: 'Confirmed', tone: 'confirmed' },
   C: { label: 'Cancelled', tone: 'cancelled' },
-}
-
-const getTodayLocalDate = () => {
-  const now = new Date()
-  return [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, '0'),
-    String(now.getDate()).padStart(2, '0'),
-  ].join('-')
 }
 
 const formatTxTime = (dateStr) => {
@@ -41,7 +33,7 @@ const formatTxTime = (dateStr) => {
 
 export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavigate }) {
   const { toast } = useToast()
-  const todayStr = getTodayLocalDate()
+  const todayStr = istDayKey()
   const [dashboard, setDashboard] = useState(null)
   const [dashboardError, setDashboardError] = useState('')
   const [txState, setTxState] = useState({ transactions: [], total: 0, pageSize: 5 })

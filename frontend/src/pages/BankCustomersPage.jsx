@@ -3,7 +3,7 @@ import BankShell from '../components/BankShell'
 import BankPagination from '../components/BankPagination'
 import { useSocketEvent } from '../hooks/useSocketEvent'
 import { initials, money } from '../components/bankShellUtils'
-import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
+import { formatDateTimeDDMMYYYY, istDayKey } from '../utils/dateFormat'
 import { CUSTOMER_CATEGORIES, DEFAULT_CUSTOMER_CATEGORY } from '../constants/customerCategories'
 import { ACCOUNT_NO_PATTERN } from '../constants/accountNo'
 import {
@@ -141,14 +141,8 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
   // Customer Transaction Report Modal State
   const [reportingCustomer, setReportingCustomer] = useState(null)
   const [reportRange, setReportRange] = useState('today') // today, week, month, year, custom
-  const [reportStartDate, setReportStartDate] = useState(() => {
-    const d = new Date()
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  })
-  const [reportEndDate, setReportEndDate] = useState(() => {
-    const d = new Date()
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  })
+  const [reportStartDate, setReportStartDate] = useState(istDayKey)
+  const [reportEndDate, setReportEndDate] = useState(istDayKey)
   const [reportData, setReportData] = useState(null)
   const [isLoadingReport, setIsLoadingReport] = useState(false)
 

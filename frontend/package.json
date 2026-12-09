@@ -22,7 +22,7 @@
     "dev:api": "npm --prefix ../backend run dev",
     "build": "vite build",
     "lint": "eslint src",
-    "test": "node --test src/utils/loginRenewal.test.js src/utils/offlineCollections.test.js src/utils/csv.test.js",
+    "test": "node --test src/utils/loginRenewal.test.js src/utils/offlineCollections.test.js src/utils/csv.test.js src/utils/dateFormat.test.js",
     "preview": "vite preview",
     "test:services": "vitest run src/services src/utils/offlineSync.test.js"
   },

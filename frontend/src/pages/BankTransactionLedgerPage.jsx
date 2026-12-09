@@ -3,7 +3,7 @@ import BankShell from '../components/BankShell'
 import TransactionForensic from '../components/TransactionForensic'
 import MonthlyConsolidatedReport from '../components/MonthlyConsolidatedReport'
 import { money } from '../components/bankShellUtils'
-import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormat'
+import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY, istDayKey } from '../utils/dateFormat'
 import { useToast } from '../context/ToastContext'
 import { csvCell } from '../utils/csv'
 import { useSocketEvent } from '../hooks/useSocketEvent'
@@ -362,7 +362,7 @@ export default function BankTransactionLedgerPage({
     const encodedUri = encodeURI(csvContent)
     const link = document.createElement('a')
     link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `ledger_audit_export_${new Date().toISOString().slice(0, 10)}.csv`)
+    link.setAttribute('download', `ledger_audit_export_${istDayKey()}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)

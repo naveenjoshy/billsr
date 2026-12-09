@@ -5,7 +5,7 @@ import { Customer } from '../models/Customer.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { roundMoney, computeReportOpening } from '../utils/schemeOpening.js'
-import { istDayKey, istDayLabel, istMonthBounds, istReportRange } from '../utils/istDay.js'
+import { istDayKey, istDayLabel, istMonthBounds, istMonthLabel, istReportRange } from '../utils/istDay.js'
 import { findOwnBank, num } from './bank.common.js'
 
 export async function getBankCustomerTransactionReport(req, res) {
@@ -231,7 +231,7 @@ function resolveReportMonth(requested, availableMonths) {
     monthParam,
     startOfMonth,
     endOfMonth,
-    monthLabel: startOfMonth.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }),
+    monthLabel: istMonthLabel(startOfMonth),
   }
 }
 

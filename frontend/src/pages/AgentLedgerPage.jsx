@@ -9,8 +9,9 @@ import succPrinterIcon from '../assets/agent/succ-printer.svg'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
 import ThermalLedgerSlip from '../components/ThermalLedgerSlip'
-import { formatDateDDMMYYYY, pad2 } from '../utils/dateFormat'
+import { formatDateDDMMYYYY } from '../utils/dateFormat'
 import { money } from '../utils/money'
+import { istDayKey, istDayStart } from '../utils/dateFormat'
 
 const formatTimeOnly = (d) => {
   if (!d) return '--:--'
@@ -42,10 +43,7 @@ export default function AgentLedgerPage({
   const { toast } = useToast()
 
   // Current local date in YYYY-MM-DD
-  const todayStr = useMemo(() => {
-    const d = new Date()
-    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
-  }, [])
+  const todayStr = useMemo(() => istDayKey(), [])
 
   const [selectedDate, setSelectedDate] = useState(todayStr)
   const [ledgerData, setLedgerData] = useState(null)
@@ -78,10 +76,7 @@ export default function AgentLedgerPage({
 
   // Shift date handler
   const handleShiftDate = (deltaDays) => {
-    const [y, m, d] = selectedDate.split('-').map(Number)
-    const dt = new Date(y, m - 1, d)
-    dt.setDate(dt.getDate() + deltaDays)
-    const nextStr = `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`
+    const nextStr = istDayKey(istDayStart(selectedDate).getTime() + deltaDays * 86400000)
     if (nextStr > todayStr) return
     setIsLoading(true)
     setError(null)

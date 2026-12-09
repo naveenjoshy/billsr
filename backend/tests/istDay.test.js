@@ -1,4 +1,4 @@
-import { istDayBounds, istDayEnd, istDayKey, istDayStart, istMonthBounds, istReportRange, istTimeLabel, istWeekStart } from '../utils/istDay.js'
+import { istDayBounds, istDayEnd, istDayKey, istDayStart, istMonthBounds, istMonthLabel, istReportRange, istTimeLabel, istWeekStart } from '../utils/istDay.js'
 
 describe('India business days', () => {
   it('starts a day at midnight IST, which is 18:30 UTC the day before', () => {
@@ -53,5 +53,21 @@ describe('report ranges', () => {
   it('custom range falls back to today for a missing or invalid date', () => {
     const { start } = istReportRange('custom', 'not-a-date', undefined, now)
     expect(istDayKey(start)).toBe('2026-12-09')
+  })
+})
+
+describe('IST month title', () => {
+  it('names the India month even when UTC is still the month before', () => {
+    // 1 December 00:00 IST is 30 November 18:30 UTC.
+    expect(istMonthLabel(istDayStart('2026-12-01'))).toBe('December 2026')
+  })
+})
+
+describe('handover day window', () => {
+  it('a handover to 9 December ends at IST midnight of 10 December minus 1 ms, and covers 00:00-05:29 IST of 9 December', () => {
+    const end = istDayEnd('2026-12-09')
+    // 00:10 IST on 9 December is inside the handover; 00:10 IST on 10 December is not.
+    expect(new Date('2026-12-09T00:10:00+05:30').getTime() <= end.getTime()).toBe(true)
+    expect(new Date('2026-12-10T00:10:00+05:30').getTime() <= end.getTime()).toBe(false)
   })
 })

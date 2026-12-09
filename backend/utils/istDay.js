@@ -35,6 +35,9 @@ export const istDayLabel = (value) => {
   return `${day}/${month}/${year}`
 }
 
+// Month title such as 'December 2026' in India.
+export const istMonthLabel = (value) => new Date(value).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', month: 'long', year: 'numeric' })
+
 // Start, end and label of a report period in India time: today, week, month, year, or custom (from..to).
 // Unknown or missing dates in a custom range fall back to today.
 export const istReportRange = (range, from, to, now = new Date()) => {
@@ -48,7 +51,7 @@ export const istReportRange = (range, from, to, now = new Date()) => {
   }
   if (range === 'month') {
     const { start, end } = istMonthBounds(todayKey.slice(0, 7))
-    return { start, end, rangeLabel: `This Month (${start.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', month: 'long', year: 'numeric' })})` }
+    return { start, end, rangeLabel: `This Month (${istMonthLabel(start)})` }
   }
   if (range === 'year') {
     return { start: istDayStart(`${year}-01-01`), end: istDayEnd(`${year}-12-31`), rangeLabel: `This Year (${year})` }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getBankAuditEvents } from '../services/bankService'
 import './AuditEventLog.css'
+import { istDayEnd, istDayKey, istDayStart } from '../utils/dateFormat'
 
 const PRESETS = [
   { key: 'all', label: 'All Time' },
@@ -80,8 +81,8 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
     let endBoundary = null
 
     if (datePreset === 'today') {
-      startBoundary = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0)
-      endBoundary = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59)
+      startBoundary = istDayStart(istDayKey(now))
+      endBoundary = istDayEnd(istDayKey(now))
     } else if (datePreset === '7days') {
       startBoundary = new Date(now.getTime() - 7 * 24 * 3600 * 1000)
       endBoundary = new Date()
@@ -162,7 +163,7 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
     const encodedUri = encodeURI(csvContent)
     const link = document.createElement('a')
     link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `system_audit_events_${new Date().toISOString().slice(0, 10)}.csv`)
+    link.setAttribute('download', `system_audit_events_${istDayKey()}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
