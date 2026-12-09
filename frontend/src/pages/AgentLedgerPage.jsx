@@ -18,6 +18,7 @@ const formatTimeOnly = (d) => {
   const dt = new Date(d)
   if (Number.isNaN(dt.getTime())) return '--:--'
   return dt.toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
     hour: '2-digit',
     minute: '2-digit',
     hour12: true,

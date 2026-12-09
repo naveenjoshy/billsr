@@ -1,14 +1,9 @@
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
 import { googleMapsDirectionsUrl } from '../utils/maps'
+import { money } from '../utils/money'
 import './CustomerCardModal.css'
 
-const formatMoney = (val) =>
-  val == null || !Number.isFinite(Number(val))
-    ? '—'
-    : `₹${Number(val).toLocaleString('en-IN', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })}`
+const formatMoney = (val) => (val == null || !Number.isFinite(Number(val)) ? '—' : money(val))
 
 export default function CustomerCardModal({
   customer,

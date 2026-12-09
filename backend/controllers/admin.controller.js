@@ -10,7 +10,7 @@ import { Transaction } from '../models/Transaction.js'
 import { Scheme } from '../models/Scheme.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
 import { escapeRegex } from '../utils/regex.js'
-import { DAY_MS } from './bank.common.js'
+import { DAY_MS, money } from './bank.common.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
 import { emitToBank, emitToSuperadmin } from '../realtime/socket.js'
 import { sendIfDuplicateUser } from '../utils/duplicateUser.js'
@@ -668,7 +668,7 @@ function formatTransactionEvents(rawTransactions) {
 
     const isCancelled = tx.transaction_status === 'C'
     const isPendingCancel = tx.transaction_status === 'P'
-    const amtStr = `₹${Number(tx.transact_amt || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+    const amtStr = money(tx.transact_amt)
     const typeStr = tx.transact_type === 'D' ? 'Deposit' : 'Payout'
 
     let desc = `CBS Ledger Entry: ${typeStr} of ${amtStr} recorded for receipt #${tx.receipt_no}`

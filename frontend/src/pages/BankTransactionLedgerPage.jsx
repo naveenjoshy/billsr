@@ -20,8 +20,9 @@ import './BankTransactionLedgerPage.css'
 const formatDate = (isoString) => {
   if (!isoString) return '—'
   const date = new Date(isoString)
-  const isToday = new Date().toDateString() === date.toDateString()
+  const isToday = istDayKey(date) === istDayKey()
   const time = date.toLocaleTimeString('en-US', {
+    timeZone: 'Asia/Kolkata',
     hour: '2-digit',
     minute: '2-digit',
     hour12: true,
