@@ -1,11 +1,16 @@
 import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
-import { approveCustomerUpdate } from '../controllers/bank.customer.approvals.controller.js'
+import {
+  approveCustomerUpdate,
+  rejectCustomerEnrollment,
+  rejectCustomerUpdate,
+} from '../controllers/bank.customer.approvals.controller.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'
 import { Customer } from '../models/Customer.js'
 import { TxLock } from '../models/TxLock.js'
+import { stubDistributedTxLock, restoreDistributedTxLock } from './distributedLockStub.js'
 
 const chain = (value) => ({ select() { return this }, lean: async () => value })
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -77,5 +82,105 @@ describe('approving a customer update', () => {
     assert.deepEqual([first.statusCode, second.statusCode].sort(), [200, 400])
     assert.equal(audit.mock.calls.length, 1)
     assert.equal(stored.name, 'New Name')
+  })
+})
+
+describe('approval, rejection and busy-lock paths', () => {
+  beforeEach(() => stubDistributedTxLock())
+  afterEach(() => restoreDistributedTxLock())
+
+  // Stored record. Each findOne returns its own copy, as a database does.
+  function storeCustomer(fields, bankId) {
+    const stored = {
+      _id: new mongoose.Types.ObjectId(),
+      bank_id: bankId,
+      name: 'Old Name',
+      agent_id: new mongoose.Types.ObjectId(),
+      audit_trail: {},
+      ...fields,
+    }
+    jest.spyOn(Customer, 'findOne').mockImplementation(async () => {
+      const copy = { ...stored, audit_trail: { ...stored.audit_trail } }
+      copy.save = async function save() {
+        const next = { ...this }
+        delete next.save
+        Object.assign(stored, next)
+      }
+      return copy
+    })
+    return stored
+  }
+
+  function stubBank(userId) {
+    const bankId = new mongoose.Types.ObjectId()
+    jest.spyOn(Bank, 'findOne').mockImplementation(() => chain({ _id: bankId, user_id: userId }))
+    return bankId
+  }
+
+  it('approving an update applies the pending change, clears it and writes one audit entry', async () => {
+    const userId = new mongoose.Types.ObjectId().toString()
+    const bankId = stubBank(userId)
+    const audit = jest.spyOn(AuditLog, 'create').mockImplementation(async (doc) => doc)
+    const stored = storeCustomer({ pending_update: { name: 'New Name' } }, bankId)
+
+    const res = createMockRes()
+    await approveCustomerUpdate({ auth: { sub: userId }, params: { id: String(stored._id) } }, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(stored.name, 'New Name')
+    assert.equal(stored.pending_update, null)
+    assert.equal(stored.approval_status, 'APPROVED')
+    assert.equal(audit.mock.calls.length, 1)
+    assert.equal(audit.mock.calls[0][0].changed_field, 'pending_update')
+  })
+
+  it('rejecting an update clears the pending change and leaves the customer as it was', async () => {
+    const userId = new mongoose.Types.ObjectId().toString()
+    const bankId = stubBank(userId)
+    const audit = jest.spyOn(AuditLog, 'create').mockImplementation(async (doc) => doc)
+    const pending = { name: 'Rejected Name' }
+    const stored = storeCustomer({ pending_update: pending }, bankId)
+
+    const res = createMockRes()
+    await rejectCustomerUpdate({ auth: { sub: userId }, params: { id: String(stored._id) }, body: { reason: 'Mismatch' } }, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(stored.name, 'Old Name')
+    assert.equal(stored.pending_update, null)
+    assert.equal(audit.mock.calls[0][0].previous_value.name, 'Rejected Name')
+  })
+
+  it('rejecting an enrollment marks the customer rejected and keeps the given reason', async () => {
+    const userId = new mongoose.Types.ObjectId().toString()
+    const bankId = stubBank(userId)
+    jest.spyOn(AuditLog, 'create').mockImplementation(async (doc) => doc)
+    const stored = storeCustomer({ status: 'P', is_approved: false }, bankId)
+
+    const res = createMockRes()
+    await rejectCustomerEnrollment({ auth: { sub: userId }, params: { id: String(stored._id) }, body: { reason: 'Missing KYC' } }, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(stored.status, 'R')
+    assert.equal(stored.approval_status, 'REJECTED')
+    assert.equal(stored.rejection_reason, 'Missing KYC')
+  })
+
+  it('answers 503 and changes nothing when the customer lock stays busy', async () => {
+    const userId = new mongoose.Types.ObjectId().toString()
+    const bankId = stubBank(userId)
+    jest.spyOn(AuditLog, 'create').mockImplementation(async (doc) => doc)
+    const stored = storeCustomer({ pending_update: { name: 'New Name' } }, bankId)
+    // Another process holds the lock: every attempt hits a duplicate key.
+    jest.spyOn(TxLock, 'findOneAndUpdate').mockRejectedValue(Object.assign(new Error('duplicate key'), { code: 11000 }))
+    // First clock read sets the deadline; the next read is past it, so the wait ends at once.
+    jest.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(60_000)
+
+    const res = createMockRes()
+    await approveCustomerUpdate({ auth: { sub: userId }, params: { id: String(stored._id) } }, res)
+
+    assert.equal(res.statusCode, 503)
+    assert.match(res.body.message, /Please try again/)
+    assert.equal(stored.name, 'Old Name')
+    assert.deepEqual(stored.pending_update, { name: 'New Name' })
   })
 })

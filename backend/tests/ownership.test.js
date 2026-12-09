@@ -25,6 +25,7 @@ import { Customer } from '../models/Customer.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
+import { stubDistributedTxLock, restoreDistributedTxLock } from './distributedLockStub.js'
 
 function createMockRes() {
   return {
@@ -56,7 +57,8 @@ function makeChainableQuery(result) {
 }
 
 describe('cross-user ownership isolation', () => {
-  afterEach(() => jest.restoreAllMocks())
+  beforeEach(() => stubDistributedTxLock())
+  afterEach(() => restoreDistributedTxLock())
 
   it('user A creates a scheme and customer; user B gets 404 on read, update, and delete', async () => {
     const userAId = new mongoose.Types.ObjectId().toString()

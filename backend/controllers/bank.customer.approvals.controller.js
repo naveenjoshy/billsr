@@ -7,7 +7,7 @@ import { Transaction } from '../models/Transaction.js'
 import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
 import { deletePhotoIfReplaced } from '../utils/s3.js'
 import { emitToAgent, emitToBank } from '../realtime/socket.js'
-import { LOCK_TIMEOUT, withTxLock } from '../utils/txLock.js'
+import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { DEFAULT_MONTHLY_TARGET, findOwnBank } from './bank.common.js'
 
 export async function approveCustomerEnrollment(req, res) {
@@ -20,43 +20,46 @@ export async function approveCustomerEnrollment(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.BANK.INVALID_ID })
     }
 
-    const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
-    if (!customer) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
-    }
+    return await withTxLock(`pending_${id}`, async () => {
+      const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
+      if (!customer) {
+        return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
+      }
 
-    customer.status = 'A'
-    customer.is_approved = true
-    customer.approval_status = 'APPROVED'
-    customer.approved_by = req.auth.sub
-    customer.approved_at = new Date()
-    customer.rejection_reason = null
-    customer.audit_trail.modified_at = new Date()
-    customer.audit_trail.modified_by = req.auth.sub
-    await customer.save()
+      customer.status = 'A'
+      customer.is_approved = true
+      customer.approval_status = 'APPROVED'
+      customer.approved_by = req.auth.sub
+      customer.approved_at = new Date()
+      customer.rejection_reason = null
+      customer.audit_trail.modified_at = new Date()
+      customer.audit_trail.modified_by = req.auth.sub
+      await customer.save()
 
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'customers',
-      document_id: customer._id,
-      description: `Bank authorized and approved onboarding for merchant "${customer.name}" (${customer.shop_name || 'Store'})`,
-      changed_field: 'status',
-      previous_value: 'P',
-      new_value: 'A',
-      updated_by: req.auth.sub,
+      await AuditLog.create({
+        bank_id: bank._id,
+        collection_name: 'customers',
+        document_id: customer._id,
+        description: `Bank authorized and approved onboarding for merchant "${customer.name}" (${customer.shop_name || 'Store'})`,
+        changed_field: 'status',
+        previous_value: 'P',
+        new_value: 'A',
+        updated_by: req.auth.sub,
+      })
+
+      const enrollmentPayload = {
+        customerId: String(customer._id),
+        agentId: String(customer.agent_id),
+        status: 'A',
+        action: 'enrollment_approved',
+      }
+      emitToAgent(customer.agent_id, 'customer:updated', enrollmentPayload)
+      emitToBank(bank._id, 'customer:approval_pending', enrollmentPayload)
+
+      res.json({ message: `Customer "${customer.name}" enrollment has been approved. Account is now active.`, customer })
     })
-
-    const enrollmentPayload = {
-      customerId: String(customer._id),
-      agentId: String(customer.agent_id),
-      status: 'A',
-      action: 'enrollment_approved',
-    }
-    emitToAgent(customer.agent_id, 'customer:updated', enrollmentPayload)
-    emitToBank(bank._id, 'customer:approval_pending', enrollmentPayload)
-
-    res.json({ message: `Customer "${customer.name}" enrollment has been approved. Account is now active.`, customer })
   } catch (error) {
+    if (sendIfLockBusy(error, res)) return
     console.error('approveCustomerEnrollment error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Failed to approve customer enrollment' })
   }
@@ -74,41 +77,44 @@ export async function rejectCustomerEnrollment(req, res) {
 
     const reason = typeof req.body?.reason === 'string' && req.body.reason.trim() ? req.body.reason.trim() : 'Compliance requirements not fulfilled'
 
-    const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
-    if (!customer) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
-    }
+    return await withTxLock(`pending_${id}`, async () => {
+      const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
+      if (!customer) {
+        return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
+      }
 
-    customer.status = 'R'
-    customer.is_approved = false
-    customer.approval_status = 'REJECTED'
-    customer.rejection_reason = reason
-    customer.audit_trail.modified_at = new Date()
-    customer.audit_trail.modified_by = req.auth.sub
-    await customer.save()
+      customer.status = 'R'
+      customer.is_approved = false
+      customer.approval_status = 'REJECTED'
+      customer.rejection_reason = reason
+      customer.audit_trail.modified_at = new Date()
+      customer.audit_trail.modified_by = req.auth.sub
+      await customer.save()
 
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'customers',
-      document_id: customer._id,
-      description: `Bank rejected enrollment for merchant "${customer.name}": ${reason}`,
-      changed_field: 'status',
-      previous_value: customer.status,
-      new_value: 'R',
-      updated_by: req.auth.sub,
+      await AuditLog.create({
+        bank_id: bank._id,
+        collection_name: 'customers',
+        document_id: customer._id,
+        description: `Bank rejected enrollment for merchant "${customer.name}": ${reason}`,
+        changed_field: 'status',
+        previous_value: customer.status,
+        new_value: 'R',
+        updated_by: req.auth.sub,
+      })
+
+      const rejectPayload = {
+        customerId: String(customer._id),
+        agentId: String(customer.agent_id),
+        status: 'R',
+        action: 'enrollment_rejected',
+      }
+      emitToAgent(customer.agent_id, 'customer:updated', rejectPayload)
+      emitToBank(bank._id, 'customer:approval_pending', rejectPayload)
+
+      res.json({ message: 'Customer enrollment rejected.', customer })
     })
-
-    const rejectPayload = {
-      customerId: String(customer._id),
-      agentId: String(customer.agent_id),
-      status: 'R',
-      action: 'enrollment_rejected',
-    }
-    emitToAgent(customer.agent_id, 'customer:updated', rejectPayload)
-    emitToBank(bank._id, 'customer:approval_pending', rejectPayload)
-
-    res.json({ message: 'Customer enrollment rejected.', customer })
   } catch (error) {
+    if (sendIfLockBusy(error, res)) return
     console.error('rejectCustomerEnrollment error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Failed to reject customer enrollment' })
   }
@@ -244,9 +250,7 @@ export async function approveCustomerUpdate(req, res) {
       res.json({ message: 'Customer profile updates approved and committed.', customer })
     })
   } catch (error) {
-    if (error?.code === LOCK_TIMEOUT) {
-      return res.status(HTTP_STATUS.SERVICE_UNAVAILABLE).json({ message: 'Another change to this customer is being saved. Please try again.' })
-    }
+    if (sendIfLockBusy(error, res)) return
     if (sendIfDuplicateAccount(error, res)) return
     console.error('approveCustomerUpdate error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Failed to approve customer updates' })
@@ -265,44 +269,47 @@ export async function rejectCustomerUpdate(req, res) {
 
     const reason = typeof req.body?.reason === 'string' && req.body.reason.trim() ? req.body.reason.trim() : 'Requested edits do not match verified KYC records'
 
-    const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
-    if (!customer) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
-    }
+    return await withTxLock(`pending_${id}`, async () => {
+      const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
+      if (!customer) {
+        return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
+      }
 
-    const rejectedUpdate = customer.pending_update
-    customer.pending_update = null
-    customer.approval_status = 'APPROVED'
-    customer.audit_trail.modified_at = new Date()
-    customer.audit_trail.modified_by = req.auth.sub
-    await customer.save()
+      const rejectedUpdate = customer.pending_update
+      customer.pending_update = null
+      customer.approval_status = 'APPROVED'
+      customer.audit_trail.modified_at = new Date()
+      customer.audit_trail.modified_by = req.auth.sub
+      await customer.save()
 
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'customers',
-      document_id: customer._id,
-      description: `Bank rejected profile changes for "${customer.name}": ${reason}`,
-      changed_field: 'pending_update',
-      previous_value: rejectedUpdate,
-      new_value: null,
-      updated_by: req.auth.sub,
+      await AuditLog.create({
+        bank_id: bank._id,
+        collection_name: 'customers',
+        document_id: customer._id,
+        description: `Bank rejected profile changes for "${customer.name}": ${reason}`,
+        changed_field: 'pending_update',
+        previous_value: rejectedUpdate,
+        new_value: null,
+        updated_by: req.auth.sub,
+      })
+
+      void Promise.all([
+        deletePhotoIfReplaced('customer_photo', rejectedUpdate?.customer_photo_url, customer.customer_photo_url),
+        deletePhotoIfReplaced('shop_photo', rejectedUpdate?.shop_photo_url, customer.shop_photo_url),
+      ])
+
+      const updateRejectedPayload = {
+        customerId: String(customer._id),
+        agentId: String(customer.agent_id),
+        action: 'update_rejected',
+      }
+      emitToAgent(customer.agent_id, 'customer:updated', updateRejectedPayload)
+      emitToBank(bank._id, 'customer:approval_pending', updateRejectedPayload)
+
+      res.json({ message: 'Customer changes rejected.', customer })
     })
-
-    void Promise.all([
-      deletePhotoIfReplaced('customer_photo', rejectedUpdate?.customer_photo_url, customer.customer_photo_url),
-      deletePhotoIfReplaced('shop_photo', rejectedUpdate?.shop_photo_url, customer.shop_photo_url),
-    ])
-
-    const updateRejectedPayload = {
-      customerId: String(customer._id),
-      agentId: String(customer.agent_id),
-      action: 'update_rejected',
-    }
-    emitToAgent(customer.agent_id, 'customer:updated', updateRejectedPayload)
-    emitToBank(bank._id, 'customer:approval_pending', updateRejectedPayload)
-
-    res.json({ message: 'Customer changes rejected.', customer })
   } catch (error) {
+    if (sendIfLockBusy(error, res)) return
     console.error('rejectCustomerUpdate error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Failed to reject customer updates' })
   }

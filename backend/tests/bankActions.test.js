@@ -13,6 +13,7 @@ import {
   rejectCancellation,
 } from '../controllers/bank.transactions.controller.js'
 import { Agent } from '../models/Agent.js'
+import { stubDistributedTxLock, restoreDistributedTxLock } from './distributedLockStub.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'
 import { Customer } from '../models/Customer.js'
@@ -57,7 +58,8 @@ function stubBankContext() {
 }
 
 describe('bank approval and reassign actions', () => {
-  afterEach(() => jest.restoreAllMocks())
+  beforeEach(() => stubDistributedTxLock())
+  afterEach(() => restoreDistributedTxLock())
 
   it('approveTransaction approves a pending transaction and logs an audit entry', async () => {
     const { userId } = stubBankContext()

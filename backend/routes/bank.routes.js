@@ -11,11 +11,8 @@ import {
   approveAgentUpdate,
   rejectAgentUpdate,
 } from '../controllers/bank.agents.controller.js'
-import {
-  updateBankCustomer,
-  setBankCustomerStatus,
-  reallocateSingleCustomer,
-} from '../controllers/bank.customers.controller.js'
+import { reallocateSingleCustomer } from '../controllers/bank.customers.controller.js'
+import { updateBankCustomer, setBankCustomerStatus } from '../controllers/bank.customer.edits.controller.js'
 import { getPendingCustomerApprovalsCount, listBankCustomers } from '../controllers/bank.customer.directory.controller.js'
 import {
   approveCustomerEnrollment,

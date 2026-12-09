@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import mongoose from 'mongoose'
 import { TxLock } from '../models/TxLock.js'
+import { HTTP_STATUS } from '../constants/httpConstants.js'
 
 const DEFAULT_LEASE_MS = 15 * 1000
 const DEFAULT_WAIT_TIMEOUT_MS = 10 * 1000
@@ -144,4 +145,11 @@ export async function withTxLock(
       localLocks.delete(key)
     }
   }
+}
+
+// Answers 503 when the lock could not be taken in time, so the client can retry.
+export function sendIfLockBusy(error, res) {
+  if (error?.code !== LOCK_TIMEOUT) return false
+  res.status(HTTP_STATUS.SERVICE_UNAVAILABLE).json({ message: 'Another change to this record is being saved. Please try again.' })
+  return true
 }

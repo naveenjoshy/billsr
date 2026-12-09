@@ -1,12 +1,15 @@
 import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
-import { getAgentCustomersList } from '../controllers/agent.customers.controller.js'
+import { getAgentCustomersList, updateAgentCustomer } from '../controllers/agent.customers.controller.js'
+import { AuditLog } from '../models/AuditLog.js'
 import { Agent } from '../models/Agent.js'
 import { Customer } from '../models/Customer.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
+import { User } from '../models/User.js'
+import { stubDistributedTxLock, restoreDistributedTxLock } from './distributedLockStub.js'
 
 function chain(result) {
   const q = { sort: () => q, select: () => q, populate: () => q, lean: async () => result }
@@ -56,5 +59,58 @@ describe('getAgentCustomersList stats', () => {
       txCount: 4,
       lastTxDate: new Date('2026-12-01'),
     })
+  })
+})
+
+describe('agent edits wait for bank approval', () => {
+  beforeEach(() => stubDistributedTxLock())
+  afterEach(() => restoreDistributedTxLock())
+
+  function setupCustomer(pendingUpdate) {
+    const agentId = new mongoose.Types.ObjectId()
+    const bankId = new mongoose.Types.ObjectId()
+    const customer = {
+      _id: new mongoose.Types.ObjectId(),
+      agent_id: agentId,
+      bank_id: bankId,
+      name: 'Old Name',
+      shop_name: 'Shop',
+      phone: '9000000001',
+      email: null,
+      address: 'Old address',
+      type: 'Retail',
+      account_no: 'AC1',
+      pending_update: pendingUpdate,
+      audit_trail: {},
+      save: jest.fn(async () => {}),
+    }
+    jest.spyOn(Agent, 'findOne').mockImplementation(() => chain({ _id: agentId, bank_id: bankId }))
+    jest.spyOn(User, 'findById').mockImplementation(() => chain({ name: 'Agent One', userID: 'AGT1' }))
+    jest.spyOn(Customer, 'findOne').mockImplementation(async () => customer)
+    jest.spyOn(AuditLog, 'create').mockImplementation(async (doc) => doc)
+    return customer
+  }
+
+  it('refuses a new edit with 409 while an earlier edit still waits for bank approval', async () => {
+    const customer = setupCustomer({ name: 'Waiting Name' })
+    const res = createMockRes()
+
+    await updateAgentCustomer({ auth: { sub: 'agent-user' }, params: { id: String(customer._id) }, body: { name: 'Second Name' } }, res)
+
+    assert.equal(res.statusCode, 409)
+    assert.match(res.body.message, /waiting for bank approval/)
+    assert.equal(customer.save.mock.calls.length, 0)
+    assert.equal(customer.pending_update.name, 'Waiting Name')
+  })
+
+  it('accepts an edit once the bank has approved the earlier one', async () => {
+    const customer = setupCustomer(null)
+    const res = createMockRes()
+
+    await updateAgentCustomer({ auth: { sub: 'agent-user' }, params: { id: String(customer._id) }, body: { name: 'Second Name' } }, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(customer.save.mock.calls.length, 1)
+    assert.equal(customer.pending_update.name, 'Second Name')
   })
 })
