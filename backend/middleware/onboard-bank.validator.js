@@ -1,16 +1,14 @@
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Bank } from '../models/Bank.js'
-import { User } from '../models/User.js'
 import {
   fieldFromSchema,
-  getUserSpec,
+  userSpec,
   NAME,
   PHONE,
   validatePassword,
   validateSection,
 } from './validate.js'
 
-const userSpec = getUserSpec(User)
 
 const bankSpec = {
   bank_name: fieldFromSchema(Bank, 'bank_name', { label: 'Bank name', max: 160 }),

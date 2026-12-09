@@ -12,16 +12,17 @@ import {
   rejectAgentUpdate,
 } from '../controllers/bank.agents.controller.js'
 import {
-  getPendingCustomerApprovalsCount,
-  listBankCustomers,
-  approveCustomerEnrollment,
-  rejectCustomerEnrollment,
-  approveCustomerUpdate,
-  rejectCustomerUpdate,
   updateBankCustomer,
   setBankCustomerStatus,
   reallocateSingleCustomer,
 } from '../controllers/bank.customers.controller.js'
+import { getPendingCustomerApprovalsCount, listBankCustomers } from '../controllers/bank.customer.directory.controller.js'
+import {
+  approveCustomerEnrollment,
+  rejectCustomerEnrollment,
+  approveCustomerUpdate,
+  rejectCustomerUpdate,
+} from '../controllers/bank.customer.approvals.controller.js'
 import {
   getDashboard,
   verifyHandover,

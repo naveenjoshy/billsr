@@ -1,16 +1,14 @@
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
-import { User } from '../models/User.js'
 import { imageKeyPattern } from '../utils/s3.js'
 import {
   fieldFromSchema,
-  getUserSpec,
   PHONE,
+  userSpec,
   validatePassword,
   validateSection,
 } from './validate.js'
 
-const userSpec = getUserSpec(User)
 
 const imageOverrides = (label, purpose) => ({
   label, required: false, max: 100, pattern: imageKeyPattern(purpose), message: `${label} must be an uploaded image`,

@@ -1,3 +1,4 @@
+import { User } from '../models/User.js'
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g
 // Only full tags such as <b> or </script>; a lone < or > in a name is kept (React escapes it on output).
@@ -138,7 +139,7 @@ export function validateEmailFormat(email) {
   }
 }
 
-export function getUserSpec(User) {
+function getUserSpec(User) {
   return {
     userID: fieldFromSchema(User, 'userID', {
       label: 'User ID',
@@ -187,6 +188,9 @@ export function validatePassword(password, errors) {
     errors['user.password'] = 'Password must be at most 72 bytes'
   }
 }
+
+// The user-field rules, built once from the User schema and shared by the bank and agent validators.
+export const userSpec = getUserSpec(User)
 
 export { EMAIL, fieldFromSchema }
 

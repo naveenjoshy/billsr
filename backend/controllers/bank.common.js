@@ -10,6 +10,9 @@ export const APPROACH_THRESHOLD = 0.85
 
 export const num = (value) => (value == null ? 0 : Number(value.toString()))
 
+export const sumBy = (rows, type) =>
+  rows.filter((row) => row.transact_type === type).reduce((sum, row) => sum + num(row.transact_amt), 0)
+
 export const money = (val) => '₹' + Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 // Per agent: cash held in the agent's holding window (deposits minus withdrawals) and the oldest row in that window.
@@ -107,3 +110,6 @@ export function licenseState(bank) {
   else if (accountStatus === 'Grace') status = 'grace'
   return { daysLeft, status }
 }
+
+// Monthly target used when a customer's scheme has no individual target set.
+export const DEFAULT_MONTHLY_TARGET = 15000

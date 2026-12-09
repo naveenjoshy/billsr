@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
-import { getAgentCustomersList } from '../controllers/agent.controller.js'
+import { getAgentCustomersList } from '../controllers/agent.customers.controller.js'
 import { Agent } from '../models/Agent.js'
 import { Customer } from '../models/Customer.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'

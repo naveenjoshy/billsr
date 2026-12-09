@@ -15,7 +15,7 @@ import {
 import {
   getAuditEvents,
 } from '../controllers/bank.transactions.controller.js'
-import { getCustomerTransactionReport } from '../controllers/agent.controller.js'
+import { getCustomerTransactionReport } from '../controllers/agent.reports.controller.js'
 import { updateAgentCustomer } from '../controllers/agent.customers.controller.js'
 import { requireRole } from '../middleware/auth.js'
 import { Agent } from '../models/Agent.js'

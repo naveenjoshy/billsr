@@ -5,11 +5,9 @@ import mongoose from 'mongoose'
 import {
   reallocateAgentCustomers,
 } from '../controllers/bank.agents.controller.js'
-import {
-  approveCustomerEnrollment,
-  listBankCustomers,
-  reallocateSingleCustomer,
-} from '../controllers/bank.customers.controller.js'
+import { reallocateSingleCustomer } from '../controllers/bank.customers.controller.js'
+import { listBankCustomers } from '../controllers/bank.customer.directory.controller.js'
+import { approveCustomerEnrollment } from '../controllers/bank.customer.approvals.controller.js'
 import {
   approveTransaction,
   rejectCancellation,
@@ -226,6 +224,33 @@ describe('bank approval and reassign actions', () => {
     assert.equal(res.statusCode, 200)
     assert.equal(String(customerDoc.agent_id), String(targetAgentId))
     assert.equal(res.body.customer.agentId, String(targetAgentId))
+  })
+
+  it('reallocateSingleCustomer audit entry records the old agent as previous_value', async () => {
+    const { userId, bankId } = stubBankContext()
+    const custId = new mongoose.Types.ObjectId()
+    const oldAgentId = new mongoose.Types.ObjectId()
+    const targetAgentId = new mongoose.Types.ObjectId()
+    const customerDoc = {
+      _id: custId,
+      bank_id: bankId,
+      name: 'Kiran Mart',
+      agent_id: { _id: oldAgentId, user_id: { name: 'Old Agent', userID: 'A1' } },
+      audit_trail: {},
+      async save() {},
+    }
+    jest.spyOn(Customer, 'findOne').mockImplementation(() => makeChainableQuery(customerDoc))
+    jest.spyOn(Agent, 'findOne').mockImplementation(() =>
+      makeChainableQuery({ _id: targetAgentId, bank_id: bankId, user_id: { name: 'New Agent', userID: 'A2', is_active: true } }))
+    const audit = jest.spyOn(AuditLog, 'create').mockImplementation(async (doc) => doc)
+
+    await reallocateSingleCustomer(
+      { auth: { sub: userId }, params: { id: custId.toString() }, body: { targetAgentId: targetAgentId.toString() } },
+      createMockRes(),
+    )
+
+    assert.equal(audit.mock.calls[0][0].previous_value, String(oldAgentId))
+    assert.equal(audit.mock.calls[0][0].new_value, String(targetAgentId))
   })
 
   it('reallocateSingleCustomer returns 404 when target agent is not in the bank', async () => {

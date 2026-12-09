@@ -7,8 +7,10 @@ import { User } from '../models/User.js'
 import { Customer } from '../models/Customer.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Scheme } from '../models/Scheme.js'
+import { Transaction } from '../models/Transaction.js'
 import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
-import { deletePhotoIfReplaced, isPhotoKeyOrEmpty } from '../utils/s3.js'
+import { deletePhotoIfReplaced, getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
+import { toLatLng } from '../utils/geo.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
 import { emitToBank } from '../realtime/socket.js'
@@ -393,5 +395,155 @@ export async function updateAgentCustomer(req, res) {
     if (sendIfDuplicateAccount(error, res)) return
     console.error('updateAgentCustomer error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to submit customer updates.' })
+  }
+}
+
+export async function getAgentCustomersList(req, res) {
+  try {
+    const agent = await Agent.findOne({ user_id: req.auth.sub }).lean()
+    if (!agent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
+
+    const [customers, bankSchemes] = await Promise.all([
+      Customer.find({ agent_id: agent._id }).sort({ name: 1 }).lean(),
+      Scheme.find({ bank_id: agent.bank_id, status: 'A' })
+        .select('scheme_name scheme_description permitted_operation receipt_config')
+        .lean(),
+    ])
+
+    const customerIds = customers.map((c) => c._id)
+    const now = new Date()
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+    const isMonthDeposit = {
+      $and: [{ $eq: ['$transact_type', 'D'] }, { $gte: ['$collect_date', monthStart] }],
+    }
+    // The database sums each customer's history, so only one summary row per customer comes back.
+    const [customerSchemes, txTotals, latestBalances] = await Promise.all([
+      CustomerScheme.find({ customer_id: { $in: customerIds } }).populate('scheme_id').lean(),
+      Transaction.aggregate([
+        { $match: { customer_id: { $in: customerIds }, transaction_status: { $ne: 'C' } } },
+        {
+          $group: {
+            _id: '$customer_id',
+            totalDeposits: { $sum: { $cond: [{ $eq: ['$transact_type', 'D'] }, { $toDouble: '$transact_amt' }, 0] } },
+            totalWithdrawals: { $sum: { $cond: [{ $eq: ['$transact_type', 'W'] }, { $toDouble: '$transact_amt' }, 0] } },
+            monthCollections: { $sum: { $cond: [isMonthDeposit, { $toDouble: '$transact_amt' }, 0] } },
+            monthTxCount: { $sum: { $cond: [isMonthDeposit, 1, 0] } },
+            txCount: { $sum: 1 },
+            lastTxDate: { $max: '$collect_date' },
+          },
+        },
+      ]),
+      // Latest non-empty balance per customer and scheme, newest entry first.
+      Transaction.aggregate([
+        {
+          $match: {
+            customer_id: { $in: customerIds },
+            transaction_status: { $ne: 'C' },
+            'balance_snapshot.new_balance': { $ne: null },
+          },
+        },
+        { $sort: { collect_date: -1, _id: -1 } },
+        {
+          $group: {
+            _id: { customer_id: '$customer_id', scheme_id: '$scheme_id' },
+            balance: { $first: '$balance_snapshot.new_balance' },
+          },
+        },
+      ]),
+    ])
+
+    const custSchemeGroup = new Map()
+    customerSchemes.forEach((cs) => {
+      const cid = String(cs.customer_id)
+      if (!custSchemeGroup.has(cid)) custSchemeGroup.set(cid, [])
+      custSchemeGroup.get(cid).push(cs)
+    })
+
+    const schemeBalMap = new Map(
+      latestBalances.map((b) => [`${b._id.customer_id}_${b._id.scheme_id}`, Number(b.balance)]),
+    )
+    const custStatsMap = new Map(txTotals.map(({ _id, ...stats }) => [String(_id), stats]))
+
+    const formattedCustomers = await Promise.all(customers.map(async (c) => {
+      const cid = String(c._id)
+      const csList = custSchemeGroup.get(cid) || []
+      const enrolledSchemes = csList
+        .filter((cs) => cs.scheme_id)
+        .map((cs) => {
+          const sId = String(cs.scheme_id._id || cs.scheme_id)
+          const bal = schemeBalMap.get(`${cid}_${sId}`) ?? (cs.scheme_opening_amount != null ? Number(cs.scheme_opening_amount) : null)
+          return {
+            _id: sId,
+            schemeId: sId,
+            name: cs.scheme_id.scheme_name,
+            schemeName: cs.scheme_id.scheme_name,
+            description: cs.scheme_id.scheme_description,
+            permittedOperation: cs.scheme_id.permitted_operation || 'A',
+            balance: bal,
+            monthlyTarget: cs.monthly_target != null ? Number(cs.monthly_target) : null,
+          }
+        })
+
+      const primaryScheme = enrolledSchemes[0] || (bankSchemes[0] ? {
+        _id: String(bankSchemes[0]._id),
+        schemeId: String(bankSchemes[0]._id),
+        name: bankSchemes[0].scheme_name,
+        schemeName: bankSchemes[0].scheme_name,
+        description: bankSchemes[0].scheme_description,
+        permittedOperation: bankSchemes[0].permitted_operation || 'A',
+        balance: null,
+        monthlyTarget: null,
+      } : null)
+
+      const totalBalance = enrolledSchemes.length > 0
+        ? (enrolledSchemes.every((s) => s.balance != null) ? enrolledSchemes.reduce((sum, s) => sum + s.balance, 0) : null)
+        : (primaryScheme ? primaryScheme.balance : null)
+
+      const stats = custStatsMap.get(cid) || {
+        totalDeposits: 0,
+        totalWithdrawals: 0,
+        monthCollections: 0,
+        monthTxCount: 0,
+        txCount: 0,
+        lastTxDate: null,
+      }
+
+      return {
+        _id: cid,
+        name: c.name,
+        shopName: c.shop_name || '',
+        phone: c.phone || '',
+        email: c.email || '',
+        address: c.address || '',
+        location: toLatLng(c.location),
+        category: c.type || 'Retail Daily Pigmy (MBS)',
+        accountNo: c.account_no ?? null,
+        balance: primaryScheme ? primaryScheme.balance : null,
+        totalBalance,
+        enrolledSchemes: enrolledSchemes.length > 0 ? enrolledSchemes : (primaryScheme ? [primaryScheme] : []),
+        enrolledSchemeIds: enrolledSchemes.map((s) => s.schemeId),
+        schemeTargets: Object.fromEntries(enrolledSchemes.map((s) => [s.schemeId, s.monthlyTarget])),
+        status: c.status || 'A',
+        approvalStatus: c.pending_update != null ? 'PENDING_UPDATE' : (c.approval_status || 'APPROVED'),
+        isApproved: c.status === 'A' || (c.is_approved === true && c.status !== 'P' && c.status !== 'I' && c.status !== 'R'),
+        pendingUpdate: c.pending_update || null,
+        customerPhotoUrl: await getPhotoUrl('customer_photo', c.customer_photo_url),
+        shopPhotoUrl: await getPhotoUrl('shop_photo', c.shop_photo_url),
+        stats,
+      }
+    }))
+
+    res.json({
+      customers: formattedCustomers,
+      availableSchemes: bankSchemes.map((s) => ({
+        _id: String(s._id),
+        name: s.scheme_name,
+        description: s.scheme_description,
+        permittedOperation: s.permitted_operation,
+      })),
+    })
+  } catch (error) {
+    console.error('getAgentCustomersList error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to load customer directory.' })
   }
 }
