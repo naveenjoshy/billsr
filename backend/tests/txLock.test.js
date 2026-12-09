@@ -113,4 +113,18 @@ describe('distributed withTxLock', () => {
     releaseFirst('ok')
     assert.equal(await first, 'ok')
   })
+
+  it('reports the lease as held only until its time runs out', async () => {
+    setConnectionReadyState(1)
+    jest.spyOn(TxLock, 'findOneAndUpdate').mockImplementation(async () => ({ _id: 'cust3_sch3' }))
+    jest.spyOn(TxLock, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
+
+    const seen = await withTxLock('cust3_sch3', async (holdsLease) => {
+      const early = holdsLease()
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      return { early, late: holdsLease() }
+    }, { leaseMs: 50 })
+
+    assert.deepEqual(seen, { early: true, late: false })
+  })
 })

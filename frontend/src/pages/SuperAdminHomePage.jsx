@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import './SuperAdminHomePage.css'
 import UserMenu from '../components/UserMenu'
-import { formatDateDDMMYYYY } from '../utils/dateFormat'
+import { formatDateDDMMYYYY, pad2 } from '../utils/dateFormat'
 import OnboardBank from '../components/OnboardBank'
 import GlobalSecurityLogs from '../components/GlobalSecurityLogs'
 import BankPagination from '../components/BankPagination'
@@ -38,7 +38,6 @@ const statusActions = {
   suspended: 'Reactivate',
 }
 
-const pad = (value) => String(value).padStart(2, '0')
 
 function formatDate(value) {
   return formatDateDDMMYYYY(value, { utc: true })
@@ -402,7 +401,7 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
         <section className="admin-summary-grid" aria-label="Governance overview">
           <SummaryCard
             label="Registered Banks"
-            value={pad(summary.total)}
+            value={pad2(summary.total)}
             suffix="Institutions"
             detail={{ icon: null, text: `${summary.active} Active`, secondary: `${summary.grace} Grace` }}
             tone="banks"
@@ -410,7 +409,7 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
           />
           <SummaryCard
             label="Expiring &lt; 15 Days"
-            value={pad(summary.expiring)}
+            value={pad2(summary.expiring)}
             suffix="Tenants"
             detail={{ icon: expiringStatusIcon, text: 'Urgent renewal needed' }}
             tone="expiring"
@@ -418,7 +417,7 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
           />
           <SummaryCard
             label="Active Grace Periods"
-            value={pad(summary.grace)}
+            value={pad2(summary.grace)}
             suffix="Extended"
             detail={{ icon: graceStatusIcon, text: 'Under operational waiver' }}
             tone="grace"
@@ -426,7 +425,7 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
           />
           <SummaryCard
             label="Suspended Tenancies"
-            value={pad(summary.suspended)}
+            value={pad2(summary.suspended)}
             suffix="Locked"
             detail={{ icon: suspendedStatusIcon, text: 'Agent sync dropped' }}
             tone="suspended"

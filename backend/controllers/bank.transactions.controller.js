@@ -397,7 +397,8 @@ export async function cancelTransaction(req, res) {
       return res.status(HTTP_STATUS.CONFLICT).json({ message: MESSAGES.TRANSACTION.NOT_FOUND_OR_CANCELLED })
     }
 
-    const updated = await withTxLock(`${txMeta.customer_id}_${txMeta.scheme_id}`, async () => {
+    const updated = await withTxLock(`${txMeta.customer_id}_${txMeta.scheme_id}`, async (holdsLease) => {
+      if (!holdsLease()) throw new Error('Transaction lock was lost before the write; nothing was saved.')
       const row = await Transaction.findOneAndUpdate(
         { _id: req.params.id, bank_id: bank._id, transaction_status: 'P', handover_status: { $ne: 'handed_over' } },
         {

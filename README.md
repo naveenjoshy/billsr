@@ -45,7 +45,7 @@ Billsr is a financial operations platform engineered for banks, co-operative cre
 │   ├── middleware/         # RBAC, JWT verification, payload validators
 │   ├── models/             # Mongoose schemas (User, Bank, Agent, Scheme, Transaction, AuditLog)
 │   ├── routes/             # Express API routing modules
-│   ├── scripts/            # Database seed and maintenance utilities
+│   ├── scripts/            # Database maintenance utilities
 │   ├── server.js           # Express app definition, server bootstrap, and graceful shutdown
 │   └── .env.example        # Environment variables template
 ├── docs/                   # Engineering specifications, PRD, TRD, and schemas
@@ -112,15 +112,7 @@ OTP_SECRET=your_separate_secret_for_email_otp_here
 
 > **Note:** The Vite frontend development server proxies `/api` requests to `http://localhost:3000` by default (defined in `vite.config.js`).
 
-### 3. Database Seeding (Optional)
-
-To seed initial schemes, sample banks, and transaction data into your MongoDB database:
-
-```sh
-npm run seed
-```
-
-### 4. Running the Application
+### 3. Running the Application
 
 From the root directory, start both the backend API and frontend development server concurrently:
 
@@ -209,6 +201,7 @@ For comprehensive product specifications and engineering diagrams, explore the `
 
 - **Single Backend Process Required:** Run **only one** Node.js backend process (e.g., `pm2 start server.js --name billsr-api` in `fork` mode with `instances: 1`; do **not** use PM2 `cluster` mode or multiple horizontal backend replicas).
 - **Why:** The login and OTP rate limiters (`backend/routes/auth.routes.js`, `backend/routes/otp.routes.js`) keep their counts in memory, so each process would count separately.
+- **Live updates:** Socket.IO connections and their rooms (`backend/realtime/socket.js`) are also kept in memory. An event sent by one process never reaches a client connected to another, so the same rule applies.
 - **Transaction lock:** `withTxLock` in `backend/utils/txLock.js` serializes withdrawals, handover confirmations and cancellation requests. It is stored in the database (`TxLock` collection) and works across processes. A small in-process queue sits in front of it to reduce database polling.
 - **Future Horizontal Scaling:** Before running multiple backend instances, move the rate limiters to a shared store (for example Redis). The transaction lock needs no change.
 

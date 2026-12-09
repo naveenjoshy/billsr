@@ -18,10 +18,11 @@ import { deletePhotoIfReplaced, getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
 import { withTxLock } from '../utils/txLock.js'
+import { pad2 } from '../utils/date.js'
+import { num } from './bank.common.js'
 import { emitToBank, emitToAgent } from '../realtime/socket.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
-const num = (value) => (value == null ? 0 : Number(value.toString()))
 
 const sumBy = (rows, type) =>
   rows.filter((row) => row.transact_type === type).reduce((sum, row) => sum + num(row.transact_amt), 0)
@@ -543,7 +544,7 @@ export async function createAgentTransaction(req, res) {
     })
   }
 
-  const result = await withTxLock(`${customerId}_${finalSchemeId}`, async () => {
+  const result = await withTxLock(`${customerId}_${finalSchemeId}`, async (holdsLease) => {
     const lastTx = await Transaction.findOne({
       customer_id: customerId,
       scheme_id: finalSchemeId,
@@ -595,7 +596,7 @@ export async function createAgentTransaction(req, res) {
       type === 'D'
         ? roundMoney(openingBal + transactAmount)
         : Math.max(roundMoney(openingBal - transactAmount), 0)
-    const makeReceiptNo = () => `REC-${txTime.getFullYear()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`
+    const makeReceiptNo = () => `REC-${txTime.getFullYear()}-${crypto.randomBytes(8).toString('hex').toUpperCase()}`
     const txPayload = {
       bank_id: agent.bank_id,
       customer_id: customerId,
@@ -613,6 +614,7 @@ export async function createAgentTransaction(req, res) {
       ...(normalizedClientTxId && { client_tx_id: normalizedClientTxId }),
     }
 
+    if (!holdsLease()) throw new Error('Transaction lock was lost before the write; nothing was saved.')
     let transaction
     let idempotentHit = false
     try {
@@ -910,7 +912,7 @@ export async function requestTransactionCancellation(req, res) {
     }
 
     // Same lock as handover confirm, so a request cannot land between the handover's pending check and its snapshot.
-    const outcome = await withTxLock(`handover_${agent._id}`, async () => {
+    const outcome = await withTxLock(`handover_${agent._id}`, async (holdsLease) => {
       const transaction = await Transaction.findOne({ _id: id, agent_id: agent._id })
       if (!transaction) {
         return { status: HTTP_STATUS.NOT_FOUND, message: 'Transaction not found or not authorized for this agent.' }
@@ -934,6 +936,7 @@ export async function requestTransactionCancellation(req, res) {
         cancellation_reason: reason,
         reviewed_by: null,
       }
+      if (!holdsLease()) throw new Error('Transaction lock was lost before the write; nothing was saved.')
       await transaction.save()
       return { transaction, previousStatus }
     })
@@ -1154,8 +1157,7 @@ export async function getAgentLedger(req, res) {
     const endOfDay = new Date(targetDate)
     endOfDay.setHours(23, 59, 59, 999)
 
-    const pad = (n) => String(n).padStart(2, '0')
-    const dateFormatted = `${targetDate.getFullYear()}-${pad(targetDate.getMonth() + 1)}-${pad(targetDate.getDate())}`
+    const dateFormatted = `${targetDate.getFullYear()}-${pad2(targetDate.getMonth() + 1)}-${pad2(targetDate.getDate())}`
 
     const transactions = await Transaction.find({
       agent_id: agent._id,
@@ -1697,8 +1699,7 @@ export async function getCustomerTransactionReport(req, res) {
     let end = new Date()
     let rangeLabel = 'Today'
 
-    const pad = (n) => String(n).padStart(2, '0')
-    const formatD = (d) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`
+    const formatD = (d) => `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`
 
     if (range === 'today') {
       start.setHours(0, 0, 0, 0)
@@ -2044,7 +2045,7 @@ export async function confirmHandover(req, res) {
     }
 
     // Serialize confirms per agent so overlap check and snapshot+marking run as one unit.
-    const result = await withTxLock(`handover_${agent._id}`, async () => {
+    const result = await withTxLock(`handover_${agent._id}`, async (holdsLease) => {
       // A cancellation awaiting bank decision could still change the cash total, so block the handover until resolved.
       const pendingCancel = await findPendingHandoverTransactions(agent._id, handoverDate, null, 'P')
       if (pendingCancel.length > 0) return { pendingCancellation: pendingCancel.length }
@@ -2057,6 +2058,7 @@ export async function confirmHandover(req, res) {
         ],
       }).lean()
       if (existing) {
+        if (!holdsLease()) throw new Error('Transaction lock was lost before the write; nothing was saved.')
         // Re-run marking and agent pointer update idempotently in case a prior request crashed mid-confirm.
         await Transaction.updateMany(
           {
@@ -2081,6 +2083,7 @@ export async function confirmHandover(req, res) {
         }
       }
 
+      if (!holdsLease()) throw new Error('Transaction lock was lost before the write; nothing was saved.')
       // Snapshot all unmarked rows up to handoverDate, then record the actual min/max dates covered.
       const rows = await findPendingHandoverTransactions(agent._id, handoverDate)
       let minTime = Infinity

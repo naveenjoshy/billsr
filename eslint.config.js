@@ -28,4 +28,10 @@ export default defineConfig([
       'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },
   },
+  {
+    files: ['backend/tests/**/*.js'],
+    languageOptions: {
+      globals: globals.jest,
+    },
+  },
 ])

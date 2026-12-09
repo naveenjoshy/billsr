@@ -68,7 +68,7 @@ Key design points:
 * Balance changes are serialized by `tx_locks`, a MongoDB lease with an owner token and a 15-second TTL, renewed while work runs. An in-process queue sits in front of it.
 * MongoDB does not enforce foreign keys. References are maintained by the application.
 
-Maintenance scripts in `backend/scripts/`: `backfillAccountNumbers.js`, `backfillAuditBankId.js`, `backfillHandoverStatus.js`, `seedLedger.js` (seed data).
+Maintenance scripts in `backend/scripts/`: `backfillAccountNumbers.js`, `backfillAuditBankId.js`, `backfillHandoverStatus.js`.
 
 ---
 
@@ -186,7 +186,7 @@ Read access: Super Admin through `GET /api/admin/audit-logs`; Bank Admin through
 
 ### 12. Deployment and Operations
 
-* **Run:** `npm run dev` (watch mode) or `npm start` in `backend/`. `npm run seed` loads sample ledger data.
+* **Run:** `npm run dev` (watch mode) or `npm start` in `backend/`.
 * **Required environment:** `JWT_SECRET`, `OTP_SECRET`, MongoDB connection settings, S3 bucket and credentials, SMTP settings, `CLIENT_URL` for CORS. Optional: `JWT_REFRESH_SECRET`, `NODE_ENV`.
 * **Health:** `GET /health` returns database connection state.
 * **Process model:** single process. The rate limiter and the in-process queue are per process. Running several instances needs a shared rate-limit store and the lease lock already in MongoDB (which works across instances).

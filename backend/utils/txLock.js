@@ -84,6 +84,7 @@ export async function withTxLock(
 
     const remainingWaitMs = Math.max(deadline - Date.now(), 0)
     const owner = crypto.randomBytes(16).toString('hex')
+    const leaseStart = Date.now()
     let acquired = false
     let renewTimer = null
 
@@ -94,16 +95,29 @@ export async function withTxLock(
         retryDelayMs,
       })
       acquired = true
+      // The lease is counted from before the request was sent, so it never looks longer than it is.
+      let leaseUntil = leaseStart + leaseMs
+      let leaseLost = false
+      // fn checks this before each write: false once another process could hold the key.
+      const holdsLease = () => !leaseLost && Date.now() < leaseUntil
       const renewEveryMs = Math.max(Math.floor(leaseMs / 2), 1000)
       renewTimer = setInterval(() => {
-        const now = new Date()
+        const sentAt = Date.now()
         TxLock.updateOne(
           { _id: key, owner },
-          { $set: { expires_at: new Date(now.getTime() + leaseMs) } },
-        ).catch(() => null)
+          { $set: { expires_at: new Date(sentAt + leaseMs) } },
+        ).then(
+          (res) => {
+            if (res.matchedCount === 0) leaseLost = true
+            else leaseUntil = sentAt + leaseMs
+          },
+          () => {
+            leaseLost = true
+          },
+        )
       }, renewEveryMs)
       if (typeof renewTimer.unref === 'function') renewTimer.unref()
-      return await fn()
+      return await fn(holdsLease)
     } finally {
       if (renewTimer) clearInterval(renewTimer)
       if (acquired) {

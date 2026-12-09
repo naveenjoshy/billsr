@@ -5,6 +5,7 @@ import { Customer } from '../models/Customer.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { roundMoney, computeReportOpening } from '../utils/schemeOpening.js'
+import { pad2 } from '../utils/date.js'
 import { findOwnBank, num } from './bank.common.js'
 
 export async function getBankCustomerTransactionReport(req, res) {
@@ -31,8 +32,7 @@ export async function getBankCustomerTransactionReport(req, res) {
     let end = new Date()
     let rangeLabel = 'Today'
 
-    const pad = (n) => String(n).padStart(2, '0')
-    const formatD = (d) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`
+    const formatD = (d) => `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`
 
     if (range === 'today') {
       start.setHours(0, 0, 0, 0)
@@ -287,10 +287,12 @@ export async function getMonthlyConsolidatedReport(req, res) {
       schemeName = matchedScheme?.scheme_name || 'Selected Scheme'
     }
 
-    const txs = await Transaction.find(txFilter)
+    // Stream rows from the database so a big month never sits in memory all at once.
+    const txs = Transaction.find(txFilter)
       .populate('customer_id', 'name shop_name account_no')
       .populate('scheme_id', 'scheme_name')
       .lean()
+      .cursor()
 
     const customerMap = new Map()
     const activeDatesSet = new Set()
@@ -306,7 +308,7 @@ export async function getMonthlyConsolidatedReport(req, res) {
       return `${y}-${m}-${day}`
     }
 
-    for (const t of txs) {
+    for await (const t of txs) {
       const cust = t.customer_id
       const custId = cust?._id ? String(cust._id) : 'unknown'
       const schemeId = t.scheme_id?._id ? String(t.scheme_id._id) : 'default'
