@@ -54,103 +54,181 @@ export async function listAgents(req, res) {
       .sort({ 'audit_trail.created_at': 1 })
       .lean()
 
-    const rows = await Promise.all(
-      agents.map(async (agent) => {
-        const since = new Date(Date.now() - Math.max(agent.cash_holding_days, 1) * DAY_MS)
-        const base = { agent_id: agent._id, bank_id: bank._id, transaction_status: { $ne: 'C' } }
-        const [cash, today, totalReceipts, customers, recent] = await Promise.all([
-          Transaction.aggregate([
-            { $match: { ...base, transact_mode: 'C', handover_status: { $ne: 'handed_over' }, collect_date: { $gte: since } } },
-            {
-              $group: {
-                _id: null,
-                held: {
-                  $sum: {
-                    $cond: [
-                      { $eq: ['$transact_type', 'D'] },
-                      { $toDouble: '$transact_amt' },
-                      { $multiply: [-1, { $toDouble: '$transact_amt' }] },
-                    ],
-                  },
+    let rows = []
+    if (agents.length > 0) {
+      const now = Date.now()
+      const agentIds = agents.map((a) => a._id)
+      const maxDays = agents.reduce((max, a) => Math.max(max, Math.max(a.cash_holding_days || 1, 1)), 1)
+      const minSince = new Date(now - maxDays * DAY_MS)
+
+      const [cashRows, todayAgg, totalAgg, customerAgg, recentGroups] = await Promise.all([
+        Transaction.find({
+          bank_id: bank._id,
+          agent_id: { $in: agentIds },
+          transact_mode: 'C',
+          transaction_status: { $ne: 'C' },
+          handover_status: { $ne: 'handed_over' },
+          collect_date: { $gte: minSince },
+        })
+          .select('agent_id transact_type transact_amt collect_date')
+          .lean(),
+        Transaction.aggregate([
+          {
+            $match: {
+              bank_id: bank._id,
+              agent_id: { $in: agentIds },
+              transaction_status: { $ne: 'C' },
+              collect_date: { $gte: activeStart, $lte: activeEnd },
+            },
+          },
+          { $group: { _id: { agent_id: '$agent_id', type: '$transact_type' }, count: { $sum: 1 } } },
+        ]),
+        Transaction.aggregate([
+          { $match: { bank_id: bank._id, agent_id: { $in: agentIds }, transaction_status: { $ne: 'C' } } },
+          { $group: { _id: '$agent_id', count: { $sum: 1 } } },
+        ]),
+        Customer.aggregate([
+          { $match: { agent_id: { $in: agentIds } } },
+          { $group: { _id: '$agent_id', count: { $sum: 1 } } },
+        ]),
+        Transaction.aggregate([
+          { $match: { bank_id: bank._id, agent_id: { $in: agentIds } } },
+          { $sort: { collect_date: -1, _id: -1 } },
+          {
+            $group: {
+              _id: '$agent_id',
+              txs: {
+                $push: {
+                  _id: '$_id',
+                  receipt_no: '$receipt_no',
+                  transact_type: '$transact_type',
+                  transaction_status: '$transaction_status',
+                  transact_amt: '$transact_amt',
+                  customer_id: '$customer_id',
+                  collect_date: '$collect_date',
                 },
-                since: { $min: '$collect_date' },
               },
             },
-          ]),
-          Transaction.aggregate([
-            { $match: { ...base, collect_date: { $gte: activeStart, $lte: activeEnd } } },
-            { $group: { _id: '$transact_type', count: { $sum: 1 } } },
-          ]),
-          Transaction.countDocuments(base),
-          Customer.countDocuments({ agent_id: agent._id }),
-          Transaction.find({ agent_id: agent._id, bank_id: bank._id })
-            .sort({ collect_date: -1, _id: -1 })
-            .limit(4)
-            .populate('customer_id', 'name account_no')
-            .lean(),
-        ])
+          },
+          { $project: { txs: { $slice: ['$txs', 4] } } },
+        ]),
+      ])
 
-        const limit = num(agent.cash_holding_limit)
-        const held = Math.max(cash[0]?.held ?? 0, 0)
-        const durationDays =
-          held > 0 && cash[0]?.since ? Math.floor((Date.now() - new Date(cash[0].since).getTime()) / DAY_MS) : 0
-        const ratio = limit > 0 ? held / limit : 0
-        const breached = ratio > 1 || (held > 0 && durationDays > agent.cash_holding_days)
-        const todayBy = Object.fromEntries(today.map((row) => [row._id, row.count]))
-        const todayDeposits = todayBy.D ?? 0
-        const todayWithdrawals = todayBy.W ?? 0
-        const todayReceipts = todayDeposits + todayWithdrawals
-
-        const branchName =
-          agent.branch_name ||
-          (agent.address && agent.address.includes(',') ? agent.address.split(',')[0].trim() : 'Central Market')
-        const routeCode = `Route #CM-${(agent.user_id?.userID || String(agent._id)).slice(-2).toUpperCase()}`
-
-        return {
-          _id: String(agent._id),
-          agentCode: agent.user_id?.userID ?? String(agent._id).slice(-6).toUpperCase(),
-          name: agent.user_id?.name ?? 'Unknown agent',
-          email: agent.user_id?.email ?? null,
-          isActive: agent.user_id?.is_active !== false,
-          status: agent.user_id?.is_active === false ? 'suspended' : 'active',
-          phone: agent.phone_no,
-          address: agent.address,
-          branch: branchName,
-          route: routeCode,
-          photoUrl: await getPhotoUrl('agent_photo', agent.agent_photo_url),
-          idType: agent.agent_id_type ?? '',
-          idNumber: agent.agent_id_number ?? '',
-          idUrl: await getPhotoUrl('agent_id', agent.agent_id_url),
-          limit,
-          holdingDays: agent.cash_holding_days,
-          held,
-          excess: Math.max(held - limit, 0),
-          ratio,
-          durationDays,
-          risk: breached ? 'breach' : ratio >= APPROACH_THRESHOLD ? 'warning' : 'safe',
-          todayDeposits,
-          todayWithdrawals,
-          todayReceipts,
-          totalReceipts,
-          customers,
-          passwordResetPending: agent.password_reset_flag === true,
-          lastPasswordChange: agent.last_password_change_date ?? null,
-          pendingUpdate: agent.pending_update?.requested_at ? agent.pending_update : null,
-          printerId: `BT-PRN-${(agent.user_id?.userID || String(agent._id)).slice(-4).toUpperCase()}`,
-          gpsPing: `12m ago (${branchName.split(' ')[0] || 'Market'})`,
-          recent: recent.map((tx) => ({
-            _id: String(tx._id),
-            receiptNo: tx.receipt_no,
-            type: tx.transact_type,
-            status: tx.transaction_status,
-            amount: num(tx.transact_amt),
-            customer: tx.customer_id?.name ?? 'Unknown customer',
-            accountNo: tx.customer_id?.account_no ?? null,
-            date: tx.collect_date,
-          })),
+      const cashByAgent = new Map()
+      for (const row of cashRows) {
+        const key = String(row.agent_id)
+        let list = cashByAgent.get(key)
+        if (!list) {
+          list = []
+          cashByAgent.set(key, list)
         }
-      }),
-    )
+        list.push(row)
+      }
+
+      const todayByAgent = new Map()
+      for (const row of todayAgg) {
+        const key = String(row._id.agent_id)
+        const entry = todayByAgent.get(key) || { D: 0, W: 0 }
+        entry[row._id.type] = row.count
+        todayByAgent.set(key, entry)
+      }
+
+      const totalByAgent = new Map(totalAgg.map((r) => [String(r._id), r.count]))
+      const customersByAgent = new Map(customerAgg.map((r) => [String(r._id), r.count]))
+      const recentByAgent = new Map(recentGroups.map((r) => [String(r._id), r.txs || []]))
+
+      const recentCustomerIds = [
+        ...new Set(
+          recentGroups.flatMap((g) => (g.txs || []).map((tx) => tx.customer_id).filter(Boolean).map(String)),
+        ),
+      ]
+      const recentCustomers = recentCustomerIds.length
+        ? await Customer.find({ _id: { $in: recentCustomerIds } }).select('name account_no').lean()
+        : []
+      const customerMap = new Map(recentCustomers.map((c) => [String(c._id), c]))
+
+      rows = await Promise.all(
+        agents.map(async (agent) => {
+          const agentKey = String(agent._id)
+          const sinceMs = now - Math.max(agent.cash_holding_days || 1, 1) * DAY_MS
+          let rawHeld = 0
+          let oldestMs = Infinity
+          for (const row of cashByAgent.get(agentKey) || []) {
+            const txMs = new Date(row.collect_date).getTime()
+            if (txMs < sinceMs) continue
+            const amt = num(row.transact_amt)
+            rawHeld += row.transact_type === 'D' ? amt : -amt
+            if (txMs < oldestMs) oldestMs = txMs
+          }
+
+          const limit = num(agent.cash_holding_limit)
+          const held = Math.max(rawHeld, 0)
+          const durationDays =
+            held > 0 && Number.isFinite(oldestMs) ? Math.floor((now - oldestMs) / DAY_MS) : 0
+          const ratio = limit > 0 ? held / limit : 0
+          const breached = ratio > 1 || (held > 0 && durationDays > agent.cash_holding_days)
+          const todayBy = todayByAgent.get(agentKey) || { D: 0, W: 0 }
+          const todayDeposits = todayBy.D ?? 0
+          const todayWithdrawals = todayBy.W ?? 0
+          const todayReceipts = todayDeposits + todayWithdrawals
+          const totalReceipts = totalByAgent.get(agentKey) ?? 0
+          const customers = customersByAgent.get(agentKey) ?? 0
+          const recent = recentByAgent.get(agentKey) || []
+
+          const branchName =
+            agent.branch_name ||
+            (agent.address && agent.address.includes(',') ? agent.address.split(',')[0].trim() : 'Central Market')
+          const routeCode = `Route #CM-${(agent.user_id?.userID || agentKey).slice(-2).toUpperCase()}`
+
+          return {
+            _id: agentKey,
+            agentCode: agent.user_id?.userID ?? agentKey.slice(-6).toUpperCase(),
+            name: agent.user_id?.name ?? 'Unknown agent',
+            email: agent.user_id?.email ?? null,
+            isActive: agent.user_id?.is_active !== false,
+            status: agent.user_id?.is_active === false ? 'suspended' : 'active',
+            phone: agent.phone_no,
+            address: agent.address,
+            branch: branchName,
+            route: routeCode,
+            photoUrl: await getPhotoUrl('agent_photo', agent.agent_photo_url),
+            idType: agent.agent_id_type ?? '',
+            idNumber: agent.agent_id_number ?? '',
+            idUrl: await getPhotoUrl('agent_id', agent.agent_id_url),
+            limit,
+            holdingDays: agent.cash_holding_days,
+            held,
+            excess: Math.max(held - limit, 0),
+            ratio,
+            durationDays,
+            risk: breached ? 'breach' : ratio >= APPROACH_THRESHOLD ? 'warning' : 'safe',
+            todayDeposits,
+            todayWithdrawals,
+            todayReceipts,
+            totalReceipts,
+            customers,
+            passwordResetPending: agent.password_reset_flag === true,
+            lastPasswordChange: agent.last_password_change_date ?? null,
+            pendingUpdate: agent.pending_update?.requested_at ? agent.pending_update : null,
+            printerId: `BT-PRN-${(agent.user_id?.userID || agentKey).slice(-4).toUpperCase()}`,
+            gpsPing: `12m ago (${branchName.split(' ')[0] || 'Market'})`,
+            recent: recent.map((tx) => {
+              const cust = tx.customer_id ? customerMap.get(String(tx.customer_id)) : null
+              return {
+                _id: String(tx._id),
+                receiptNo: tx.receipt_no,
+                type: tx.transact_type,
+                status: tx.transaction_status,
+                amount: num(tx.transact_amt),
+                customer: cust?.name ?? 'Unknown customer',
+                accountNo: cust?.account_no ?? null,
+                date: tx.collect_date,
+              }
+            }),
+          }
+        }),
+      )
+    }
     rows.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
 
     const auditFilter = buildBankAuditFilter(bank._id)

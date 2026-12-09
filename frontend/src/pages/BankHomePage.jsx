@@ -105,11 +105,12 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
   }, [loadTransactions])
 
   useSocketEvent(
-    ['transaction:created', 'transaction:status_updated', 'transaction:cancellation_updated', 'handover:submitted', 'customer:approval_pending', 'connect'],
+    ['transaction:created', 'transaction:status_updated', 'transaction:cancellation_updated', 'handover:submitted', 'customer:approval_pending', 'reconnect'],
     () => {
       loadDashboard()
       loadTransactions()
     },
+    { debounceMs: 300 },
   )
 
   useEffect(() => {
@@ -121,12 +122,35 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
   }, [searchInput])
 
   const approve = async (transaction) => {
+    const prevTxState = txState
+    const prevDashboard = dashboard
     setApprovingId(transaction._id)
+
+    setTxState((prev) => ({
+      ...prev,
+      transactions: (prev.transactions || []).map((tx) =>
+        tx._id === transaction._id ? { ...tx, status: 'A' } : tx,
+      ),
+    }))
+    setDashboard((prev) =>
+      prev?.kpis
+        ? {
+            ...prev,
+            kpis: {
+              ...prev.kpis,
+              pendingCount: Math.max(0, Number(prev.kpis.pendingCount || 0) - 1),
+            },
+          }
+        : prev,
+    )
+
     try {
       await approveTransaction(transaction._id)
       toast.success(`${transaction.receiptNo} approved.`, 'Approved')
       await Promise.all([loadTransactions(), loadDashboard()])
     } catch (error) {
+      setTxState(prevTxState)
+      setDashboard(prevDashboard)
       toast.error(error.message, 'Approval Failed')
     } finally {
       setApprovingId(null)

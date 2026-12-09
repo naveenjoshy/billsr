@@ -29,17 +29,19 @@ export async function verifyTokenAndSession(token, { allowPending = false, touch
     }
   }
 
-  const user = await User.findById(decoded.sub).select('is_active').lean()
+  const now = new Date()
+  const [user, session] = await Promise.all([
+    User.findById(decoded.sub).select('is_active').lean(),
+    Session.findOne({
+      session_id: decoded.sid,
+      user_id: decoded.sub,
+      expires_at: { $gt: now },
+    }).select('last_activity_at').lean(),
+  ])
+
   if (!user || !user.is_active || !decoded.sid) {
     return { errorStatus: HTTP_STATUS.UNAUTHORIZED, errorMessage: MESSAGES.AUTH.UNAUTHORIZED_ACCESS }
   }
-
-  const now = new Date()
-  const session = await Session.findOne({
-    session_id: decoded.sid,
-    user_id: decoded.sub,
-    expires_at: { $gt: now },
-  }).select('last_activity_at').lean()
 
   if (!session) {
     return {

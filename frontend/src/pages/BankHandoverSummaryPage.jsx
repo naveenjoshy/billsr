@@ -36,9 +36,13 @@ export default function BankHandoverSummaryPage({ user, onNavigate, onUserUpdate
     }
   }, [])
 
-  useSocketEvent(['handover:submitted', 'connect'], () => {
-    loadHandovers()
-  })
+  useSocketEvent(
+    ['handover:submitted', 'reconnect'],
+    () => {
+      loadHandovers()
+    },
+    { debounceMs: 300 },
+  )
 
   useEffect(() => {
     let isMounted = true
@@ -90,30 +94,54 @@ export default function BankHandoverSummaryPage({ user, onNavigate, onUserUpdate
   const handleConfirmVerify = async (e) => {
     if (e?.preventDefault) e.preventDefault()
     if (!verifyingHandover) return
+    const target = verifyingHandover
+    const commentText = verifyComment
+    const prevDashboard = dashboard
     setVerifySubmitting(true)
     setVerifyError('')
+    setVerifyingHandover(null)
+    setVerifyComment('')
+
+    setDashboard((prev) => {
+      if (!prev) return prev
+      return {
+        ...prev,
+        handovers: (prev.handovers || []).map((h) =>
+          h._id === target._id
+            ? {
+              ...h,
+              bankVerified: true,
+              bankVerifiedAt: new Date().toISOString(),
+              bankComment: commentText.trim(),
+            }
+            : h,
+        ),
+      }
+    })
+
     try {
-      const res = await verifyBankHandover(verifyingHandover._id, verifyComment)
+      const res = await verifyBankHandover(target._id, commentText)
       setDashboard((prev) => {
         if (!prev) return prev
         return {
           ...prev,
           handovers: (prev.handovers || []).map((h) =>
-            h._id === verifyingHandover._id
+            h._id === target._id
               ? {
                 ...h,
                 bankVerified: true,
-                bankVerifiedAt: res?.handover?.bankVerifiedAt || new Date().toISOString(),
-                bankComment: res?.handover?.bankComment ?? verifyComment.trim(),
+                bankVerifiedAt: res?.handover?.bankVerifiedAt || h.bankVerifiedAt,
+                bankComment: res?.handover?.bankComment ?? commentText.trim(),
               }
               : h,
           ),
         }
       })
       toast.success('Handover verified and approved.', 'Verified')
-      setVerifyingHandover(null)
-      setVerifyComment('')
     } catch (err) {
+      setDashboard(prevDashboard)
+      setVerifyingHandover(target)
+      setVerifyComment(commentText)
       const msg = err?.message || 'Unable to verify handover.'
       setVerifyError(msg)
       toast.error(msg, 'Verification Failed')

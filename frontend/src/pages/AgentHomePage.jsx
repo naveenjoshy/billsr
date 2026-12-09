@@ -89,7 +89,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
   }, [])
 
   useSocketEvent(
-    ['transaction:created', 'transaction:status_updated', 'customer:updated', 'handover:verified', 'agent:updated', 'connect'],
+    ['transaction:created', 'transaction:status_updated', 'customer:updated', 'handover:verified', 'agent:updated', 'reconnect'],
     (payload, eventName) => {
       reloadHomeData()
       if (eventName === 'handover:verified') {
@@ -100,6 +100,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
         toast.info('Your cash holding parameters were updated by the bank.', 'Limit Updated')
       }
     },
+    { debounceMs: 300 },
   )
 
   // Notify the agent every 5 minutes while cash holding amount or holding days limit is exceeded.
@@ -164,20 +165,45 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       return
     }
 
+    const targetTx = selectedTx
+    const prevHomeData = homeData
     setIsSubmittingCancel(true)
+    setSelectedTx(null)
+    setShowCancelForm(false)
+    setCancelReason('')
+
+    setHomeData((prev) => {
+      if (!prev) return prev
+      const patchRow = (tx) =>
+        tx._id === targetTx._id
+          ? {
+              ...tx,
+              statusCode: 'P',
+              status: 'Pending Cancellation',
+              cancellationReason: trimmedReason,
+            }
+          : tx
+      return {
+        ...prev,
+        todayTransactions: (prev.todayTransactions || []).map(patchRow),
+        queue: prev.queue ? { ...prev.queue, items: (prev.queue.items || []).map(patchRow) } : prev.queue,
+      }
+    })
+
     try {
-      await requestTransactionCancellation(selectedTx._id, trimmedReason)
+      await requestTransactionCancellation(targetTx._id, trimmedReason)
       try {
         localStorage.setItem('billsr:cancellations-updated', Date.now().toString())
         window.dispatchEvent(new CustomEvent('bank:cancellations-updated'))
       } catch {
         // Safe fallback
       }
-      setSelectedTx(null)
-      setShowCancelForm(false)
-      setCancelReason('')
       await reloadHomeData()
     } catch (err) {
+      setHomeData(prevHomeData)
+      setSelectedTx(targetTx)
+      setShowCancelForm(true)
+      setCancelReason(trimmedReason)
       toast.error(err instanceof Error ? err.message : 'Failed to submit cancellation request.', 'Error')
     } finally {
       setIsSubmittingCancel(false)
@@ -186,12 +212,14 @@ export default function AgentHomePage({ user, onLoggedOut }) {
 
   const handleWithdrawCancellation = async () => {
     if (!selectedTx?._id) return
+    const targetTx = selectedTx
+    const prevHomeData = homeData
     setIsWithdrawingCancel(true)
     try {
       // Recheck latest status before attempting withdrawal
       let freshTx = null
       try {
-        const checkRes = await getAgentTransaction(selectedTx._id)
+        const checkRes = await getAgentTransaction(targetTx._id)
         freshTx = checkRes?.transaction
       } catch {
         // Continue if initial probe fails
@@ -215,16 +243,29 @@ export default function AgentHomePage({ user, onLoggedOut }) {
         return
       }
 
-      await withdrawCancellationRequest(selectedTx._id)
+      setSelectedTx(null)
+      setShowCancelForm(false)
+      setCancelReason('')
+      setHomeData((prev) => {
+        if (!prev) return prev
+        const patchRow = (tx) =>
+          tx._id === targetTx._id
+            ? { ...tx, statusCode: 'A', status: 'Completed', cancellationReason: null }
+            : tx
+        return {
+          ...prev,
+          todayTransactions: (prev.todayTransactions || []).map(patchRow),
+          queue: prev.queue ? { ...prev.queue, items: (prev.queue.items || []).map(patchRow) } : prev.queue,
+        }
+      })
+
+      await withdrawCancellationRequest(targetTx._id)
       try {
         localStorage.setItem('billsr:cancellations-updated', Date.now().toString())
         window.dispatchEvent(new CustomEvent('bank:cancellations-updated'))
       } catch {
         // Safe fallback
       }
-      setSelectedTx(null)
-      setShowCancelForm(false)
-      setCancelReason('')
       await reloadHomeData()
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err)
@@ -234,11 +275,11 @@ export default function AgentHomePage({ user, onLoggedOut }) {
         err?.isCancelled
       ) {
         toast.error('This transaction is already cancelled by the bank.', 'Already Cancelled', 3500)
-        setSelectedTx((prev) =>
-          prev ? { ...prev, statusCode: 'C', status: 'Cancelled' } : null,
-        )
+        setSelectedTx({ ...targetTx, statusCode: 'C', status: 'Cancelled' })
         await reloadHomeData()
       } else {
+        setHomeData(prevHomeData)
+        setSelectedTx(targetTx)
         toast.error(errMsg || 'Failed to withdraw cancellation request.', 'Error')
       }
     } finally {

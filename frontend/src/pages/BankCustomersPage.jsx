@@ -193,9 +193,13 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
     }
   }, [loadCustomers])
 
-  useSocketEvent(['customer:approval_pending', 'customer:updated', 'connect'], () => {
-    loadCustomers()
-  })
+  useSocketEvent(
+    ['customer:approval_pending', 'customer:updated', 'reconnect'],
+    () => {
+      loadCustomers()
+    },
+    { debounceMs: 300 },
+  )
 
   // Real-time synchronization
   useEffect(() => {
@@ -245,16 +249,25 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
 
   const handleApproveEnrollment = async () => {
     if (!reviewingCustomer) return
+    const target = reviewingCustomer
+    const prevCustomers = customers
     setIsSubmittingReview(true)
+    setReviewingCustomer(null)
+    setCustomers((prev) =>
+      prev.map((c) =>
+        c._id === target._id ? { ...c, status: 'A', approvalStatus: 'APPROVED', isApproved: true } : c,
+      ),
+    )
     try {
-      await approveCustomerEnrollment(reviewingCustomer._id)
+      await approveCustomerEnrollment(target._id)
       toast.success(
-        `Customer "${reviewingCustomer.name}" enrollment has been approved. Account is now active.`,
+        `Customer "${target.name}" enrollment has been approved. Account is now active.`,
         'Enrollment Approved',
       )
-      setReviewingCustomer(null)
       loadCustomers()
     } catch (err) {
+      setCustomers(prevCustomers)
+      setReviewingCustomer(target)
       toast.error(err instanceof Error ? err.message : 'Failed to approve enrollment', 'Action Failed')
     } finally {
       setIsSubmittingReview(false)
@@ -267,13 +280,25 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
       toast.error('Please specify a rejection reason for compliance records.', 'Reason Required')
       return
     }
+    const target = reviewingCustomer
+    const reason = rejectionReason.trim()
+    const prevCustomers = customers
     setIsSubmittingReview(true)
+    setReviewingCustomer(null)
+    setCustomers((prev) =>
+      prev.map((c) =>
+        c._id === target._id
+          ? { ...c, status: 'R', approvalStatus: 'REJECTED', isApproved: false, rejectionReason: reason }
+          : c,
+      ),
+    )
     try {
-      await rejectCustomerEnrollment(reviewingCustomer._id, rejectionReason.trim())
+      await rejectCustomerEnrollment(target._id, reason)
       toast.success(`Customer enrollment rejected.`, 'Enrollment Rejected')
-      setReviewingCustomer(null)
       loadCustomers()
     } catch (err) {
+      setCustomers(prevCustomers)
+      setReviewingCustomer(target)
       toast.error(err instanceof Error ? err.message : 'Failed to reject enrollment', 'Action Failed')
     } finally {
       setIsSubmittingReview(false)
@@ -282,16 +307,27 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
 
   const handleApproveUpdate = async () => {
     if (!reviewingCustomer) return
+    const target = reviewingCustomer
+    const prevCustomers = customers
     setIsSubmittingReview(true)
+    setReviewingCustomer(null)
+    setCustomers((prev) =>
+      prev.map((c) =>
+        c._id === target._id
+          ? { ...c, approvalStatus: 'APPROVED', pendingUpdate: null }
+          : c,
+      ),
+    )
     try {
-      await approveCustomerUpdate(reviewingCustomer._id)
+      await approveCustomerUpdate(target._id)
       toast.success(
-        `Updated customer profile for "${reviewingCustomer.name}" approved and saved to customer records.`,
+        `Updated customer profile for "${target.name}" approved and saved to customer records.`,
         'Update Approved',
       )
-      setReviewingCustomer(null)
       loadCustomers()
     } catch (err) {
+      setCustomers(prevCustomers)
+      setReviewingCustomer(target)
       toast.error(err instanceof Error ? err.message : 'Failed to approve update', 'Action Failed')
     } finally {
       setIsSubmittingReview(false)
@@ -304,13 +340,25 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
       toast.error('Please specify a reason for rejecting the requested changes.', 'Reason Required')
       return
     }
+    const target = reviewingCustomer
+    const reason = rejectionReason.trim()
+    const prevCustomers = customers
     setIsSubmittingReview(true)
+    setReviewingCustomer(null)
+    setCustomers((prev) =>
+      prev.map((c) =>
+        c._id === target._id
+          ? { ...c, approvalStatus: 'APPROVED', pendingUpdate: null }
+          : c,
+      ),
+    )
     try {
-      await rejectCustomerUpdate(reviewingCustomer._id, rejectionReason.trim())
+      await rejectCustomerUpdate(target._id, reason)
       toast.success(`Agent customer edits rejected. Master profile preserved.`, 'Update Rejected')
-      setReviewingCustomer(null)
       loadCustomers()
     } catch (err) {
+      setCustomers(prevCustomers)
+      setReviewingCustomer(target)
       toast.error(err instanceof Error ? err.message : 'Failed to reject update', 'Action Failed')
     } finally {
       setIsSubmittingReview(false)

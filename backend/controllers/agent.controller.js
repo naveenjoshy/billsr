@@ -37,36 +37,6 @@ export async function getAgentHome(req, res) {
   const agent = await Agent.findOne({ user_id: req.auth.sub }).lean()
   if (!agent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
 
-  // If this agent has no assigned customers, assign only unassigned customers from the same bank
-  let customerCount = await Customer.countDocuments({ agent_id: agent._id })
-  if (customerCount === 0) {
-    const unassignedFilter = {
-      bank_id: agent.bank_id,
-      $or: [{ agent_id: null }, { agent_id: { $exists: false } }],
-    }
-    const unassignedCustomers = await Customer.find(unassignedFilter).select('_id').limit(10).lean()
-    if (unassignedCustomers.length > 0) {
-      const ids = unassignedCustomers.map((c) => c._id)
-      await Customer.updateMany(
-        { _id: { $in: ids }, ...unassignedFilter },
-        { $set: { agent_id: agent._id } },
-      )
-      await Transaction.updateMany(
-        {
-          customer_id: { $in: ids },
-          $or: [{ agent_id: null }, { agent_id: { $exists: false } }],
-        },
-        { $set: { agent_id: agent._id } },
-      )
-      customerCount = ids.length
-    }
-  }
-
-  const [user, bank] = await Promise.all([
-    User.findById(req.auth.sub).select('userID name').lean(),
-    Bank.findById(agent.bank_id).select('bank_name').lean(),
-  ])
-
   const now = Date.now()
   const holdingDays = Math.max(agent.cash_holding_days ?? 1, 1)
   const since = new Date(now - holdingDays * DAY_MS)
@@ -74,7 +44,19 @@ export async function getAgentHome(req, res) {
   const startOfDay = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate(), 0, 0, 0, 0)
   const endOfDay = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate(), 23, 59, 59, 999)
 
-  const [windowRows, todayRows, todayDocs, latestOverallTxDoc] = await Promise.all([
+  const [
+    user,
+    bank,
+    windowRows,
+    todayRows,
+    todayDocs,
+    latestOverallTxDoc,
+    initialAssignedCustomers,
+    bankSchemes,
+    agentRoutes,
+  ] = await Promise.all([
+    User.findById(req.auth.sub).select('userID name').lean(),
+    Bank.findById(agent.bank_id).select('bank_name').lean(),
     Transaction.find({
       agent_id: agent._id,
       transact_mode: 'C',
@@ -102,19 +84,6 @@ export async function getAgentHome(req, res) {
       .populate('customer_id', 'name shop_name account_no address phone location')
       .populate('scheme_id', 'scheme_name')
       .lean(),
-  ])
-
-  const held = Math.max(sumBy(windowRows, 'D') - sumBy(windowRows, 'W'), 0)
-  const limit = num(agent.cash_holding_limit)
-  const oldest = windowRows.reduce((min, row) => Math.min(min, new Date(row.collect_date).getTime()), now)
-  const dayNumber = windowRows.length ? Math.min(Math.floor((now - oldest) / DAY_MS) + 1, holdingDays) : 1
-
-  const collected = sumBy(todayRows, 'D')
-  const payouts = sumBy(todayRows, 'W')
-  const visited = new Set(todayDocs.filter((t) => t.transaction_status !== 'C').map((t) => String(t.customer_id?._id)))
-
-  // Also fetch assigned route customers and available schemes
-  const [assignedCustomers, bankSchemes, agentRoutes] = await Promise.all([
     Customer.find({ agent_id: agent._id })
       .select('name shop_name account_no address phone location status is_approved approval_status pending_update')
       .sort({ name: 1 })
@@ -124,6 +93,46 @@ export async function getAgentHome(req, res) {
       .lean(),
     Route.find({ agent_id: agent._id }).sort({ createdAt: 1 }).lean(),
   ])
+
+  let assignedCustomers = initialAssignedCustomers
+  // If this agent has no assigned customers, assign only unassigned customers from the same bank
+  if (assignedCustomers.length === 0) {
+    const unassignedFilter = {
+      bank_id: agent.bank_id,
+      $or: [{ agent_id: null }, { agent_id: { $exists: false } }],
+    }
+    const unassignedCustomers = await Customer.find(unassignedFilter)
+      .select('name shop_name account_no address phone location status is_approved approval_status pending_update')
+      .sort({ name: 1 })
+      .limit(10)
+      .lean()
+    if (unassignedCustomers.length > 0) {
+      const ids = unassignedCustomers.map((c) => c._id)
+      await Promise.all([
+        Customer.updateMany(
+          { _id: { $in: ids }, ...unassignedFilter },
+          { $set: { agent_id: agent._id } },
+        ),
+        Transaction.updateMany(
+          {
+            customer_id: { $in: ids },
+            $or: [{ agent_id: null }, { agent_id: { $exists: false } }],
+          },
+          { $set: { agent_id: agent._id } },
+        ),
+      ])
+      assignedCustomers = unassignedCustomers
+    }
+  }
+
+  const held = Math.max(sumBy(windowRows, 'D') - sumBy(windowRows, 'W'), 0)
+  const limit = num(agent.cash_holding_limit)
+  const oldest = windowRows.reduce((min, row) => Math.min(min, new Date(row.collect_date).getTime()), now)
+  const dayNumber = windowRows.length ? Math.min(Math.floor((now - oldest) / DAY_MS) + 1, holdingDays) : 1
+
+  const collected = sumBy(todayRows, 'D')
+  const payouts = sumBy(todayRows, 'W')
+  const visited = new Set(todayDocs.filter((t) => t.transaction_status !== 'C').map((t) => String(t.customer_id?._id)))
 
   // Get active customer schemes and latest balances per (customer, scheme)
   const customerIds = assignedCustomers.map((c) => c._id)

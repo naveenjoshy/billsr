@@ -12,36 +12,45 @@ import { emitToAgent } from '../realtime/socket.js'
 // Signed cash an agent still holds: cash deposits minus withdrawals within the holding window.
 async function agentHoldings(bankId) {
   const agents = await Agent.find({ bank_id: bankId }).populate('user_id', 'userID name').lean()
-  const holdings = await Promise.all(
+  if (agents.length === 0) return []
+
+  const now = Date.now()
+  const maxDays = agents.reduce((max, a) => Math.max(max, Math.max(a.cash_holding_days || 1, 1)), 1)
+  const minSince = new Date(now - maxDays * DAY_MS)
+
+  const cashRows = await Transaction.find({
+    bank_id: bankId,
+    transact_mode: 'C',
+    transaction_status: { $ne: 'C' },
+    handover_status: { $ne: 'handed_over' },
+    collect_date: { $gte: minSince },
+  })
+    .select('agent_id transact_type transact_amt collect_date')
+    .lean()
+
+  const rowsByAgent = new Map()
+  for (const row of cashRows) {
+    const key = String(row.agent_id)
+    let list = rowsByAgent.get(key)
+    if (!list) {
+      list = []
+      rowsByAgent.set(key, list)
+    }
+    list.push(row)
+  }
+
+  return Promise.all(
     agents.map(async (agent) => {
-      const since = new Date(Date.now() - Math.max(agent.cash_holding_days, 1) * DAY_MS)
-      const [row] = await Transaction.aggregate([
-        {
-          $match: {
-            agent_id: agent._id,
-            transact_mode: 'C',
-            transaction_status: { $ne: 'C' },
-            handover_status: { $ne: 'handed_over' },
-            collect_date: { $gte: since },
-          },
-        },
-        {
-          $group: {
-            _id: null,
-            held: {
-              $sum: {
-                $cond: [
-                  { $eq: ['$transact_type', 'D'] },
-                  { $toDouble: '$transact_amt' },
-                  { $multiply: [-1, { $toDouble: '$transact_amt' }] },
-                ],
-              },
-            },
-          },
-        },
-      ])
+      const sinceMs = now - Math.max(agent.cash_holding_days || 1, 1) * DAY_MS
+      const agentRows = rowsByAgent.get(String(agent._id)) || []
+      let rawHeld = 0
+      for (const row of agentRows) {
+        if (new Date(row.collect_date).getTime() < sinceMs) continue
+        const amt = num(row.transact_amt)
+        rawHeld += row.transact_type === 'D' ? amt : -amt
+      }
       const limit = num(agent.cash_holding_limit)
-      const held = Math.max(row?.held ?? 0, 0)
+      const held = Math.max(rawHeld, 0)
       return {
         _id: String(agent._id),
         agentCode: agent.user_id?.userID ?? String(agent._id).slice(-6).toUpperCase(),
@@ -54,7 +63,6 @@ async function agentHoldings(bankId) {
       }
     }),
   )
-  return holdings
 }
 
 export async function getDashboard(req, res) {

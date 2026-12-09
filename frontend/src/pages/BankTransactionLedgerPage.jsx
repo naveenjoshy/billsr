@@ -186,10 +186,11 @@ export default function BankTransactionLedgerPage({
   }, [fetchLedger])
 
   useSocketEvent(
-    ['transaction:created', 'transaction:status_updated', 'transaction:cancellation_updated', 'connect'],
+    ['transaction:created', 'transaction:status_updated', 'transaction:cancellation_updated', 'reconnect'],
     () => {
       fetchLedger()
     },
+    { debounceMs: 300 },
   )
 
   // Reset filters helper
@@ -260,15 +261,30 @@ export default function BankTransactionLedgerPage({
   const handleApproveCancellation = async () => {
     if (!reviewTxn) return
     const targetTxn = reviewTxn
+    const prevTxData = txData
     setActionLoading(true)
+    setReviewTxn(null)
+    setTxData((prev) => ({
+      ...prev,
+      transactions: (prev.transactions || []).map((tx) =>
+        tx._id === targetTxn._id
+          ? {
+              ...tx,
+              status: 'C',
+              cancellationReason: targetTxn.cancellationReason || 'Admin approved cancellation',
+            }
+          : tx,
+      ),
+    }))
     try {
       const res = await cancelBankTransaction(targetTxn._id, targetTxn.cancellationReason || 'Admin approved cancellation')
       const msg = res.message || `Cancellation approved for receipt ${targetTxn.receiptNo}. Funds reversed.`
       toast.success(msg, 'Cancellation Approved')
-      setReviewTxn(null)
       notifyCancellationsChanged()
       await fetchLedger()
     } catch (err) {
+      setTxData(prevTxData)
+      setReviewTxn(targetTxn)
       const errText = err.message || 'Failed to approve cancellation'
       toast.error(errText, 'Cancellation Error')
     } finally {
@@ -280,15 +296,24 @@ export default function BankTransactionLedgerPage({
   const handleRejectCancellation = async () => {
     if (!reviewTxn) return
     const targetTxn = reviewTxn
+    const prevTxData = txData
     setActionLoading(true)
+    setReviewTxn(null)
+    setTxData((prev) => ({
+      ...prev,
+      transactions: (prev.transactions || []).map((tx) =>
+        tx._id === targetTxn._id ? { ...tx, status: 'A' } : tx,
+      ),
+    }))
     try {
       const res = await rejectBankCancellation(targetTxn._id)
       const msg = res.message || `Cancellation rejected. Receipt ${targetTxn.receiptNo} marked accepted.`
       toast.info(msg, 'Cancellation Rejected')
-      setReviewTxn(null)
       notifyCancellationsChanged()
       await fetchLedger()
     } catch (err) {
+      setTxData(prevTxData)
+      setReviewTxn(targetTxn)
       const errText = err.message || 'Failed to reject cancellation'
       toast.error(errText, 'Cancellation Error')
     } finally {

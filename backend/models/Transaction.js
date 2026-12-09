@@ -33,6 +33,7 @@ const TransactionSchema = new mongoose.Schema({
 TransactionSchema.index({ agent_id: 1, collect_date: -1 });
 TransactionSchema.index({ customer_id: 1, collect_date: -1 });
 TransactionSchema.index({ bank_id: 1, collect_date: -1 });
+TransactionSchema.index({ bank_id: 1, transaction_status: 1, collect_date: -1 });
 TransactionSchema.index({ agent_id: 1, transaction_status: 1 });
 TransactionSchema.index({ scheme_id: 1 });
 TransactionSchema.index({ transact_mode: 1 });

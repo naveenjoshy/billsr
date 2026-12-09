@@ -122,9 +122,13 @@ export default function BankShell({
     }
   }, [fetchCounts])
 
-  useSocketEvent(['transaction:cancellation_updated', 'customer:approval_pending', 'connect'], () => {
-    fetchCounts()
-  })
+  useSocketEvent(
+    ['transaction:cancellation_updated', 'customer:approval_pending', 'reconnect'],
+    () => {
+      fetchCounts()
+    },
+    { debounceMs: 300 },
+  )
 
   useSocketEvent('handover:submitted', () => {
     toast.info('An agent has submitted a new cash handover for verification.', 'New Handover')
