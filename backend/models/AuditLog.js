@@ -14,5 +14,7 @@ const AuditLogSchema = new mongoose.Schema({
 
 AuditLogSchema.index({ bank_id: 1, collection_name: 1, updated_date: -1 });
 AuditLogSchema.index({ updated_date: -1 });
+// Rows are kept for 7 years, then the database deletes them automatically.
+AuditLogSchema.index({ updated_date: 1 }, { expireAfterSeconds: 7 * 365 * 24 * 60 * 60 });
 
 export const AuditLog = mongoose.model('AuditLog', AuditLogSchema);
