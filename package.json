@@ -39,6 +39,11 @@
   },
   "homepage": "https://github.com/naveenjoshy/billsr#readme",
   "overrides": {
-    "ws": "^8.23.1"
+    "ws": "^8.23.1",
+    "minimatch": "^11.0.12",
+    "glob": "^14.0.9",
+    "filelist": {
+      "minimatch": "^5.1.9"
+    }
   }
 }
