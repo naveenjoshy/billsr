@@ -1237,68 +1237,6 @@
         ]
       }
     },
-    "/api/bank/agents/{agentId}/status": {
-      "put": {
-        "tags": [
-          "Bank Admin"
-        ],
-        "summary": "Suspend or reactivate agent (status)",
-        "operationId": "put_Suspend_or_reactivate_agent_status_",
-        "parameters": [
-          {
-            "name": "agentId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Identifier for agentId"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              },
-              "example": {
-                "suspend": true,
-                "reason": "Cash shortage under investigation"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        },
-        "security": [
-          {
-            "cookieAuth": []
-          },
-          {
-            "bearerAuth": []
-          }
-        ]
-      }
-    },
     "/api/bank/agents/{agentId}/suspension": {
       "post": {
         "tags": [

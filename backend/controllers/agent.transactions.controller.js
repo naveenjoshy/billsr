@@ -10,9 +10,8 @@ import { Transaction } from '../models/Transaction.js'
 import { roundMoney, startsNewCycle } from '../utils/schemeOpening.js'
 import { LOCK_TIMEOUT, withTxLock } from '../utils/txLock.js'
 import { emitToBank, emitToAgent } from '../realtime/socket.js'
-import { num } from './bank.common.js'
+import { DAY_MS, num } from './bank.common.js'
 
-const DAY_MS = 24 * 60 * 60 * 1000
 function formatAgentTransactionResponse(populated, overrides = {}) {
   return {
     _id: String(populated._id),

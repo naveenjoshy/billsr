@@ -3,11 +3,10 @@ import {
   getAgentHome,
   getAgentLedger,
   getAgentCustomersList,
-  updateAgentCustomer,
   getCustomerTransactionReport,
-  onboardCustomer,
   getAgentTransactionDetail,
 } from '../controllers/agent.controller.js'
+import { onboardCustomer, updateAgentCustomer } from '../controllers/agent.customers.controller.js'
 import { createAgentTransaction } from '../controllers/agent.transactions.controller.js'
 import { createAgentRoute, setAgentRouteCustomers } from '../controllers/agent.route.controller.js'
 import { requestTransactionCancellation, withdrawCancellationRequest } from '../controllers/agent.cancellation.controller.js'

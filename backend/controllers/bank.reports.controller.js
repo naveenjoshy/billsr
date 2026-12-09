@@ -205,8 +205,21 @@ export async function getBankCustomerTransactionReport(req, res) {
 
 const MONTH_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/
 
-// Months that have at least one completed transaction, newest first.
-async function listAvailableMonths(bankId) {
+const MONTHS_CACHE_MS = 5 * 60 * 1000
+const monthsCache = new Map()
+
+// Months that have at least one completed transaction, newest first. Cached per bank for a few minutes,
+// because the query reads every completed transaction of the bank.
+export async function listAvailableMonths(bankId) {
+  const key = String(bankId)
+  const hit = monthsCache.get(key)
+  if (hit && Date.now() - hit.at < MONTHS_CACHE_MS) return hit.value
+  const value = await loadAvailableMonths(bankId)
+  monthsCache.set(key, { at: Date.now(), value })
+  return value
+}
+
+async function loadAvailableMonths(bankId) {
   const monthRows = await Transaction.aggregate([
     { $match: { bank_id: bankId, transaction_status: 'A' } },
     {

@@ -71,20 +71,26 @@ describe('socket realtime gate', () => {
   })
 
   it('disconnects a live socket once its session is gone', async () => {
-    jest.useFakeTimers({
-      doNotFake: [
-        'Date', 'hrtime', 'nextTick', 'performance', 'queueMicrotask', 'requestAnimationFrame',
-        'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback', 'setImmediate',
-        'clearImmediate', 'setTimeout', 'clearTimeout',
-      ],
-    })
+    const { recheckSessions } = await import('../realtime/socket.js')
     const socket = open({ Cookie: `accessToken=${token}` })
     await waitFor(socket, 'connect')
 
     Session.findOne.mockImplementation(() => chain(null))
     const disconnected = waitFor(socket, 'disconnect')
-    jest.advanceTimersByTime(60 * 1000)
+    await recheckSessions()
     await disconnected
     expect(socket.connected).toBe(false)
+  })
+
+  it('checks a shared login token once, however many sockets use it', async () => {
+    const { recheckSessions } = await import('../realtime/socket.js')
+    const first = open({ Cookie: `accessToken=${token}` })
+    const second = open({ Cookie: `accessToken=${token}` })
+    await Promise.all([waitFor(first, 'connect'), waitFor(second, 'connect')])
+
+    const sessionLookups = Session.findOne.mock.calls.length
+    await recheckSessions()
+    expect(Session.findOne.mock.calls.length - sessionLookups).toBe(1)
+    expect(first.connected && second.connected).toBe(true)
   })
 })

@@ -4,6 +4,7 @@ import { Agent } from '../models/Agent.js'
 import { Bank } from '../models/Bank.js'
 
 let ioInstance = null
+let recheckTimer = null
 const SESSION_RECHECK_MS = 60 * 1000
 
 function parseCookieHeader(cookieHeader = '') {
@@ -53,17 +54,6 @@ export function initSocket(httpServer) {
       socket.data.token = token
       await joinRooms(socket)
 
-      // Re-check the session so a logout, password reset or idle timeout ends the socket too.
-      const recheck = setInterval(async () => {
-        try {
-          const check = await verifyTokenAndSession(token, { allowPending: false, touchSession: false })
-          if (check.errorStatus) socket.disconnect(true)
-        } catch {
-          socket.disconnect(true)
-        }
-      }, SESSION_RECHECK_MS)
-      socket.on('disconnect', () => clearInterval(recheck))
-
       return next()
     } catch {
       return next(new Error('Unauthorized'))
@@ -71,7 +61,24 @@ export function initSocket(httpServer) {
   })
 
   ioInstance = io
+  // One timer for all sockets: each login token is checked once per tick, however many tabs share it.
+  recheckTimer = setInterval(recheckSessions, SESSION_RECHECK_MS)
+  if (typeof recheckTimer.unref === 'function') recheckTimer.unref()
   return io
+}
+
+export async function recheckSessions() {
+  if (!ioInstance) return
+  const socketsByToken = new Map()
+  for (const socket of ioInstance.sockets.sockets.values()) {
+    const list = socketsByToken.get(socket.data.token) || []
+    list.push(socket)
+    socketsByToken.set(socket.data.token, list)
+  }
+  await Promise.all([...socketsByToken].map(async ([token, sockets]) => {
+    const check = await verifyTokenAndSession(token, { allowPending: false, touchSession: false }).catch(() => null)
+    if (!check || check.errorStatus) sockets.forEach((socket) => socket.disconnect(true))
+  }))
 }
 
 // Joins before the connection opens, so no event emitted during setup is missed.
@@ -96,6 +103,8 @@ async function joinRooms(socket) {
 
 export async function closeSocket() {
   if (!ioInstance) return
+  clearInterval(recheckTimer)
+  recheckTimer = null
   await ioInstance.close()
   ioInstance = null
 }

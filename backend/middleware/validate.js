@@ -1,10 +1,11 @@
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g
-const MARKUP = /<[^>]*>|[<>]/g
+// Only full tags such as <b> or </script>; a lone < or > in a name is kept (React escapes it on output).
+const MARKUP = /<\/?[a-zA-Z][^<>]*>/g
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-const OBJECT_KEYS_DENIED = /^\$|\./
+export const OBJECT_KEYS_DENIED = /^\$|\./
 
-const isPlainObject = (value) =>
+export const isPlainObject = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
 export function sanitizeText(value) {

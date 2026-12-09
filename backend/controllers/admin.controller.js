@@ -9,10 +9,10 @@ import { Customer } from '../models/Customer.js'
 import { Transaction } from '../models/Transaction.js'
 import { Scheme } from '../models/Scheme.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
+import { DAY_MS } from './bank.common.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
 import { emitToBank, emitToSuperadmin } from '../realtime/socket.js'
 
-const DAY_MS = 24 * 60 * 60 * 1000
 const EXPIRING_WINDOW_DAYS = 15
 const MAX_EXTENSION_DAYS = 365
 

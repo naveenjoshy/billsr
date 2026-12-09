@@ -1,11 +1,7 @@
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
-import { sanitizeText } from './validate.js'
+import { OBJECT_KEYS_DENIED, isPlainObject, sanitizeText } from './validate.js'
 
-const OBJECT_KEYS_DENIED = /^\$|\./
 const PASSWORD_KEYS = new Set(['password', 'newPassword', 'confirmPassword', 'currentPassword'])
-
-const isPlainObject = (value) =>
-  value !== null && typeof value === 'object' && !Array.isArray(value)
 
 function sanitizeDeep(value, keyName = '') {
   if (typeof value === 'string') {

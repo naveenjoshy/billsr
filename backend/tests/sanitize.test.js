@@ -44,6 +44,13 @@ describe('input sanitization middleware', () => {
     assert.deepEqual(req.body.meta, { note: 'alert(1)ok' })
   })
 
+  it('keeps a lone < or > in typed text, while still removing full tags', () => {
+    const middleware = requireStrictBody({ name: { type: 'string', required: true } })
+    const req = { body: { name: 'Tea<Coffee <b>Shop</b> 3>2' } }
+    middleware(req, createMockRes(), () => {})
+    assert.equal(req.body.name, 'Tea<Coffee Shop 3>2')
+  })
+
   it('rejects required string fields that become empty after sanitization', () => {
     const middleware = requireStrictBody({
       reason: { type: 'string', required: true },
