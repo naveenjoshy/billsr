@@ -214,6 +214,21 @@ For comprehensive product specifications and engineering diagrams, explore the `
 
 ---
 
+## Running tests
+
+Backend tests use Jest for unit tests and Supertest for HTTP-level API tests. Run them from the `backend` folder:
+
+```bash
+cd backend
+npm test              # run all suites once
+npm run test:watch    # re-run on file changes
+npm run test:coverage # run with a coverage report in backend/coverage
+```
+
+- Unit tests mock the Mongoose models, so no database is needed.
+- `tests/api.supertest.test.js` builds the app with `createApp()` from `backend/app.js` and calls it with Supertest. It needs no running server or database.
+- Swagger UI for the API is at `/api/docs` when `NODE_ENV` is not `production`.
+
 ## License
 
 ISC License © [Naveen Joshy](https://github.com/naveenjoshy)
