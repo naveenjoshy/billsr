@@ -36,6 +36,7 @@ export async function verifyTokenAndSession(token, { allowPending = false, touch
       session_id: decoded.sid,
       user_id: decoded.sub,
       expires_at: { $gt: now },
+      superseded: { $ne: true },
     }).select('last_activity_at').lean(),
   ])
 

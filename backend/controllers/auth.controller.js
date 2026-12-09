@@ -101,7 +101,10 @@ const RENEWAL_GRACE_MS = 30 * 1000
 
 async function createFreshSession(userId, oldSid = null, graceMs = 0) {
   if (oldSid && graceMs) {
-    await Session.updateOne({ session_id: oldSid }, { $set: { expires_at: new Date(Date.now() + graceMs) } })
+    await Session.updateOne(
+      { session_id: oldSid },
+      { $set: { expires_at: new Date(Date.now() + graceMs), superseded: true } },
+    )
   } else if (oldSid) {
     await Session.deleteOne({ session_id: oldSid })
   }

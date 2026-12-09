@@ -2,6 +2,7 @@ import { jest, describe, it, expect, beforeAll, afterEach } from '@jest/globals'
 import jwt from 'jsonwebtoken'
 import mongoose from 'mongoose'
 import { refreshToken } from '../controllers/auth.controller.js'
+import { verifyTokenAndSession } from '../middleware/auth.js'
 import { Session } from '../models/Session.js'
 import { User } from '../models/User.js'
 
@@ -44,5 +45,18 @@ describe('token renewal keeps the old session briefly', () => {
     expect(filter).toEqual({ session_id: 'old_sid' })
     expect(change.$set.expires_at.getTime()).toBeGreaterThan(Date.now())
     expect(change.$set.expires_at.getTime()).toBeLessThanOrEqual(Date.now() + 30 * 1000)
+    expect(change.$set.superseded).toBe(true)
+  })
+
+  it('does not let a superseded session count as a login, so a request cannot extend it', async () => {
+    const userId = new mongoose.Types.ObjectId()
+    const token = jwt.sign({ sub: String(userId), role: 'Agent', sid: 'old_sid' }, process.env.JWT_SECRET)
+    const find = jest.spyOn(Session, 'findOne').mockImplementation(() => chain(null))
+    jest.spyOn(User, 'findById').mockImplementation(() => chain({ is_active: true }))
+
+    const result = await verifyTokenAndSession(token, { touchSession: true })
+
+    expect(result.errorStatus).toBe(401)
+    expect(find.mock.calls[0][0]).toMatchObject({ superseded: { $ne: true } })
   })
 })

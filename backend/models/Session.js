@@ -14,6 +14,8 @@ const SessionSchema = new mongoose.Schema({
   user_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   last_activity_at: { type: Date, required: true, default: Date.now },
   expires_at: { type: Date, required: true },
+  // Set when a renewal replaces this session: it may renew once more, but no longer counts as a login.
+  superseded: { type: Boolean, default: false },
 })
 
 SessionSchema.index({ expires_at: 1 }, { expireAfterSeconds: 0 })
