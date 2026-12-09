@@ -17,30 +17,12 @@ import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { TxLock } from '../models/TxLock.js'
 
-const originalReadyStateDescriptor = Object.getOwnPropertyDescriptor(mongoose.connection, 'readyState')
+import { stubDistributedTxLock as stubSharedLock, restoreDistributedTxLock } from './distributedLockStub.js'
 
 function stubDistributedTxLock() {
-  Object.defineProperty(mongoose.connection, 'readyState', {
-    get: () => 1,
-    configurable: true,
-  })
-  jest.spyOn(TxLock, 'findOneAndUpdate').mockImplementation(async () => ({}))
-  jest.spyOn(TxLock, 'updateOne').mockImplementation(async () => ({ matchedCount: 1 }))
-  jest.spyOn(TxLock, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
+  stubSharedLock()
   // The fresh agent read inside the handover lock returns whatever this test set up for Agent.findOne.
   jest.spyOn(Agent, 'findById').mockImplementation((id) => ({ select: () => ({ lean: () => Agent.findOne({ _id: id }) }) }))
-  // Transactions need a real replica set; the unit tests only check the callback runs with the session.
-  jest.spyOn(mongoose, 'startSession').mockImplementation(async () => ({
-    withTransaction: async (fn) => fn(),
-    endSession: async () => {},
-  }))
-}
-
-function restoreDistributedTxLock() {
-  jest.restoreAllMocks()
-  if (originalReadyStateDescriptor) {
-    Object.defineProperty(mongoose.connection, 'readyState', originalReadyStateDescriptor)
-  }
 }
 
 function createMockRes() {

@@ -20,6 +20,7 @@ import { Customer } from '../models/Customer.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
+import { TxLock } from '../models/TxLock.js'
 
 function createMockRes() {
   const res = {
@@ -253,6 +254,37 @@ describe('bank approval and reassign actions', () => {
 
     assert.equal(audit.mock.calls[0][0].previous_value, String(oldAgentId))
     assert.equal(audit.mock.calls[0][0].new_value, String(targetAgentId))
+  })
+
+  it('reallocateSingleCustomer answers 503 and moves nothing while the customer lock is busy', async () => {
+    const { userId, bankId } = stubBankContext()
+    const custId = new mongoose.Types.ObjectId()
+    const oldAgentId = new mongoose.Types.ObjectId()
+    const targetAgentId = new mongoose.Types.ObjectId()
+    const customerDoc = {
+      _id: custId,
+      bank_id: bankId,
+      name: 'Kiran Mart',
+      agent_id: { _id: oldAgentId, user_id: { name: 'Old Agent', userID: 'A1' } },
+      audit_trail: {},
+      save: jest.fn(async () => {}),
+    }
+    jest.spyOn(Customer, 'findOne').mockImplementation(() => makeChainableQuery(customerDoc))
+    jest.spyOn(Agent, 'findOne').mockImplementation(() =>
+      makeChainableQuery({ _id: targetAgentId, bank_id: bankId, user_id: { name: 'New Agent', userID: 'A2', is_active: true } }))
+    // Another process holds the customer lock: every attempt hits a duplicate key.
+    jest.spyOn(TxLock, 'findOneAndUpdate').mockRejectedValue(Object.assign(new Error('duplicate key'), { code: 11000 }))
+    jest.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(60_000)
+
+    const res = createMockRes()
+    await reallocateSingleCustomer(
+      { auth: { sub: userId }, params: { id: custId.toString() }, body: { targetAgentId: targetAgentId.toString() } },
+      res,
+    )
+
+    assert.equal(res.statusCode, 503)
+    assert.equal(customerDoc.save.mock.calls.length, 0)
+    assert.equal(String(customerDoc.agent_id._id), String(oldAgentId))
   })
 
   it('reallocateSingleCustomer returns 404 when target agent is not in the bank', async () => {
