@@ -39,10 +39,31 @@ async function acquireDistributedLock(key, owner, { leaseMs, waitTimeoutMs, retr
   }
 }
 
+// Renews the lease and runs fn in one MongoDB transaction. Another process taking the lease must
+// write the same TxLock document, so it waits until this transaction ends. If our lease was already
+// taken, the renewal matches nothing and nothing is written.
+async function runInLeaseTransaction(key, owner, leaseMs, fn) {
+  const session = await mongoose.startSession()
+  try {
+    return await session.withTransaction(async () => {
+      const held = await TxLock.updateOne(
+        { _id: key, owner },
+        { $set: { expires_at: new Date(Date.now() + leaseMs) } },
+        { session },
+      )
+      if (held.matchedCount === 0) throw new Error(`Transaction lock was lost before the write: ${key}`)
+      return fn(session)
+    })
+  } finally {
+    await session.endSession()
+  }
+}
+
 /**
- * Serializes balance read-check-write across multiple backend processes using an atomic
- * MongoDB lease lock (with TTL crash recovery) plus an in-process queue.
- * Fails closed if MongoDB is not connected.
+ * Serializes balance read-check-write across backend processes using an atomic MongoDB lease
+ * (with TTL crash recovery) plus an in-process queue. fn runs inside a MongoDB transaction and
+ * receives its session; every database call in fn must pass { session }.
+ * Needs a replica set (MongoDB transactions). Fails closed if MongoDB is not connected.
  */
 export async function withTxLock(
   key,
@@ -84,7 +105,6 @@ export async function withTxLock(
 
     const remainingWaitMs = Math.max(deadline - Date.now(), 0)
     const owner = crypto.randomBytes(16).toString('hex')
-    const leaseStart = Date.now()
     let acquired = false
     let renewTimer = null
 
@@ -95,31 +115,15 @@ export async function withTxLock(
         retryDelayMs,
       })
       acquired = true
-      // The lease is counted from before the request was sent, so it never looks longer than it is.
-      let leaseUntil = leaseStart + leaseMs
-      let leaseLost = false
-      // fn checks this before each write. It needs a margin of time left, so a lease about to expire counts as lost.
-      // shortcut: a stall longer than the margin inside one write can still overlap; closing that needs a DB transaction (replica set).
-      const marginMs = Math.floor(leaseMs / 5)
-      const holdsLease = () => !leaseLost && Date.now() + marginMs < leaseUntil
       const renewEveryMs = Math.max(Math.floor(leaseMs / 2), 1000)
       renewTimer = setInterval(() => {
-        const sentAt = Date.now()
         TxLock.updateOne(
           { _id: key, owner },
-          { $set: { expires_at: new Date(sentAt + leaseMs) } },
-        ).then(
-          (res) => {
-            if (res.matchedCount === 0) leaseLost = true
-            else leaseUntil = sentAt + leaseMs
-          },
-          () => {
-            leaseLost = true
-          },
-        )
+          { $set: { expires_at: new Date(Date.now() + leaseMs) } },
+        ).catch(() => null)
       }, renewEveryMs)
       if (typeof renewTimer.unref === 'function') renewTimer.unref()
-      return await fn(holdsLease)
+      return await runInLeaseTransaction(key, owner, leaseMs, fn)
     } finally {
       if (renewTimer) clearInterval(renewTimer)
       if (acquired) {

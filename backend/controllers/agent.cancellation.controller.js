@@ -22,8 +22,8 @@ export async function requestTransactionCancellation(req, res) {
     }
 
     // Same lock as handover confirm, so a request cannot land between the handover's pending check and its snapshot.
-    const outcome = await withTxLock(`handover_${agent._id}`, async (holdsLease) => {
-      const transaction = await Transaction.findOne({ _id: id, agent_id: agent._id })
+    const outcome = await withTxLock(`handover_${agent._id}`, async (session) => {
+      const transaction = await Transaction.findOne({ _id: id, agent_id: agent._id }).session(session)
       if (!transaction) {
         return { status: HTTP_STATUS.NOT_FOUND, message: 'Transaction not found or not authorized for this agent.' }
       }
@@ -46,7 +46,7 @@ export async function requestTransactionCancellation(req, res) {
         cancellation_reason: reason,
         reviewed_by: null,
       }
-      if (!holdsLease()) throw new Error('Transaction lock was lost before the write; nothing was saved.')
+      transaction.$session(session)
       await transaction.save()
       return { transaction, previousStatus }
     })

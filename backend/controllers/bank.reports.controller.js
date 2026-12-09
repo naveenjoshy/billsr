@@ -203,171 +203,231 @@ export async function getBankCustomerTransactionReport(req, res) {
   }
 }
 
+const MONTH_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/
+
+// Months that have at least one completed transaction, newest first.
+async function listAvailableMonths(bankId) {
+  const monthRows = await Transaction.aggregate([
+    { $match: { bank_id: bankId, transaction_status: 'A' } },
+    {
+      $group: {
+        _id: {
+          $dateToString: { format: '%Y-%m', date: '$collect_date', timezone: '+05:30' },
+        },
+      },
+    },
+    { $sort: { _id: -1 } },
+  ])
+
+  return monthRows
+    .map((r) => r._id)
+    .filter((m) => MONTH_PATTERN.test(m))
+    .map((m) => {
+      const [y, mo] = m.split('-').map(Number)
+      return {
+        value: m,
+        label: new Date(y, mo - 1, 1).toLocaleDateString('en-IN', {
+          month: 'short',
+          year: 'numeric',
+        }),
+      }
+    })
+}
+
+// The month the report covers. Returns null when the requested month is not in YYYY-MM form.
+function resolveReportMonth(requested, availableMonths) {
+  const now = new Date()
+  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  const requestedMonth = typeof requested === 'string' && requested.trim()
+    ? requested.trim()
+    : (availableMonths[0]?.value || currentMonth)
+
+  if (!MONTH_PATTERN.test(requestedMonth)) return null
+
+  const monthParam = availableMonths.length > 0 && !availableMonths.some((m) => m.value === requestedMonth)
+    ? availableMonths[0].value
+    : requestedMonth
+  const [, yearStr, monthStr] = MONTH_PATTERN.exec(monthParam)
+  const year = Number(yearStr)
+  const monthIndex = Number(monthStr) - 1
+  const startOfMonth = new Date(year, monthIndex, 1, 0, 0, 0, 0)
+  const endOfMonth = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999)
+
+  return {
+    monthParam,
+    startOfMonth,
+    endOfMonth,
+    monthLabel: startOfMonth.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }),
+  }
+}
+
+// Narrows the transaction filter to one agent and/or one scheme when the query asks for it.
+async function applyReportFilters(bank, query, txFilter) {
+  let agentName = 'All Agents'
+  const agentParam = typeof query.agentId === 'string' ? query.agentId.trim() : ''
+  if (agentParam && agentParam !== 'all' && mongoose.isValidObjectId(agentParam)) {
+    txFilter.agent_id = new mongoose.Types.ObjectId(agentParam)
+    const matchedAgent = await Agent.findOne({ _id: txFilter.agent_id, bank_id: bank._id })
+      .populate('user_id', 'name')
+      .lean()
+    agentName = matchedAgent?.user_id?.name || 'Selected Agent'
+  }
+
+  let schemeName = 'All Schemes'
+  const schemeParam = typeof query.schemeId === 'string' ? query.schemeId.trim() : ''
+  if (schemeParam && schemeParam !== 'all' && mongoose.isValidObjectId(schemeParam)) {
+    txFilter.scheme_id = new mongoose.Types.ObjectId(schemeParam)
+    const matchedScheme = await Scheme.findOne({ _id: txFilter.scheme_id, bank_id: bank._id })
+      .select('scheme_name')
+      .lean()
+    schemeName = matchedScheme?.scheme_name || 'Selected Scheme'
+  }
+
+  return {
+    agentName,
+    schemeName,
+    agentId: agentParam && agentParam !== 'all' ? agentParam : 'all',
+    schemeId: schemeParam && schemeParam !== 'all' ? schemeParam : 'all',
+  }
+}
+
+// Calendar day in India time, as YYYY-MM-DD.
+function toIstDateKey(d) {
+  const ist = new Date(new Date(d).getTime() + 330 * 60 * 1000)
+  const y = ist.getUTCFullYear()
+  const m = String(ist.getUTCMonth() + 1).padStart(2, '0')
+  const day = String(ist.getUTCDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+// Streams the month's transactions and totals them per customer, per scheme and per day.
+async function accumulateReportTotals(txFilter) {
+  // Stream rows from the database so a big month never sits in memory all at once.
+  const txs = Transaction.find(txFilter)
+    .populate('customer_id', 'name shop_name account_no')
+    .populate('scheme_id', 'scheme_name')
+    .lean()
+    .cursor()
+
+  const customerMap = new Map()
+  const activeDatesSet = new Set()
+  const dailyTotalsMap = new Map()
+
+  for await (const t of txs) {
+    const cust = t.customer_id
+    const custId = cust?._id ? String(cust._id) : 'unknown'
+    const schemeId = t.scheme_id?._id ? String(t.scheme_id._id) : 'default'
+    const sName = t.scheme_id?.scheme_name || 'General'
+    const amt = num(t.transact_amt)
+    const isDeposit = t.transact_type === 'D'
+    const isCash = (t.transact_mode || 'C') === 'C'
+    const delta = isDeposit ? amt : -amt
+    const dateKey = toIstDateKey(t.collect_date)
+
+    activeDatesSet.add(dateKey)
+    const prevDayTotal = dailyTotalsMap.get(dateKey) || { cash: 0, transfer: 0, total: 0 }
+    dailyTotalsMap.set(dateKey, {
+      cash: roundMoney(prevDayTotal.cash + (isCash ? delta : 0)),
+      transfer: roundMoney(prevDayTotal.transfer + (!isCash ? delta : 0)),
+      total: roundMoney(prevDayTotal.total + delta),
+    })
+
+    if (!customerMap.has(custId)) {
+      customerMap.set(custId, {
+        customerId: custId,
+        customerName: cust?.name || cust?.shop_name || '—',
+        accountNo: cust?.account_no || '—',
+        schemesMap: new Map(),
+        dailyMap: new Map(),
+        totalCollected: 0,
+      })
+    }
+
+    const entry = customerMap.get(custId)
+    if (!entry.schemesMap.has(schemeId)) {
+      entry.schemesMap.set(schemeId, {
+        schemeId,
+        schemeName: sName,
+        collected: 0,
+      })
+    }
+    const schemeEntry = entry.schemesMap.get(schemeId)
+    schemeEntry.collected = roundMoney(schemeEntry.collected + delta)
+    entry.totalCollected = roundMoney(entry.totalCollected + delta)
+
+    if (!entry.dailyMap.has(dateKey)) {
+      entry.dailyMap.set(dateKey, {
+        schemesMap: new Map(),
+        total: 0,
+      })
+    }
+    const dayEntry = entry.dailyMap.get(dateKey)
+    if (!dayEntry.schemesMap.has(schemeId)) {
+      dayEntry.schemesMap.set(schemeId, {
+        schemeId,
+        schemeName: sName,
+        collected: 0,
+      })
+    }
+    const daySchemeEntry = dayEntry.schemesMap.get(schemeId)
+    daySchemeEntry.collected = roundMoney(daySchemeEntry.collected + delta)
+    dayEntry.total = roundMoney(dayEntry.total + delta)
+  }
+
+  return { customerMap, activeDatesSet, dailyTotalsMap }
+}
+
+// One report row per customer, ordered by account number, each with its daily breakdown.
+function buildReportRows(customerMap) {
+  return Array.from(customerMap.values())
+    .sort((a, b) =>
+      String(a.accountNo || '').localeCompare(String(b.accountNo || ''), undefined, { numeric: true }) ||
+      String(a.customerName || '').localeCompare(String(b.customerName || '')),
+    )
+    .map((entry, idx) => {
+      const daily = {}
+      for (const [dateKey, dayEntry] of entry.dailyMap.entries()) {
+        daily[dateKey] = {
+          schemes: Array.from(dayEntry.schemesMap.values()).sort((a, b) =>
+            a.schemeName.localeCompare(b.schemeName),
+          ),
+          total: dayEntry.total,
+        }
+      }
+      return {
+        serialNumber: idx + 1,
+        customerId: entry.customerId,
+        customerName: entry.customerName,
+        accountNo: entry.accountNo,
+        schemes: Array.from(entry.schemesMap.values()).sort((a, b) =>
+          a.schemeName.localeCompare(b.schemeName),
+        ),
+        daily,
+        totalCollected: entry.totalCollected,
+      }
+    })
+}
+
 export async function getMonthlyConsolidatedReport(req, res) {
   try {
     const bank = await findOwnBank(req, res)
     if (!bank) return
 
-    const monthRows = await Transaction.aggregate([
-      { $match: { bank_id: bank._id, transaction_status: 'A' } },
-      {
-        $group: {
-          _id: {
-            $dateToString: { format: '%Y-%m', date: '$collect_date', timezone: '+05:30' },
-          },
-        },
-      },
-      { $sort: { _id: -1 } },
-    ])
-
-    const availableMonths = monthRows
-      .map((r) => r._id)
-      .filter((m) => /^(\d{4})-(0[1-9]|1[0-2])$/.test(m))
-      .map((m) => {
-        const [y, mo] = m.split('-').map(Number)
-        return {
-          value: m,
-          label: new Date(y, mo - 1, 1).toLocaleDateString('en-IN', {
-            month: 'short',
-            year: 'numeric',
-          }),
-        }
-      })
-
-    const now = new Date()
-    const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-    const requestedMonth = typeof req.query.month === 'string' && req.query.month.trim()
-      ? req.query.month.trim()
-      : (availableMonths[0]?.value || currentMonth)
-
-    const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(requestedMonth)
-    if (!match) {
+    const availableMonths = await listAvailableMonths(bank._id)
+    const month = resolveReportMonth(req.query.month, availableMonths)
+    if (!month) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({
         message: 'Invalid month format. Expected YYYY-MM.',
       })
     }
 
-    const monthParam = availableMonths.length > 0 && !availableMonths.some((m) => m.value === requestedMonth)
-      ? availableMonths[0].value
-      : requestedMonth
-    const [, yearStr, monthStr] = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(monthParam)
-    const year = Number(yearStr)
-    const monthIndex = Number(monthStr) - 1
-    const startOfMonth = new Date(year, monthIndex, 1, 0, 0, 0, 0)
-    const endOfMonth = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999)
-
-    const monthLabel = startOfMonth.toLocaleDateString('en-IN', {
-      month: 'long',
-      year: 'numeric',
-    })
-
     const txFilter = {
       bank_id: bank._id,
       transaction_status: 'A',
-      collect_date: { $gte: startOfMonth, $lte: endOfMonth },
+      collect_date: { $gte: month.startOfMonth, $lte: month.endOfMonth },
     }
-
-    let agentName = 'All Agents'
-    const agentParam = typeof req.query.agentId === 'string' ? req.query.agentId.trim() : ''
-    if (agentParam && agentParam !== 'all' && mongoose.isValidObjectId(agentParam)) {
-      txFilter.agent_id = new mongoose.Types.ObjectId(agentParam)
-      const matchedAgent = await Agent.findOne({ _id: txFilter.agent_id, bank_id: bank._id })
-        .populate('user_id', 'name')
-        .lean()
-      agentName = matchedAgent?.user_id?.name || 'Selected Agent'
-    }
-
-    let schemeName = 'All Schemes'
-    const schemeParam = typeof req.query.schemeId === 'string' ? req.query.schemeId.trim() : ''
-    if (schemeParam && schemeParam !== 'all' && mongoose.isValidObjectId(schemeParam)) {
-      txFilter.scheme_id = new mongoose.Types.ObjectId(schemeParam)
-      const matchedScheme = await Scheme.findOne({ _id: txFilter.scheme_id, bank_id: bank._id })
-        .select('scheme_name')
-        .lean()
-      schemeName = matchedScheme?.scheme_name || 'Selected Scheme'
-    }
-
-    // Stream rows from the database so a big month never sits in memory all at once.
-    const txs = Transaction.find(txFilter)
-      .populate('customer_id', 'name shop_name account_no')
-      .populate('scheme_id', 'scheme_name')
-      .lean()
-      .cursor()
-
-    const customerMap = new Map()
-    const activeDatesSet = new Set()
-    const dailyTotalsMap = new Map()
-
-    const toIstDateKey = (d) => {
-      const dt = new Date(d)
-      const istMs = dt.getTime() + 330 * 60 * 1000
-      const ist = new Date(istMs)
-      const y = ist.getUTCFullYear()
-      const m = String(ist.getUTCMonth() + 1).padStart(2, '0')
-      const day = String(ist.getUTCDate()).padStart(2, '0')
-      return `${y}-${m}-${day}`
-    }
-
-    for await (const t of txs) {
-      const cust = t.customer_id
-      const custId = cust?._id ? String(cust._id) : 'unknown'
-      const schemeId = t.scheme_id?._id ? String(t.scheme_id._id) : 'default'
-      const sName = t.scheme_id?.scheme_name || 'General'
-      const amt = num(t.transact_amt)
-      const isDeposit = t.transact_type === 'D'
-      const isCash = (t.transact_mode || 'C') === 'C'
-      const delta = isDeposit ? amt : -amt
-      const dateKey = toIstDateKey(t.collect_date)
-
-      activeDatesSet.add(dateKey)
-      const prevDayTotal = dailyTotalsMap.get(dateKey) || { cash: 0, transfer: 0, total: 0 }
-      dailyTotalsMap.set(dateKey, {
-        cash: roundMoney(prevDayTotal.cash + (isCash ? delta : 0)),
-        transfer: roundMoney(prevDayTotal.transfer + (!isCash ? delta : 0)),
-        total: roundMoney(prevDayTotal.total + delta),
-      })
-
-      if (!customerMap.has(custId)) {
-        customerMap.set(custId, {
-          customerId: custId,
-          customerName: cust?.name || cust?.shop_name || '—',
-          accountNo: cust?.account_no || '—',
-          schemesMap: new Map(),
-          dailyMap: new Map(),
-          totalCollected: 0,
-        })
-      }
-
-      const entry = customerMap.get(custId)
-      if (!entry.schemesMap.has(schemeId)) {
-        entry.schemesMap.set(schemeId, {
-          schemeId,
-          schemeName: sName,
-          collected: 0,
-        })
-      }
-      const schemeEntry = entry.schemesMap.get(schemeId)
-      schemeEntry.collected = roundMoney(schemeEntry.collected + delta)
-      entry.totalCollected = roundMoney(entry.totalCollected + delta)
-
-      if (!entry.dailyMap.has(dateKey)) {
-        entry.dailyMap.set(dateKey, {
-          schemesMap: new Map(),
-          total: 0,
-        })
-      }
-      const dayEntry = entry.dailyMap.get(dateKey)
-      if (!dayEntry.schemesMap.has(schemeId)) {
-        dayEntry.schemesMap.set(schemeId, {
-          schemeId,
-          schemeName: sName,
-          collected: 0,
-        })
-      }
-      const daySchemeEntry = dayEntry.schemesMap.get(schemeId)
-      daySchemeEntry.collected = roundMoney(daySchemeEntry.collected + delta)
-      dayEntry.total = roundMoney(dayEntry.total + delta)
-    }
+    const filters = await applyReportFilters(bank, req.query, txFilter)
+    const { customerMap, activeDatesSet, dailyTotalsMap } = await accumulateReportTotals(txFilter)
 
     const detailedDays = Array.from(activeDatesSet)
       .sort()
@@ -379,36 +439,7 @@ export async function getMonthlyConsolidatedReport(req, res) {
         }
       })
 
-    const dailyTotals = Object.fromEntries(dailyTotalsMap.entries())
-
-    const rows = Array.from(customerMap.values())
-      .sort((a, b) =>
-        String(a.accountNo || '').localeCompare(String(b.accountNo || ''), undefined, { numeric: true }) ||
-        String(a.customerName || '').localeCompare(String(b.customerName || '')),
-      )
-      .map((entry, idx) => {
-        const daily = {}
-        for (const [dateKey, dayEntry] of entry.dailyMap.entries()) {
-          daily[dateKey] = {
-            schemes: Array.from(dayEntry.schemesMap.values()).sort((a, b) =>
-              a.schemeName.localeCompare(b.schemeName),
-            ),
-            total: dayEntry.total,
-          }
-        }
-        return {
-          serialNumber: idx + 1,
-          customerId: entry.customerId,
-          customerName: entry.customerName,
-          accountNo: entry.accountNo,
-          schemes: Array.from(entry.schemesMap.values()).sort((a, b) =>
-            a.schemeName.localeCompare(b.schemeName),
-          ),
-          daily,
-          totalCollected: entry.totalCollected,
-        }
-      })
-
+    const rows = buildReportRows(customerMap)
     const grandTotal = roundMoney(rows.reduce((sum, r) => sum + r.totalCollected, 0))
     const grandCashTotal = roundMoney(
       Array.from(dailyTotalsMap.values()).reduce((sum, d) => sum + d.cash, 0),
@@ -419,15 +450,15 @@ export async function getMonthlyConsolidatedReport(req, res) {
 
     res.json({
       bankName: bank.bank_name,
-      month: monthParam,
-      monthLabel,
+      month: month.monthParam,
+      monthLabel: month.monthLabel,
       availableMonths,
-      agentId: agentParam && agentParam !== 'all' ? agentParam : 'all',
-      agentName,
-      schemeId: schemeParam && schemeParam !== 'all' ? schemeParam : 'all',
-      schemeName,
+      agentId: filters.agentId,
+      agentName: filters.agentName,
+      schemeId: filters.schemeId,
+      schemeName: filters.schemeName,
       detailedDays,
-      dailyTotals,
+      dailyTotals: Object.fromEntries(dailyTotalsMap.entries()),
       rows,
       grandCashTotal,
       grandTransferTotal,
@@ -440,3 +471,4 @@ export async function getMonthlyConsolidatedReport(req, res) {
     })
   }
 }
+

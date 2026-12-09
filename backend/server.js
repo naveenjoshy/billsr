@@ -20,6 +20,10 @@ if (!process.env.JWT_SECRET) {
 if (!process.env.OTP_SECRET) {
   throw new Error('OTP_SECRET environment variable is required');
 }
+// Production needs its own refresh secret; the derived fallback is for local development only.
+if (process.env.NODE_ENV === 'production' && !process.env.JWT_REFRESH_SECRET) {
+  throw new Error('JWT_REFRESH_SECRET environment variable is required in production');
+}
 
 // 2. Establish connection to your MongoDB Cluster
 connectDB();

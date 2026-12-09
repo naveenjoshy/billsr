@@ -14,6 +14,14 @@ function setConnectionReadyState(val) {
 }
 
 describe('distributed withTxLock', () => {
+  beforeEach(() => {
+    // The lease renewal runs inside a transaction; these unit tests only check the lock around it.
+    jest.spyOn(TxLock, 'updateOne').mockImplementation(async () => ({ matchedCount: 1 }))
+    jest.spyOn(mongoose, 'startSession').mockImplementation(async () => ({
+      withTransaction: async (fn) => fn(),
+      endSession: async () => {},
+    }))
+  })
   afterEach(() => {
     jest.restoreAllMocks()
     if (originalReadyStateDescriptor) {
@@ -114,17 +122,30 @@ describe('distributed withTxLock', () => {
     assert.equal(await first, 'ok')
   })
 
-  it('reports the lease as held only until its time runs out', async () => {
+  it('does not run the callback when another process took the lease first', async () => {
     setConnectionReadyState(1)
     jest.spyOn(TxLock, 'findOneAndUpdate').mockImplementation(async () => ({ _id: 'cust3_sch3' }))
     jest.spyOn(TxLock, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
+    jest.spyOn(TxLock, 'updateOne').mockImplementation(async () => ({ matchedCount: 0 }))
+    const callback = jest.fn(async () => 'written')
 
-    const seen = await withTxLock('cust3_sch3', async (holdsLease) => {
-      const early = holdsLease()
-      await new Promise((resolve) => setTimeout(resolve, 120))
-      return { early, late: holdsLease() }
-    }, { leaseMs: 50 })
+    await assert.rejects(withTxLock('cust3_sch3', callback), /lock was lost/)
 
-    assert.deepEqual(seen, { early: true, late: false })
+    assert.equal(callback.mock.calls.length, 0)
+  })
+
+  it('runs the callback inside a transaction and passes it the session', async () => {
+    setConnectionReadyState(1)
+    jest.spyOn(TxLock, 'findOneAndUpdate').mockImplementation(async () => ({ _id: 'cust4_sch4' }))
+    jest.spyOn(TxLock, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
+    jest.spyOn(TxLock, 'updateOne').mockImplementation(async () => ({ matchedCount: 1 }))
+    const session = { withTransaction: jest.fn(async (fn) => fn()), endSession: jest.fn(async () => {}) }
+    jest.spyOn(mongoose, 'startSession').mockImplementation(async () => session)
+
+    const seen = await withTxLock('cust4_sch4', async (s) => s)
+
+    assert.equal(seen, session)
+    assert.equal(session.withTransaction.mock.calls.length, 1)
+    assert.equal(session.endSession.mock.calls.length, 1)
   })
 })

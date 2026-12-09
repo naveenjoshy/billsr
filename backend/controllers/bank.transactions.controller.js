@@ -13,6 +13,178 @@ import { escapeRegex } from '../utils/regex.js'
 import { DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, money, num, parseDateBounds } from './bank.common.js'
 import { emitToAgent, emitToBank } from '../realtime/socket.js'
 
+// Builds the Mongo filter for the transactions list from the query string. Search also matches customers, agents and receipts.
+async function buildTransactionFilter(bank, query) {
+  const search = typeof query.search === 'string' ? query.search.trim().slice(0, 80) : ''
+  const filter = { bank_id: bank._id }
+
+  // Status filter: P, A, C
+  if (query.status && ['P', 'A', 'C'].includes(query.status)) {
+    filter.transaction_status = query.status
+  }
+
+  // Type filter: D, W
+  if (query.type && ['D', 'W'].includes(query.type)) {
+    filter.transact_type = query.type
+  }
+
+  // Mode filter: C (Cash), T (Transfer)
+  if (query.mode && ['C', 'T'].includes(query.mode)) {
+    filter.transact_mode = query.mode
+  }
+
+  // Scheme filter
+  if (query.scheme && mongoose.isValidObjectId(query.scheme)) {
+    filter.scheme_id = query.scheme
+  }
+
+  // Agent filter
+  if (query.agent && mongoose.isValidObjectId(query.agent)) {
+    filter.agent_id = query.agent
+  }
+
+  // Date filter: specific date or range
+  if (query.startDate || query.endDate) {
+    const dateFilter = {}
+    if (query.startDate) {
+      const start = new Date(query.startDate)
+      if (!Number.isNaN(start.getTime())) {
+        start.setHours(0, 0, 0, 0)
+        dateFilter.$gte = start
+      }
+    }
+    if (query.endDate) {
+      const end = new Date(query.endDate)
+      if (!Number.isNaN(end.getTime())) {
+        end.setHours(23, 59, 59, 999)
+        dateFilter.$lte = end
+      }
+    }
+    if (Object.keys(dateFilter).length > 0) {
+      filter.collect_date = dateFilter
+    }
+  } else if (query.date) {
+    const { startOfDay, endOfDay } = parseDateBounds(query.date)
+    filter.collect_date = { $gte: startOfDay, $lte: endOfDay }
+  } else if (query.dateRange === 'today') {
+    const { startOfDay, endOfDay } = parseDateBounds('today')
+    filter.collect_date = { $gte: startOfDay, $lte: endOfDay }
+  } else if (query.dateRange === 'week') {
+    const pastWeek = new Date(Date.now() - 7 * DAY_MS)
+    filter.collect_date = { $gte: pastWeek }
+  } else if (query.dateRange === 'month') {
+    const pastMonth = new Date(Date.now() - 30 * DAY_MS)
+    filter.collect_date = { $gte: pastMonth }
+  }
+
+  if (search) {
+    const pattern = new RegExp(escapeRegex(search), 'i')
+    const [matchedCustomers, bankAgentRows] = await Promise.all([
+      Customer.find({
+        bank_id: bank._id,
+        $or: [{ name: pattern }, { shop_name: pattern }],
+      }).select('_id').lean(),
+      Agent.find({ bank_id: bank._id }).select('_id user_id').lean(),
+    ])
+
+    const bankUserIds = bankAgentRows.map((a) => a.user_id).filter(Boolean)
+    const matchedUsers = bankUserIds.length
+      ? await User.find({
+          _id: { $in: bankUserIds },
+          $or: [{ name: pattern }, { userID: pattern }],
+        }).select('_id').lean()
+      : []
+
+    const matchedUserIdSet = new Set(matchedUsers.map((u) => String(u._id)))
+    const matchedAgentIds = bankAgentRows
+      .filter((a) => matchedUserIdSet.has(String(a.user_id)))
+      .map((a) => a._id)
+
+    filter.$or = [
+      { receipt_no: pattern },
+      { customer_id: { $in: matchedCustomers.map((c) => c._id) } },
+      { agent_id: { $in: matchedAgentIds } },
+    ]
+  }
+  return filter
+}
+
+// The summary cards at the top of the transactions screen.
+function summarizeTransactions({ todayStats, pendingStats, approvedCancellationsMTD, totalAgents }) {
+  const todayDeposits = todayStats.find((s) => s._id === 'D')?.total || 0
+  const todayWithdrawals = todayStats.find((s) => s._id === 'W')?.total || 0
+  const todayCount = todayStats.reduce((acc, s) => acc + s.count, 0)
+
+  const pendingCount = pendingStats[0]?.count || 0
+  const pendingLocked = pendingStats[0]?.totalLocked || 0
+  const pendingOldestDate = pendingStats[0]?.oldest || null
+  let oldestMinsAgo = 0
+  if (pendingOldestDate) {
+    oldestMinsAgo = Math.max(1, Math.round((Date.now() - new Date(pendingOldestDate).getTime()) / (60 * 1000)))
+  }
+
+  const mtdVoidedCount = approvedCancellationsMTD[0]?.count || 0
+  const mtdTotalReversed = approvedCancellationsMTD[0]?.totalReversed || 0
+
+  const totalAgentCount = totalAgents.length
+  const activeAgentCount = totalAgents.filter((a) => a.user_id?.is_active !== false).length
+
+  return {
+    totalVolumeToday: {
+      count: todayCount,
+      deposits: todayDeposits,
+      withdrawals: todayWithdrawals,
+    },
+    pendingCancellations: {
+      count: pendingCount,
+      lockedAmount: pendingLocked,
+      oldestMinsAgo,
+    },
+    approvedCancellationsMTD: {
+      count: mtdVoidedCount,
+      totalReversed: mtdTotalReversed,
+    },
+    collectorStatus: {
+      active: activeAgentCount,
+      total: totalAgentCount,
+      clearingTime: '17:00 IST',
+    },
+  }
+}
+
+// One transaction as the transactions table shows it.
+function formatTransactionRow(row) {
+  return {
+    _id: String(row._id),
+    transactId: 'TX-' + String(row._id).slice(-6).toUpperCase(),
+    receiptNo: row.receipt_no,
+    scheme: row.scheme_id?.scheme_name ?? '—',
+    schemeId: row.scheme_id?._id ? String(row.scheme_id._id) : null,
+    customer: row.customer_id?.name ?? '—',
+    accountNo: row.customer_id?.account_no ?? null,
+    customerId: row.customer_id?._id ? String(row.customer_id._id).slice(-4) : '—',
+    customerShop: row.customer_id?.shop_name ?? '',
+    customerAddress: row.customer_id?.address ?? '',
+    customerDetail: [row.customer_id?.shop_name, row.customer_id?.address].filter(Boolean).join(' • '),
+    customerPhone: row.customer_id?.phone ?? '',
+    agentName: row.agent_id?.user_id?.name ?? '—',
+    agentCode: row.agent_id?.user_id?.userID ?? '',
+    agentId: row.agent_id?._id ? String(row.agent_id._id) : null,
+    amount: num(row.transact_amt),
+    type: row.transact_type,
+    status: row.transaction_status,
+    mode: row.transact_mode,
+    collectDate: row.collect_date,
+    transactTime: row.collect_date,
+    transactionTime: row.collect_date,
+    openingBal: num(row.balance_snapshot?.opening_bal),
+    newBalance: num(row.balance_snapshot?.new_balance),
+    cancellationReason: row.cancellation_info?.cancellation_reason ?? null,
+    handedOver: row.handover_status === 'handed_over',
+    reviewedBy: row.cancellation_info?.reviewed_by?.name || row.cancellation_info?.reviewed_by?.userID || null,
+  }
+}
+
 export async function listTransactions(req, res) {
   try {
     const bank = await findOwnBank(req, res)
@@ -20,97 +192,7 @@ export async function listTransactions(req, res) {
 
     const page = Math.max(Number.parseInt(req.query.page, 10) || 1, 1)
     const pageSize = Math.min(Math.max(Number.parseInt(req.query.pageSize || req.query.limit, 10) || 10, 1), 100)
-    const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : ''
-    const filter = { bank_id: bank._id }
-
-    // Status filter: P, A, C
-    if (req.query.status && ['P', 'A', 'C'].includes(req.query.status)) {
-      filter.transaction_status = req.query.status
-    }
-
-    // Type filter: D, W
-    if (req.query.type && ['D', 'W'].includes(req.query.type)) {
-      filter.transact_type = req.query.type
-    }
-
-    // Mode filter: C (Cash), T (Transfer)
-    if (req.query.mode && ['C', 'T'].includes(req.query.mode)) {
-      filter.transact_mode = req.query.mode
-    }
-
-    // Scheme filter
-    if (req.query.scheme && mongoose.isValidObjectId(req.query.scheme)) {
-      filter.scheme_id = req.query.scheme
-    }
-
-    // Agent filter
-    if (req.query.agent && mongoose.isValidObjectId(req.query.agent)) {
-      filter.agent_id = req.query.agent
-    }
-
-    // Date filter: specific date or range
-    if (req.query.startDate || req.query.endDate) {
-      const dateFilter = {}
-      if (req.query.startDate) {
-        const start = new Date(req.query.startDate)
-        if (!Number.isNaN(start.getTime())) {
-          start.setHours(0, 0, 0, 0)
-          dateFilter.$gte = start
-        }
-      }
-      if (req.query.endDate) {
-        const end = new Date(req.query.endDate)
-        if (!Number.isNaN(end.getTime())) {
-          end.setHours(23, 59, 59, 999)
-          dateFilter.$lte = end
-        }
-      }
-      if (Object.keys(dateFilter).length > 0) {
-        filter.collect_date = dateFilter
-      }
-    } else if (req.query.date) {
-      const { startOfDay, endOfDay } = parseDateBounds(req.query.date)
-      filter.collect_date = { $gte: startOfDay, $lte: endOfDay }
-    } else if (req.query.dateRange === 'today') {
-      const { startOfDay, endOfDay } = parseDateBounds('today')
-      filter.collect_date = { $gte: startOfDay, $lte: endOfDay }
-    } else if (req.query.dateRange === 'week') {
-      const pastWeek = new Date(Date.now() - 7 * DAY_MS)
-      filter.collect_date = { $gte: pastWeek }
-    } else if (req.query.dateRange === 'month') {
-      const pastMonth = new Date(Date.now() - 30 * DAY_MS)
-      filter.collect_date = { $gte: pastMonth }
-    }
-
-    if (search) {
-      const pattern = new RegExp(escapeRegex(search), 'i')
-      const [matchedCustomers, bankAgentRows] = await Promise.all([
-        Customer.find({
-          bank_id: bank._id,
-          $or: [{ name: pattern }, { shop_name: pattern }],
-        }).select('_id').lean(),
-        Agent.find({ bank_id: bank._id }).select('_id user_id').lean(),
-      ])
-
-      const bankUserIds = bankAgentRows.map((a) => a.user_id).filter(Boolean)
-      const matchedUsers = bankUserIds.length
-        ? await User.find({
-            _id: { $in: bankUserIds },
-            $or: [{ name: pattern }, { userID: pattern }],
-          }).select('_id').lean()
-        : []
-
-      const matchedUserIdSet = new Set(matchedUsers.map((u) => String(u._id)))
-      const matchedAgentIds = bankAgentRows
-        .filter((a) => matchedUserIdSet.has(String(a.user_id)))
-        .map((a) => a._id)
-
-      filter.$or = [
-        { receipt_no: pattern },
-        { customer_id: { $in: matchedCustomers.map((c) => c._id) } },
-        { agent_id: { $in: matchedAgentIds } },
-      ]
-    }
+    const filter = await buildTransactionFilter(bank, req.query)
 
     const todayStart = new Date()
     todayStart.setHours(0, 0, 0, 0)
@@ -127,7 +209,7 @@ export async function listTransactions(req, res) {
         .populate({ path: 'agent_id', select: 'user_id cash_holding_limit', populate: { path: 'user_id', select: 'userID name' } })
         .populate({ path: 'cancellation_info.reviewed_by', select: 'name userID' })
         .lean(),
-      // 1. Total Volume Today (excluding cancelled)
+      // Total volume today (excluding cancelled)
       Transaction.aggregate([
         { $match: { bank_id: bank._id, collect_date: { $gte: todayStart }, transaction_status: { $ne: 'C' } } },
         {
@@ -138,7 +220,7 @@ export async function listTransactions(req, res) {
           },
         },
       ]),
-      // 2. Pending Cancellations
+      // Pending cancellations
       Transaction.aggregate([
         { $match: { bank_id: bank._id, transaction_status: 'P' } },
         {
@@ -150,7 +232,7 @@ export async function listTransactions(req, res) {
           },
         },
       ]),
-      // 3. Approved Cancellations (MTD / Voided)
+      // Approved cancellations this month
       Transaction.aggregate([
         { $match: { bank_id: bank._id, transaction_status: 'C', collect_date: { $gte: startOfMonth } } },
         {
@@ -161,7 +243,7 @@ export async function listTransactions(req, res) {
           },
         },
       ]),
-      // 4. Collector Status
+      // Collector status
       Agent.find({ bank_id: bank._id }).populate('user_id', 'is_active').lean(),
       // Schemes filter list
       Scheme.find({ bank_id: bank._id }).select('_id scheme_name').lean(),
@@ -172,76 +254,8 @@ export async function listTransactions(req, res) {
         .lean(),
     ])
 
-    // Format summary metrics
-    const todayDeposits = todayStats.find((s) => s._id === 'D')?.total || 0
-    const todayWithdrawals = todayStats.find((s) => s._id === 'W')?.total || 0
-    const todayCount = todayStats.reduce((acc, s) => acc + s.count, 0)
-
-    const pendingCount = pendingStats[0]?.count || 0
-    const pendingLocked = pendingStats[0]?.totalLocked || 0
-    const pendingOldestDate = pendingStats[0]?.oldest || null
-    let oldestMinsAgo = 0
-    if (pendingOldestDate) {
-      oldestMinsAgo = Math.max(1, Math.round((Date.now() - new Date(pendingOldestDate).getTime()) / (60 * 1000)))
-    }
-
-    const mtdVoidedCount = approvedCancellationsMTD[0]?.count || 0
-    const mtdTotalReversed = approvedCancellationsMTD[0]?.totalReversed || 0
-
-    const totalAgentCount = totalAgents.length
-    const activeAgentCount = totalAgents.filter((a) => a.user_id?.is_active !== false).length
-
-    const summary = {
-      totalVolumeToday: {
-        count: todayCount,
-        deposits: todayDeposits,
-        withdrawals: todayWithdrawals,
-      },
-      pendingCancellations: {
-        count: pendingCount,
-        lockedAmount: pendingLocked,
-        oldestMinsAgo,
-      },
-      approvedCancellationsMTD: {
-        count: mtdVoidedCount,
-        totalReversed: mtdTotalReversed,
-      },
-      collectorStatus: {
-        active: activeAgentCount,
-        total: totalAgentCount,
-        clearingTime: '17:00 IST',
-      },
-    }
-
-    const transactions = rows.map((row) => ({
-      _id: String(row._id),
-      transactId: 'TX-' + String(row._id).slice(-6).toUpperCase(),
-      receiptNo: row.receipt_no,
-      scheme: row.scheme_id?.scheme_name ?? '—',
-      schemeId: row.scheme_id?._id ? String(row.scheme_id._id) : null,
-      customer: row.customer_id?.name ?? '—',
-      accountNo: row.customer_id?.account_no ?? null,
-      customerId: row.customer_id?._id ? String(row.customer_id._id).slice(-4) : '—',
-      customerShop: row.customer_id?.shop_name ?? '',
-      customerAddress: row.customer_id?.address ?? '',
-      customerDetail: [row.customer_id?.shop_name, row.customer_id?.address].filter(Boolean).join(' • '),
-      customerPhone: row.customer_id?.phone ?? '',
-      agentName: row.agent_id?.user_id?.name ?? '—',
-      agentCode: row.agent_id?.user_id?.userID ?? '',
-      agentId: row.agent_id?._id ? String(row.agent_id._id) : null,
-      amount: num(row.transact_amt),
-      type: row.transact_type,
-      status: row.transaction_status,
-      mode: row.transact_mode,
-      collectDate: row.collect_date,
-      transactTime: row.collect_date,
-      transactionTime: row.collect_date,
-      openingBal: num(row.balance_snapshot?.opening_bal),
-      newBalance: num(row.balance_snapshot?.new_balance),
-      cancellationReason: row.cancellation_info?.cancellation_reason ?? null,
-      handedOver: row.handover_status === 'handed_over',
-      reviewedBy: row.cancellation_info?.reviewed_by?.name || row.cancellation_info?.reviewed_by?.userID || null,
-    }))
+    const summary = summarizeTransactions({ todayStats, pendingStats, approvedCancellationsMTD, totalAgents })
+    const transactions = rows.map(formatTransactionRow)
 
     const filterOptions = {
       schemes: schemes.map((s) => ({ _id: String(s._id), name: s.scheme_name })),
@@ -317,7 +331,7 @@ export async function approveTransaction(req, res) {
   }
 }
 
-async function recalculateLaterBalances(cancelledTx) {
+async function recalculateLaterBalances(cancelledTx, session) {
   const custId = cancelledTx.customer_id?._id || cancelledTx.customer_id
   const schId = cancelledTx.scheme_id?._id || cancelledTx.scheme_id
   if (!custId || !schId || !cancelledTx.collect_date) return
@@ -331,6 +345,7 @@ async function recalculateLaterBalances(cancelledTx) {
       { collect_date: cancelledTx.collect_date, _id: { $gt: cancelledTx._id } },
     ],
   })
+    .session(session)
     .sort({ collect_date: 1, _id: 1 })
     .select('_id transact_type transact_amt collect_date')
     .lean()
@@ -346,11 +361,12 @@ async function recalculateLaterBalances(cancelledTx) {
       { collect_date: cancelledTx.collect_date, _id: { $lt: cancelledTx._id } },
     ],
   })
+    .session(session)
     .sort({ collect_date: -1, _id: -1 })
     .select('collect_date balance_snapshot.new_balance')
     .lean()
 
-  const scheme = await Scheme.findById(schId).select('reset_opening_monthly').lean()
+  const scheme = await Scheme.findById(schId).session(session).select('reset_opening_monthly').lean()
   const resetMonthly = scheme?.reset_opening_monthly
 
   let runningBal = 0
@@ -358,6 +374,7 @@ async function recalculateLaterBalances(cancelledTx) {
     runningBal = roundMoney(num(priorTx.balance_snapshot.new_balance))
   } else {
     const custScheme = await CustomerScheme.findOne({ customer_id: custId, scheme_id: schId })
+      .session(session)
       .select('scheme_opening_amount')
       .lean()
     runningBal = custScheme?.scheme_opening_amount != null ? roundMoney(num(custScheme.scheme_opening_amount)) : 0
@@ -377,7 +394,7 @@ async function recalculateLaterBalances(cancelledTx) {
     }
   })
 
-  await Transaction.bulkWrite(ops)
+  await Transaction.bulkWrite(ops, { session })
 }
 
 export async function cancelTransaction(req, res) {
@@ -397,8 +414,7 @@ export async function cancelTransaction(req, res) {
       return res.status(HTTP_STATUS.CONFLICT).json({ message: MESSAGES.TRANSACTION.NOT_FOUND_OR_CANCELLED })
     }
 
-    const updated = await withTxLock(`${txMeta.customer_id}_${txMeta.scheme_id}`, async (holdsLease) => {
-      if (!holdsLease()) throw new Error('Transaction lock was lost before the write; nothing was saved.')
+    const updated = await withTxLock(`${txMeta.customer_id}_${txMeta.scheme_id}`, async (session) => {
       const row = await Transaction.findOneAndUpdate(
         { _id: req.params.id, bank_id: bank._id, transaction_status: 'P', handover_status: { $ne: 'handed_over' } },
         {
@@ -408,7 +424,7 @@ export async function cancelTransaction(req, res) {
             ...(req.body?.reason ? { 'cancellation_info.cancellation_reason': reason } : {}),
           },
         },
-        { new: true },
+        { new: true, session },
       )
         .populate('customer_id', 'name account_no')
         .populate('scheme_id', 'scheme_name')
@@ -416,16 +432,8 @@ export async function cancelTransaction(req, res) {
         .lean()
 
       if (!row) return null
-      try {
-        await recalculateLaterBalances(row)
-      } catch (err) {
-        // Put the entry back to pending so the balances and status never disagree; the admin can retry.
-        await Transaction.updateOne(
-          { _id: row._id },
-          { $set: { transaction_status: 'P', 'cancellation_info.reviewed_by': null } },
-        )
-        throw err
-      }
+      // A failure here aborts the whole transaction, so the status change is undone with the balances.
+      await recalculateLaterBalances(row, session)
       return row
     })
 

@@ -22,9 +22,9 @@
     "dev:api": "npm --prefix ../backend run dev",
     "build": "vite build",
     "lint": "eslint src",
-    "test": "node --test src/utils/*.test.js",
+    "test": "node --test src/utils/loginRenewal.test.js src/utils/offlineCollections.test.js",
     "preview": "vite preview",
-    "test:services": "vitest run src/services"
+    "test:services": "vitest run src/services src/utils/offlineSync.test.js"
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.16.0",
@@ -44,6 +44,7 @@
     "eslint": "^10.10.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.6",
+    "fake-indexeddb": "^6.2.9",
     "globals": "^17.12.0",
     "vite": "^8.3.0",
     "vite-plugin-pwa": "^2.0.0",

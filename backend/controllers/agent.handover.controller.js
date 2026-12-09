@@ -20,8 +20,8 @@ async function findPendingHandoverTransactions(agentId, to, session = null, tran
     handover_status: { $ne: 'handed_over' },
     collect_date: { $lte: to },
   })
-    .select('transact_type transact_mode transact_amt collect_date')
     .session(session)
+    .select('transact_type transact_mode transact_amt collect_date')
     .lean()
 }
 
@@ -92,9 +92,9 @@ async function findOverlappingHandovers(agentId, from, to, session = null) {
     from_date: { $lte: to },
     to_date: { $gte: from, $ne: to },
   })
+    .session(session)
     .select('from_date to_date')
     .sort({ to_date: 1 })
-    .session(session)
     .lean()
 }
 
@@ -181,9 +181,9 @@ export async function confirmHandover(req, res) {
     }
 
     // Serialize confirms per agent so overlap check and snapshot+marking run as one unit.
-    const result = await withTxLock(`handover_${agent._id}`, async (holdsLease) => {
+    const result = await withTxLock(`handover_${agent._id}`, async (session) => {
       // A cancellation awaiting bank decision could still change the cash total, so block the handover until resolved.
-      const pendingCancel = await findPendingHandoverTransactions(agent._id, handoverDate, null, 'P')
+      const pendingCancel = await findPendingHandoverTransactions(agent._id, handoverDate, session, 'P')
       if (pendingCancel.length > 0) return { pendingCancellation: pendingCancel.length }
 
       const existing = await Handover.findOne({
@@ -192,9 +192,8 @@ export async function confirmHandover(req, res) {
           { requested_to_date: { $gte: toDayStart, $lte: handoverDate } },
           { requested_to_date: { $exists: false }, to_date: { $gte: toDayStart, $lte: handoverDate } },
         ],
-      }).lean()
+      }).session(session).lean()
       if (existing) {
-        if (!holdsLease()) throw new Error('Transaction lock was lost before the write; nothing was saved.')
         // Re-run marking and agent pointer update idempotently in case a prior request crashed mid-confirm.
         await Transaction.updateMany(
           {
@@ -205,23 +204,24 @@ export async function confirmHandover(req, res) {
             ...(existing.confirmed_at ? { created_at: { $lte: existing.confirmed_at } } : {}),
           },
           { $set: { handover_status: 'handed_over', handover_id: existing._id } },
+          { session },
         )
         const confirmedToDate = existing.requested_to_date || existing.to_date
         if (!agent.last_handover_date || new Date(agent.last_handover_date) < new Date(confirmedToDate)) {
           agent.last_handover_date = confirmedToDate
           agent.audit_trail.modified_at = new Date()
           agent.audit_trail.modified_by = req.auth.sub
+          agent.$session(session)
           await agent.save()
         }
         // Cash collected after the earlier confirm still needs its own handover.
-        if ((await findPendingHandoverTransactions(agent._id, handoverDate)).length === 0) {
+        if ((await findPendingHandoverTransactions(agent._id, handoverDate, session)).length === 0) {
           return { handover: existing, created: false }
         }
       }
 
-      if (!holdsLease()) throw new Error('Transaction lock was lost before the write; nothing was saved.')
       // Snapshot all unmarked rows up to handoverDate, then record the actual min/max dates covered.
-      const rows = await findPendingHandoverTransactions(agent._id, handoverDate)
+      const rows = await findPendingHandoverTransactions(agent._id, handoverDate, session)
       let minTime = Infinity
       let maxTime = -Infinity
       for (const r of rows) {
@@ -234,7 +234,7 @@ export async function confirmHandover(req, res) {
 
       // Pending cash is never inside an earlier handover, so overlap only blocks an empty window.
       if (rows.length === 0) {
-        const overlaps = await findOverlappingHandovers(agent._id, actualFrom, actualTo)
+        const overlaps = await findOverlappingHandovers(agent._id, actualFrom, actualTo, session)
         if (overlaps.length > 0) return { overlaps }
       }
 
@@ -254,16 +254,18 @@ export async function confirmHandover(req, res) {
         transaction_count: totals.transactionCount,
         confirmed_by: req.auth.sub,
         confirmed_at: now,
-      }])
+      }], { session })
 
       await Transaction.updateMany(
         { _id: { $in: rows.map((r) => r._id) }, handover_status: { $ne: 'handed_over' } },
-        { $set: { handover_status: 'handed_over', handover_id: handover._id } }
+        { $set: { handover_status: 'handed_over', handover_id: handover._id } },
+        { session },
       )
 
       agent.last_handover_date = handoverDate
       agent.audit_trail.modified_at = now
       agent.audit_trail.modified_by = req.auth.sub
+      agent.$session(session)
       await agent.save()
 
       return {

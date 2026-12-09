@@ -34,6 +34,204 @@ const toRouteView = (route) => ({
   customerIds: (route.customer_ids || []).map(String),
 })
 
+// Gives this agent the bank's unassigned customers (up to 10) when the agent has none yet. Returns the agent's customers.
+async function claimUnassignedCustomers(agent, assignedCustomers) {
+  if (assignedCustomers.length > 0) return assignedCustomers
+  const unassignedFilter = {
+    bank_id: agent.bank_id,
+    $or: [{ agent_id: null }, { agent_id: { $exists: false } }],
+  }
+  const unassignedCustomers = await Customer.find(unassignedFilter)
+    .select('name shop_name account_no address phone location status is_approved approval_status pending_update')
+    .sort({ name: 1 })
+    .limit(10)
+    .lean()
+  if (unassignedCustomers.length === 0) return assignedCustomers
+
+  const ids = unassignedCustomers.map((c) => c._id)
+  await Promise.all([
+    Customer.updateMany(
+      { _id: { $in: ids }, ...unassignedFilter },
+      { $set: { agent_id: agent._id } },
+    ),
+    Transaction.updateMany(
+      {
+        customer_id: { $in: ids },
+        $or: [{ agent_id: null }, { agent_id: { $exists: false } }],
+      },
+      { $set: { agent_id: agent._id } },
+    ),
+  ])
+  // Re-read: another agent may have claimed some of these customers first.
+  return Customer.find({ _id: { $in: ids }, agent_id: agent._id })
+    .select('name shop_name account_no address phone location status is_approved approval_status pending_update')
+    .sort({ name: 1 })
+    .lean()
+}
+
+function formatHomeTransaction(t) {
+  if (!t) return null
+  return {
+    _id: String(t._id),
+    customerId: t.customer_id?._id ? String(t.customer_id._id) : (t.customer_id ? String(t.customer_id) : null),
+    customer: t.customer_id?.name || t.customer_id?.shop_name || null,
+    shopName: t.customer_id?.shop_name || '',
+    accountNo: t.customer_id?.account_no ?? null,
+    phone: t.customer_id?.phone || '',
+    address: t.customer_id?.address || '',
+    location: toLatLng(t.customer_id?.location),
+    scheme: t.scheme_id?.scheme_name ?? null,
+    type: t.transact_type,
+    mode: t.transact_mode || 'C',
+    amount: num(t.transact_amt),
+    receiptNo: t.receipt_no,
+    statusCode: t.transaction_status,
+    status:
+      t.transaction_status === 'A'
+        ? 'Completed'
+        : t.transaction_status === 'P'
+          ? 'Pending Cancellation'
+          : t.transaction_status === 'C'
+            ? 'Cancelled'
+            : 'Pending',
+    cancellationReason: t.cancellation_info?.cancellation_reason || null,
+    handedOver: t.handover_status === 'handed_over',
+    openingBalance:
+      t.balance_snapshot?.old_balance != null
+        ? Number(t.balance_snapshot.old_balance)
+        : (t.balance_snapshot?.opening_bal != null ? Number(t.balance_snapshot.opening_bal) : undefined),
+    newBalance:
+      t.balance_snapshot?.new_balance != null
+        ? Number(t.balance_snapshot.new_balance)
+        : undefined,
+    balance_snapshot: t.balance_snapshot || null,
+    at: t.collect_date,
+    transactTime: t.collect_date,
+    transactionTime: t.collect_date,
+    isCompleted: t.transaction_status === 'A',
+  }
+}
+
+// Latest balance per customer and scheme, and the newest balance per customer (the rows arrive newest first).
+function indexLatestBalances(latestTxs) {
+  const custSchemeBalanceMap = new Map()
+  const custBalanceMap = new Map()
+  latestTxs.forEach((row) => {
+    const cid = String(row._id.customer_id)
+    const sid = String(row._id.scheme_id)
+    const bal = num(row.new_balance)
+    if (!custSchemeBalanceMap.has(`${cid}_${sid}`)) custSchemeBalanceMap.set(`${cid}_${sid}`, bal)
+    if (!custBalanceMap.has(cid)) custBalanceMap.set(cid, bal)
+  })
+  return { custSchemeBalanceMap, custBalanceMap }
+}
+
+// Deposits collected since the start of this month, per customer and scheme.
+async function monthCollectionsByScheme(customerIds) {
+  const startOfMonth = new Date()
+  startOfMonth.setDate(1)
+  startOfMonth.setHours(0, 0, 0, 0)
+
+  const monthDepositAgg = await Transaction.aggregate([
+    {
+      $match: {
+        customer_id: { $in: customerIds },
+        transact_type: 'D',
+        transaction_status: { $ne: 'C' },
+        collect_date: { $gte: startOfMonth },
+      },
+    },
+    {
+      $group: {
+        _id: { customer_id: '$customer_id', scheme_id: '$scheme_id' },
+        totalCollected: { $sum: { $toDouble: '$transact_amt' } },
+      },
+    },
+  ])
+
+  const custSchemeMonthMap = new Map()
+  monthDepositAgg.forEach((row) => {
+    const cid = String(row._id.customer_id)
+    const sid = String(row._id.scheme_id)
+    custSchemeMonthMap.set(`${cid}_${sid}`, row.totalCollected || 0)
+  })
+  return custSchemeMonthMap
+}
+
+// One customer's card on the agent home screen: their enrolled schemes and the primary scheme shown first.
+function buildCustomerView(c, { custSchemeGroup, custSchemeBalanceMap, custBalanceMap, custSchemeMonthMap, bankSchemes }) {
+  const cid = String(c._id)
+  const schemesForCust = custSchemeGroup.get(cid) || []
+  const enrolledSchemes = schemesForCust
+    .filter((cs) => cs.scheme_id)
+    .map((cs) => {
+      const sId = String(cs.scheme_id._id || cs.scheme_id)
+      const sBal = custSchemeBalanceMap.get(`${cid}_${sId}`) ?? (cs.scheme_opening_amount != null ? num(cs.scheme_opening_amount) : null)
+      const defaultTarget = cs.scheme_id?.default_monthly_target != null ? num(cs.scheme_id.default_monthly_target) : null
+      const mTarget = cs.monthly_target != null ? num(cs.monthly_target) : defaultTarget
+      const mCollected = custSchemeMonthMap.get(`${cid}_${sId}`) ?? 0
+      const mPct = mTarget > 0 ? Math.min(Math.round((mCollected / mTarget) * 100), 100) : 0
+      return {
+        _id: sId,
+        schemeId: sId,
+        name: cs.scheme_id.scheme_name,
+        schemeName: cs.scheme_id.scheme_name,
+        description: cs.scheme_id.scheme_description,
+        permittedOperation: cs.scheme_id.permitted_operation || 'A',
+        receiptConfig: cs.scheme_id.receipt_config || null,
+        balance: sBal,
+        monthlyTarget: mTarget,
+        collectedMonth: mCollected,
+        targetPct: mPct,
+      }
+    })
+
+  // Primary scheme fallback: the bank's first active scheme when the customer has none enrolled.
+  const fallbackTarget = bankSchemes[0]?.default_monthly_target != null ? num(bankSchemes[0].default_monthly_target) : null
+  const fallbackCollected = bankSchemes[0] ? (custSchemeMonthMap.get(`${cid}_${String(bankSchemes[0]._id)}`) ?? 0) : 0
+  const fallbackPct = fallbackTarget > 0 ? Math.min(Math.round((fallbackCollected / fallbackTarget) * 100), 100) : 0
+  const primaryScheme = enrolledSchemes[0] || (bankSchemes[0] ? {
+    _id: String(bankSchemes[0]._id),
+    schemeId: String(bankSchemes[0]._id),
+    name: bankSchemes[0].scheme_name,
+    schemeName: bankSchemes[0].scheme_name,
+    description: bankSchemes[0].scheme_description,
+    permittedOperation: bankSchemes[0].permitted_operation || 'A',
+    receiptConfig: bankSchemes[0].receipt_config || null,
+    balance: custBalanceMap.get(cid) ?? null,
+    monthlyTarget: fallbackTarget,
+    collectedMonth: fallbackCollected,
+    targetPct: fallbackPct,
+  } : null)
+
+  const bal = primaryScheme?.balance ?? (custBalanceMap.get(cid) ?? null)
+  const target = primaryScheme?.monthlyTarget ?? 0
+  const collectedMo = primaryScheme?.collectedMonth ?? 0
+  const targetPct = primaryScheme?.targetPct ?? (target > 0 ? Math.min(Math.round((collectedMo / target) * 100), 100) : 0)
+
+  return {
+    _id: cid,
+    name: c.name,
+    shopName: c.shop_name,
+    address: c.address,
+    location: toLatLng(c.location),
+    phone: c.phone,
+    accountNo: c.account_no ?? null,
+    balance: bal,
+    monthlyTarget: target,
+    collectedMonth: collectedMo,
+    targetPct,
+    schemeId: primaryScheme?.schemeId || null,
+    schemeName: primaryScheme?.schemeName || null,
+    receiptConfig: primaryScheme?.receiptConfig || null,
+    permittedOperation: primaryScheme?.permittedOperation || 'A',
+    enrolledSchemes: enrolledSchemes.length > 0 ? enrolledSchemes : (primaryScheme ? [primaryScheme] : []),
+    status: c.status || 'A',
+    approvalStatus: c.pending_update != null ? 'PENDING_UPDATE' : (c.approval_status || 'APPROVED'),
+    isApproved: c.status === 'A' || (c.is_approved === true && c.status !== 'P' && c.status !== 'I' && c.status !== 'R'),
+  }
+}
+
 export async function getAgentHome(req, res) {
   const agent = await Agent.findOne({ user_id: req.auth.sub }).lean()
   if (!agent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
@@ -95,40 +293,7 @@ export async function getAgentHome(req, res) {
     Route.find({ agent_id: agent._id }).sort({ createdAt: 1 }).lean(),
   ])
 
-  let assignedCustomers = initialAssignedCustomers
-  // If this agent has no assigned customers, assign only unassigned customers from the same bank
-  if (assignedCustomers.length === 0) {
-    const unassignedFilter = {
-      bank_id: agent.bank_id,
-      $or: [{ agent_id: null }, { agent_id: { $exists: false } }],
-    }
-    const unassignedCustomers = await Customer.find(unassignedFilter)
-      .select('name shop_name account_no address phone location status is_approved approval_status pending_update')
-      .sort({ name: 1 })
-      .limit(10)
-      .lean()
-    if (unassignedCustomers.length > 0) {
-      const ids = unassignedCustomers.map((c) => c._id)
-      await Promise.all([
-        Customer.updateMany(
-          { _id: { $in: ids }, ...unassignedFilter },
-          { $set: { agent_id: agent._id } },
-        ),
-        Transaction.updateMany(
-          {
-            customer_id: { $in: ids },
-            $or: [{ agent_id: null }, { agent_id: { $exists: false } }],
-          },
-          { $set: { agent_id: agent._id } },
-        ),
-      ])
-      // Re-read: another agent may have claimed some of these customers first.
-      assignedCustomers = await Customer.find({ _id: { $in: ids }, agent_id: agent._id })
-        .select('name shop_name account_no address phone location status is_approved approval_status pending_update')
-        .sort({ name: 1 })
-        .lean()
-    }
-  }
+  const assignedCustomers = await claimUnassignedCustomers(agent, initialAssignedCustomers)
 
   const held = Math.max(sumBy(windowRows, 'D') - sumBy(windowRows, 'W'), 0)
   const limit = num(agent.cash_holding_limit)
@@ -139,9 +304,8 @@ export async function getAgentHome(req, res) {
   const payouts = sumBy(todayRows, 'W')
   const visited = new Set(todayDocs.filter((t) => t.transaction_status !== 'C').map((t) => String(t.customer_id?._id)))
 
-  // Get active customer schemes and latest balances per (customer, scheme)
   const customerIds = assignedCustomers.map((c) => c._id)
-  const [customerSchemes, latestTxs] = await Promise.all([
+  const [customerSchemes, latestTxs, custSchemeMonthMap] = await Promise.all([
     CustomerScheme.find({ customer_id: { $in: customerIds } }).populate('scheme_id').lean(),
     customerIds.length > 0
       ? Transaction.aggregate([
@@ -161,6 +325,7 @@ export async function getAgentHome(req, res) {
           },
         ]).allowDiskUse(true)
       : Promise.resolve([]),
+    monthCollectionsByScheme(customerIds),
   ])
 
   // Group customer schemes by customer_id
@@ -170,98 +335,11 @@ export async function getAgentHome(req, res) {
     if (!custSchemeGroup.has(cid)) custSchemeGroup.set(cid, [])
     custSchemeGroup.get(cid).push(cs)
   })
+  const { custSchemeBalanceMap, custBalanceMap } = indexLatestBalances(latestTxs)
 
-  // Balance per customer + scheme
-  const custSchemeBalanceMap = new Map()
-  const custBalanceMap = new Map()
-  latestTxs.forEach((row) => {
-    const cid = String(row._id.customer_id)
-    const sid = String(row._id.scheme_id)
-    const key = `${cid}_${sid}`
-    const bal = num(row.new_balance)
-    if (!custSchemeBalanceMap.has(key)) {
-      custSchemeBalanceMap.set(key, bal)
-    }
-    if (!custBalanceMap.has(cid)) {
-      custBalanceMap.set(cid, bal)
-    }
-  })
-
-  // Format transaction helper
-  const formatTxItem = (t) => {
-    if (!t) return null
-    return {
-      _id: String(t._id),
-      customerId: t.customer_id?._id ? String(t.customer_id._id) : (t.customer_id ? String(t.customer_id) : null),
-      customer: t.customer_id?.name || t.customer_id?.shop_name || null,
-      shopName: t.customer_id?.shop_name || '',
-      accountNo: t.customer_id?.account_no ?? null,
-      phone: t.customer_id?.phone || '',
-      address: t.customer_id?.address || '',
-      location: toLatLng(t.customer_id?.location),
-      scheme: t.scheme_id?.scheme_name ?? null,
-      type: t.transact_type,
-      mode: t.transact_mode || 'C',
-      amount: num(t.transact_amt),
-      receiptNo: t.receipt_no,
-      statusCode: t.transaction_status,
-      status:
-        t.transaction_status === 'A'
-          ? 'Completed'
-          : t.transaction_status === 'P'
-            ? 'Pending Cancellation'
-            : t.transaction_status === 'C'
-              ? 'Cancelled'
-              : 'Pending',
-      cancellationReason: t.cancellation_info?.cancellation_reason || null,
-      handedOver: t.handover_status === 'handed_over',
-      openingBalance:
-        t.balance_snapshot?.old_balance != null
-          ? Number(t.balance_snapshot.old_balance)
-          : (t.balance_snapshot?.opening_bal != null ? Number(t.balance_snapshot.opening_bal) : undefined),
-      newBalance:
-        t.balance_snapshot?.new_balance != null
-          ? Number(t.balance_snapshot.new_balance)
-          : undefined,
-      balance_snapshot: t.balance_snapshot || null,
-      at: t.collect_date,
-      transactTime: t.collect_date,
-      transactionTime: t.collect_date,
-      isCompleted: t.transaction_status === 'A',
-    }
-  }
-
-  // Calculate month-to-date collections per customer & scheme
-  const startOfMonth = new Date()
-  startOfMonth.setDate(1)
-  startOfMonth.setHours(0, 0, 0, 0)
-
-  const monthDepositAgg = await Transaction.aggregate([
-    {
-      $match: {
-        customer_id: { $in: assignedCustomers.map((c) => c._id) },
-        transact_type: 'D',
-        transaction_status: { $ne: 'C' },
-        collect_date: { $gte: startOfMonth },
-      },
-    },
-    {
-      $group: {
-        _id: { customer_id: '$customer_id', scheme_id: '$scheme_id' },
-        totalCollected: { $sum: { $toDouble: '$transact_amt' } },
-      },
-    },
-  ])
-
-  const custSchemeMonthMap = new Map()
-  monthDepositAgg.forEach((row) => {
-    const cid = String(row._id.customer_id)
-    const sid = String(row._id.scheme_id)
-    custSchemeMonthMap.set(`${cid}_${sid}`, row.totalCollected || 0)
-  })
-
-  const completedTxItems = todayDocs.map(formatTxItem)
-  const lastTransaction = todayDocs.length > 0 ? completedTxItems[0] : formatTxItem(latestOverallTxDoc)
+  const completedTxItems = todayDocs.map(formatHomeTransaction)
+  const lastTransaction = todayDocs.length > 0 ? completedTxItems[0] : formatHomeTransaction(latestOverallTxDoc)
+  const customerContext = { custSchemeGroup, custSchemeBalanceMap, custBalanceMap, custSchemeMonthMap, bankSchemes }
 
   res.json({
     agent: {
@@ -289,78 +367,9 @@ export async function getAgentHome(req, res) {
     lastTransaction,
     todayTransactions: completedTxItems,
     routes: agentRoutes.map(toRouteView),
-    customers: assignedCustomers.map((c) => {
-      const cid = String(c._id)
-      const schemesForCust = custSchemeGroup.get(cid) || []
-      const enrolledSchemes = schemesForCust
-        .filter((cs) => cs.scheme_id)
-        .map((cs) => {
-          const sId = String(cs.scheme_id._id || cs.scheme_id)
-          const sBal = custSchemeBalanceMap.get(`${cid}_${sId}`) ?? (cs.scheme_opening_amount != null ? num(cs.scheme_opening_amount) : null)
-          const defaultTarget = cs.scheme_id?.default_monthly_target != null ? num(cs.scheme_id.default_monthly_target) : null
-          const mTarget = cs.monthly_target != null ? num(cs.monthly_target) : defaultTarget
-          const mCollected = custSchemeMonthMap.get(`${cid}_${sId}`) ?? 0
-          const mPct = mTarget > 0 ? Math.min(Math.round((mCollected / mTarget) * 100), 100) : 0
-          return {
-            _id: sId,
-            schemeId: sId,
-            name: cs.scheme_id.scheme_name,
-            schemeName: cs.scheme_id.scheme_name,
-            description: cs.scheme_id.scheme_description,
-            permittedOperation: cs.scheme_id.permitted_operation || 'A',
-            receiptConfig: cs.scheme_id.receipt_config || null,
-            balance: sBal,
-            monthlyTarget: mTarget,
-            collectedMonth: mCollected,
-            targetPct: mPct,
-          }
-        })
-
-      // Primary scheme fallback
-      const fallbackTarget = bankSchemes[0]?.default_monthly_target != null ? num(bankSchemes[0].default_monthly_target) : null
-      const fallbackCollected = bankSchemes[0] ? (custSchemeMonthMap.get(`${cid}_${String(bankSchemes[0]._id)}`) ?? 0) : 0
-      const fallbackPct = fallbackTarget > 0 ? Math.min(Math.round((fallbackCollected / fallbackTarget) * 100), 100) : 0
-      const primaryScheme = enrolledSchemes[0] || (bankSchemes[0] ? {
-        _id: String(bankSchemes[0]._id),
-        schemeId: String(bankSchemes[0]._id),
-        name: bankSchemes[0].scheme_name,
-        schemeName: bankSchemes[0].scheme_name,
-        description: bankSchemes[0].scheme_description,
-        permittedOperation: bankSchemes[0].permitted_operation || 'A',
-        receiptConfig: bankSchemes[0].receipt_config || null,
-        balance: custBalanceMap.get(cid) ?? null,
-        monthlyTarget: fallbackTarget,
-        collectedMonth: fallbackCollected,
-        targetPct: fallbackPct,
-      } : null)
-
-      const bal = primaryScheme?.balance ?? (custBalanceMap.get(cid) ?? null)
-      const target = primaryScheme?.monthlyTarget ?? 0
-      const collectedMo = primaryScheme?.collectedMonth ?? 0
-      const targetPct = primaryScheme?.targetPct ?? (target > 0 ? Math.min(Math.round((collectedMo / target) * 100), 100) : 0)
-
-      return {
-        _id: cid,
-        name: c.name,
-        shopName: c.shop_name,
-        address: c.address,
-        location: toLatLng(c.location),
-        phone: c.phone,
-        accountNo: c.account_no ?? null,
-        balance: bal,
-        monthlyTarget: target,
-        collectedMonth: collectedMo,
-        targetPct,
-        schemeId: primaryScheme?.schemeId || null,
-        schemeName: primaryScheme?.schemeName || null,
-        receiptConfig: primaryScheme?.receiptConfig || null,
-        permittedOperation: primaryScheme?.permittedOperation || 'A',
-        enrolledSchemes: enrolledSchemes.length > 0 ? enrolledSchemes : (primaryScheme ? [primaryScheme] : []),
-        status: c.status || 'A',
-        approvalStatus: c.pending_update != null ? 'PENDING_UPDATE' : (c.approval_status || 'APPROVED'),
-        isApproved: c.status === 'A' || (c.is_approved === true && c.status !== 'P' && c.status !== 'I' && c.status !== 'R'),
-      }
-    }).sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })),
+    customers: assignedCustomers
+      .map((c) => buildCustomerView(c, customerContext))
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })),
     schemes: bankSchemes.map((s) => ({
       _id: String(s._id),
       name: s.scheme_name,
@@ -395,76 +404,195 @@ function formatAgentTransactionResponse(populated, overrides = {}) {
   }
 }
 
+const REPLAY_CONFLICT_MSG = 'Client transaction ID was already used for a different transaction.'
+
+// Checks the request fields. Returns the cleaned values, or an error message for the user.
+function parseTransactionInput(body) {
+  const { customerId, schemeId, amount, type = 'D', mode = 'C', clientTxId } = body ?? {}
+  const clientId = typeof clientTxId === 'string' && clientTxId.trim() ? clientTxId.trim() : null
+  if (clientId && clientId.length > 100) return { error: 'Invalid client transaction ID.' }
+  if (!customerId || !mongoose.isValidObjectId(customerId)) return { error: 'Valid customer ID is required.' }
+  if (schemeId && !mongoose.isValidObjectId(schemeId)) return { error: 'Valid scheme ID is required.' }
+  if (type !== 'D' && type !== 'W') return { error: 'Transaction type must be D (Deposit) or W (Withdrawal).' }
+  if (mode !== 'C' && mode !== 'T') return { error: 'Transaction mode must be C (Cash) or T (Transfer).' }
+  const rawAmount = Number(amount)
+  const transactAmount = Number.isFinite(rawAmount) ? roundMoney(rawAmount) : NaN
+  if (!Number.isFinite(transactAmount) || transactAmount <= 0) return { error: 'Valid positive amount is required.' }
+  return { input: { customerId, schemeId, type, mode, clientTxId: clientId, transactAmount } }
+}
+
+// A reused client id only counts as a replay when it matches this request's customer, type and amount.
+const isSameReplay = (doc, { customerId, type, transactAmount }) =>
+  String(doc.customer_id?._id ?? doc.customer_id) === String(customerId) &&
+  doc.transact_type === type &&
+  num(doc.transact_amt) === transactAmount
+
+// Allows up to 1-day backdating for offline entries. Rejects future dates and dates inside a confirmed handover.
+// Returns the time to record (now when none was sent), or an error message.
+async function resolveTransactionTime(agent, rawClientTime, now) {
+  if (rawClientTime == null || rawClientTime === '') return { txTime: now }
+  const parsed = new Date(rawClientTime)
+  if (isNaN(parsed.getTime())) return { error: 'Invalid transaction date.' }
+  if (parsed.getTime() > now.getTime() + 5 * 60 * 1000) return { error: 'Transaction date cannot be in the future.' }
+  if (parsed.getTime() < now.getTime() - DAY_MS) return { error: 'Transactions can only be backdated up to 1 day.' }
+  if (agent.last_handover_date) {
+    const lastHandoverMs = new Date(agent.last_handover_date).getTime()
+    let effectiveCutoffMs = lastHandoverMs
+    // When a handover was confirmed for today, last_handover_date is 23:59:59.999 of today;
+    // allow collections made after the latest handover's actual confirmed_at timestamp.
+    if (lastHandoverMs > now.getTime()) {
+      const latestHandover = await Handover.findOne({ agent_id: agent._id })
+        .sort({ confirmed_at: -1 })
+        .select('confirmed_at')
+        .lean()
+      effectiveCutoffMs = latestHandover?.confirmed_at
+        ? new Date(latestHandover.confirmed_at).getTime()
+        : lastHandoverMs
+    }
+    if (parsed.getTime() <= effectiveCutoffMs) {
+      return { error: 'Transaction date falls within an already confirmed handover period.' }
+    }
+  }
+  return { txTime: parsed }
+}
+
+// Bank approval status. Old records may have no status, so read it the way the bank screens do.
+// Returns the message to show when the customer cannot take entries, or null.
+function customerBlockMessage(customer) {
+  const status = customer.status ?? (customer.is_approved !== false ? 'A' : 'P')
+  if (status === 'A') return null
+  if (status === 'P' || customer.is_approved === false) {
+    return `Customer "${customer.name}" enrollment is pending bank approval. Transactions are enabled once approved by the bank.`
+  }
+  if (status === 'I') {
+    return `Customer "${customer.name}" is currently deactivated. Please contact the branch to reactivate account.`
+  }
+  if (status === 'R') return `Customer "${customer.name}" enrollment was rejected by the bank.`
+  return null
+}
+
+// Picks the scheme for this entry: the requested one (active, and enrolled when the customer has enrolments),
+// else the customer's first enrolled scheme, else any active scheme of the bank.
+async function resolveScheme(agent, schemeId, enrolledCustomerSchemes) {
+  if (schemeId) {
+    const activeScheme = await Scheme.findOne({ _id: schemeId, bank_id: agent.bank_id, status: 'A' }).lean()
+    if (!activeScheme) return { error: 'Selected scheme does not exist or is inactive.' }
+    if (enrolledCustomerSchemes.length > 0) {
+      const isEnrolled = enrolledCustomerSchemes.some((cs) => String(cs.scheme_id?._id || cs.scheme_id) === String(schemeId))
+      if (!isEnrolled) {
+        return {
+          error: `Customer is not enrolled in scheme '${activeScheme.scheme_name}'. Only customer's enrolled schemes are available for transactions.`,
+        }
+      }
+    }
+    return { finalSchemeId: schemeId, activeScheme }
+  }
+  if (enrolledCustomerSchemes.length > 0 && enrolledCustomerSchemes[0].scheme_id) {
+    const activeScheme = enrolledCustomerSchemes[0].scheme_id
+    return { finalSchemeId: activeScheme._id, activeScheme }
+  }
+  const activeScheme = await Scheme.findOne({ bank_id: agent.bank_id, status: 'A' }).lean()
+  if (!activeScheme) return { error: 'No active scheme found.' }
+  return { finalSchemeId: activeScheme._id, activeScheme }
+}
+
+// Runs inside the customer-and-scheme lock and transaction: reads the running balance, checks it, and writes the entry.
+async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enrolledCustomerSchemes, type, mode, transactAmount, txTime, clientTxId }) {
+  const lastTx = await Transaction.findOne({
+    customer_id: customerId,
+    scheme_id: finalSchemeId,
+    transaction_status: { $ne: 'C' },
+  })
+    .session(session)
+    .sort({ collect_date: -1, _id: -1 })
+    .lean()
+
+  // The running balance comes from the newest row, so an entry older than it would be left out of the balance.
+  if (lastTx && txTime < lastTx.collect_date) {
+    return {
+      errorStatus: HTTP_STATUS.BAD_REQUEST,
+      errorMessage: 'This entry is earlier than the latest entry for this customer and scheme.',
+    }
+  }
+
+  const { reset_opening_monthly: resetMonthly } = (await Scheme.findById(finalSchemeId).session(session).select('reset_opening_monthly').lean()) ?? {}
+
+  let openingBal = null
+  if (startsNewCycle(lastTx?.collect_date, txTime, resetMonthly)) {
+    openingBal = 0
+  } else if (lastTx && lastTx.balance_snapshot?.new_balance != null) {
+    openingBal = roundMoney(Number(lastTx.balance_snapshot.new_balance))
+  } else {
+    const custScheme = enrolledCustomerSchemes.find(
+      (cs) => String(cs.scheme_id?._id || cs.scheme_id) === String(finalSchemeId),
+    )
+    if (custScheme && custScheme.scheme_opening_amount != null) {
+      openingBal = roundMoney(Number(custScheme.scheme_opening_amount))
+    }
+  }
+
+  if (openingBal == null) {
+    return {
+      errorStatus: HTTP_STATUS.BAD_REQUEST,
+      errorMessage: 'No ledger balance on record for this scheme.',
+    }
+  }
+
+  // STRICT WITHDRAWAL BALANCE CHECK
+  if (type === 'W' && transactAmount > openingBal) {
+    return {
+      errorStatus: HTTP_STATUS.BAD_REQUEST,
+      errorMessage: `Withdrawal amount (₹${transactAmount.toLocaleString('en-IN')}) exceeds available ledger balance (₹${openingBal.toLocaleString('en-IN')}).`,
+    }
+  }
+
+  const newBalance =
+    type === 'D'
+      ? roundMoney(openingBal + transactAmount)
+      : Math.max(roundMoney(openingBal - transactAmount), 0)
+  const makeReceiptNo = () => `REC-${txTime.getFullYear()}-${crypto.randomBytes(8).toString('hex').toUpperCase()}`
+  const txPayload = {
+    bank_id: agent.bank_id,
+    customer_id: customerId,
+    agent_id: agent._id,
+    scheme_id: finalSchemeId,
+    transact_amt: transactAmount,
+    transact_type: type,
+    transaction_status: 'A',
+    transact_mode: mode,
+    balance_snapshot: {
+      opening_bal: openingBal,
+      new_balance: newBalance,
+    },
+    collect_date: txTime,
+    ...(clientTxId && { client_tx_id: clientTxId }),
+  }
+
+  // A concurrent request with the same client id may have committed while we waited for the lock.
+  if (clientTxId) {
+    const replay = await Transaction.findOne({ agent_id: agent._id, client_tx_id: clientTxId }).session(session)
+    if (replay) {
+      if (!isSameReplay(replay, { customerId, type, transactAmount })) {
+        return { errorStatus: HTTP_STATUS.CONFLICT, errorMessage: REPLAY_CONFLICT_MSG }
+      }
+      return { transaction: replay, openingBal, newBalance, idempotentHit: true }
+    }
+  }
+  const transaction = await Transaction.create({ ...txPayload, receipt_no: makeReceiptNo() }, { session })
+
+  return { transaction, openingBal, newBalance, idempotentHit: false }
+}
+
 export async function createAgentTransaction(req, res) {
   const agent = await Agent.findOne({ user_id: req.auth.sub })
   if (!agent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.AGENT.NO_PROFILE })
 
-  const { customerId, schemeId, amount, type = 'D', mode = 'C', clientTxId } = req.body ?? {}
-  const normalizedClientTxId = typeof clientTxId === 'string' && clientTxId.trim() ? clientTxId.trim() : null
-  if (normalizedClientTxId && normalizedClientTxId.length > 100) {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid client transaction ID.' })
-  }
-  if (!customerId || !mongoose.isValidObjectId(customerId)) {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid customer ID is required.' })
-  }
-  if (schemeId && !mongoose.isValidObjectId(schemeId)) {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid scheme ID is required.' })
-  }
-  if (type !== 'D' && type !== 'W') {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transaction type must be D (Deposit) or W (Withdrawal).' })
-  }
-  if (mode !== 'C' && mode !== 'T') {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transaction mode must be C (Cash) or T (Transfer).' })
-  }
+  const parsed = parseTransactionInput(req.body)
+  if (parsed.error) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: parsed.error })
+  const { customerId, schemeId, type, mode, clientTxId, transactAmount } = parsed.input
 
-  const rawAmount = Number(amount)
-  const transactAmount = Number.isFinite(rawAmount) ? roundMoney(rawAmount) : NaN
-  if (!Number.isFinite(transactAmount) || transactAmount <= 0) {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid positive amount is required.' })
-  }
-
-  const REPLAY_CONFLICT_MSG = 'Client transaction ID was already used for a different transaction.'
-  // A reused clientTxId only counts as a replay when it matches this request's customer, type and amount.
-  const isSameReplay = (doc) =>
-    String(doc.customer_id?._id ?? doc.customer_id) === String(customerId) &&
-    doc.transact_type === type &&
-    num(doc.transact_amt) === transactAmount
-
-  // Allow up to 1-day backdating for offline entries; reject future dates and already-handed-over dates.
-  const rawClientTime = req.body?.transactTime ?? req.body?.transactionTime ?? req.body?.time
-  const now = new Date()
-  let txTime = now
-  if (rawClientTime != null && rawClientTime !== '') {
-    const parsed = new Date(rawClientTime)
-    if (isNaN(parsed.getTime())) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid transaction date.' })
-    }
-    if (parsed.getTime() > now.getTime() + 5 * 60 * 1000) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transaction date cannot be in the future.' })
-    }
-    if (parsed.getTime() < now.getTime() - DAY_MS) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transactions can only be backdated up to 1 day.' })
-    }
-    if (agent.last_handover_date) {
-      const lastHandoverMs = new Date(agent.last_handover_date).getTime()
-      let effectiveCutoffMs = lastHandoverMs
-      // When a handover was confirmed for today, last_handover_date is 23:59:59.999 of today;
-      // allow collections made after the latest handover's actual confirmed_at timestamp.
-      if (lastHandoverMs > now.getTime()) {
-        const latestHandover = await Handover.findOne({ agent_id: agent._id })
-          .sort({ confirmed_at: -1 })
-          .select('confirmed_at')
-          .lean()
-        effectiveCutoffMs = latestHandover?.confirmed_at
-          ? new Date(latestHandover.confirmed_at).getTime()
-          : lastHandoverMs
-      }
-      if (parsed.getTime() <= effectiveCutoffMs) {
-        return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Transaction date falls within an already confirmed handover period.' })
-      }
-    }
-    txTime = parsed
-  }
+  const timed = await resolveTransactionTime(agent, req.body?.transactTime ?? req.body?.transactionTime ?? req.body?.time, new Date())
+  if (timed.error) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: timed.error })
 
   // Verify customer belongs to this agent
   const customer = await Customer.findOne({ _id: customerId, agent_id: agent._id })
@@ -472,16 +600,18 @@ export async function createAgentTransaction(req, res) {
     return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found or not assigned to you.' })
   }
 
-  if (normalizedClientTxId) {
+  if (clientTxId) {
     const existing = await Transaction.findOne({
       agent_id: agent._id,
-      client_tx_id: normalizedClientTxId,
+      client_tx_id: clientTxId,
     })
       .populate('customer_id', 'name shop_name account_no phone address')
       .populate('scheme_id', 'scheme_name scheme_description receipt_config')
       .lean()
     if (existing) {
-      if (!isSameReplay(existing)) return res.status(HTTP_STATUS.CONFLICT).json({ message: REPLAY_CONFLICT_MSG })
+      if (!isSameReplay(existing, { customerId, type, transactAmount })) {
+        return res.status(HTTP_STATUS.CONFLICT).json({ message: REPLAY_CONFLICT_MSG })
+      }
       return res.status(HTTP_STATUS.OK).json({
         message: 'Transaction already recorded.',
         idempotent: true,
@@ -490,53 +620,13 @@ export async function createAgentTransaction(req, res) {
     }
   }
 
-  // Check customer status and bank approval. Old records may have no status, so read it the way the bank screens do.
-  const status = customer.status ?? (customer.is_approved !== false ? 'A' : 'P')
-  if (status !== 'A') {
-    if (status === 'P' || customer.is_approved === false) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({
-        message: `Customer "${customer.name}" enrollment is pending bank approval. Transactions are enabled once approved by the bank.`,
-      })
-    }
-    if (status === 'I') {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({
-        message: `Customer "${customer.name}" is currently deactivated. Please contact the branch to reactivate account.`,
-      })
-    }
-    if (status === 'R') {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({
-        message: `Customer "${customer.name}" enrollment was rejected by the bank.`,
-      })
-    }
-  }
-
-  // Scheme verification: verify customer is enrolled in this scheme and scheme belongs to agent's bank
-  let finalSchemeId = schemeId
-  let activeScheme
+  const blocked = customerBlockMessage(customer)
+  if (blocked) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: blocked })
 
   const enrolledCustomerSchemes = await CustomerScheme.find({ customer_id: customerId }).populate('scheme_id').lean()
-
-  if (finalSchemeId) {
-    activeScheme = await Scheme.findOne({ _id: finalSchemeId, bank_id: agent.bank_id, status: 'A' }).lean()
-    if (!activeScheme) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Selected scheme does not exist or is inactive.' })
-    if (enrolledCustomerSchemes.length > 0) {
-      const isEnrolled = enrolledCustomerSchemes.some((cs) => String(cs.scheme_id?._id || cs.scheme_id) === String(finalSchemeId))
-      if (!isEnrolled) {
-        return res.status(HTTP_STATUS.BAD_REQUEST).json({
-          message: `Customer is not enrolled in scheme '${activeScheme.scheme_name}'. Only customer's enrolled schemes are available for transactions.`,
-        })
-      }
-    }
-  } else {
-    if (enrolledCustomerSchemes.length > 0 && enrolledCustomerSchemes[0].scheme_id) {
-      activeScheme = enrolledCustomerSchemes[0].scheme_id
-      finalSchemeId = activeScheme._id
-    } else {
-      activeScheme = await Scheme.findOne({ bank_id: agent.bank_id, status: 'A' }).lean()
-      if (!activeScheme) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'No active scheme found.' })
-      finalSchemeId = activeScheme._id
-    }
-  }
+  const scheme = await resolveScheme(agent, schemeId, enrolledCustomerSchemes)
+  if (scheme.error) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: scheme.error })
+  const { finalSchemeId, activeScheme } = scheme
 
   if (type === 'W' && activeScheme && activeScheme.permitted_operation === 'S') {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({
@@ -544,96 +634,17 @@ export async function createAgentTransaction(req, res) {
     })
   }
 
-  const result = await withTxLock(`${customerId}_${finalSchemeId}`, async (holdsLease) => {
-    const lastTx = await Transaction.findOne({
-      customer_id: customerId,
-      scheme_id: finalSchemeId,
-      transaction_status: { $ne: 'C' },
-    })
-      .sort({ collect_date: -1, _id: -1 })
-      .lean()
-
-    // The running balance comes from the newest row, so an entry older than it would be left out of the balance.
-    if (lastTx && txTime < lastTx.collect_date) {
-      return {
-        errorStatus: HTTP_STATUS.BAD_REQUEST,
-        errorMessage: 'This entry is earlier than the latest entry for this customer and scheme.',
-      }
-    }
-
-    const { reset_opening_monthly: resetMonthly } = (await Scheme.findById(finalSchemeId).select('reset_opening_monthly').lean()) ?? {}
-
-    let openingBal = null
-    if (startsNewCycle(lastTx?.collect_date, txTime, resetMonthly)) {
-      openingBal = 0
-    } else if (lastTx && lastTx.balance_snapshot?.new_balance != null) {
-      openingBal = roundMoney(Number(lastTx.balance_snapshot.new_balance))
-    } else {
-      const custScheme = enrolledCustomerSchemes.find(
-        (cs) => String(cs.scheme_id?._id || cs.scheme_id) === String(finalSchemeId),
-      )
-      if (custScheme && custScheme.scheme_opening_amount != null) {
-        openingBal = roundMoney(Number(custScheme.scheme_opening_amount))
-      }
-    }
-
-    if (openingBal == null) {
-      return {
-        errorStatus: HTTP_STATUS.BAD_REQUEST,
-        errorMessage: 'No ledger balance on record for this scheme.',
-      }
-    }
-
-    // STRICT WITHDRAWAL BALANCE CHECK
-    if (type === 'W' && transactAmount > openingBal) {
-      return {
-        errorStatus: HTTP_STATUS.BAD_REQUEST,
-        errorMessage: `Withdrawal amount (₹${transactAmount.toLocaleString('en-IN')}) exceeds available ledger balance (₹${openingBal.toLocaleString('en-IN')}).`,
-      }
-    }
-
-    const newBalance =
-      type === 'D'
-        ? roundMoney(openingBal + transactAmount)
-        : Math.max(roundMoney(openingBal - transactAmount), 0)
-    const makeReceiptNo = () => `REC-${txTime.getFullYear()}-${crypto.randomBytes(8).toString('hex').toUpperCase()}`
-    const txPayload = {
-      bank_id: agent.bank_id,
-      customer_id: customerId,
-      agent_id: agent._id,
-      scheme_id: finalSchemeId,
-      transact_amt: transactAmount,
-      transact_type: type,
-      transaction_status: 'A',
-      transact_mode: mode,
-      balance_snapshot: {
-        opening_bal: openingBal,
-        new_balance: newBalance,
-      },
-      collect_date: txTime,
-      ...(normalizedClientTxId && { client_tx_id: normalizedClientTxId }),
-    }
-
-    if (!holdsLease()) throw new Error('Transaction lock was lost before the write; nothing was saved.')
-    let transaction
-    let idempotentHit = false
-    try {
-      transaction = await Transaction.create({ ...txPayload, receipt_no: makeReceiptNo() })
-    } catch (err) {
-      if (err?.code === 11000 && (err?.keyPattern?.client_tx_id || String(err?.message || '').includes('client_tx_id'))) {
-        transaction = await Transaction.findOne({ agent_id: agent._id, client_tx_id: normalizedClientTxId })
-        if (!transaction) throw err
-        if (!isSameReplay(transaction)) return { errorStatus: HTTP_STATUS.CONFLICT, errorMessage: REPLAY_CONFLICT_MSG }
-        idempotentHit = true
-      } else if (err?.code === 11000 && (err?.keyPattern?.receipt_no || String(err?.message || '').includes('receipt_no'))) {
-        transaction = await Transaction.create({ ...txPayload, receipt_no: makeReceiptNo() })
-      } else {
-        throw err
-      }
-    }
-
-    return { transaction, openingBal, newBalance, idempotentHit }
-  })
+  const result = await withTxLock(`${customerId}_${finalSchemeId}`, (session) => postLedgerEntry(session, {
+    agent,
+    customerId,
+    finalSchemeId,
+    enrolledCustomerSchemes,
+    type,
+    mode,
+    transactAmount,
+    txTime: timed.txTime,
+    clientTxId,
+  }))
 
   if (result.errorStatus) {
     return res.status(result.errorStatus).json({ message: result.errorMessage })

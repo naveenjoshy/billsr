@@ -73,6 +73,7 @@ Billsr is a financial operations platform engineered for banks, co-operative cre
 - **Node.js**: v18.0.0 or higher
 - **npm**: v9.0.0 or higher
 - **MongoDB**: MongoDB 5.2 or later (the agent list uses `$topN`). A running local MongoDB instance or MongoDB Atlas connection URI
+  - Money writes use multi-document transactions, which only work on a **replica set**. A local server must be started with a replica set name (for example `mongod --replSet rs0`, then run `rs.initiate()` once in `mongosh`). Atlas clusters are already replica sets.
 
 ### 1. Installation
 
@@ -109,6 +110,8 @@ JWT_SECRET=your_super_secret_jwt_key_here
 JWT_REFRESH_SECRET=your_super_secret_refresh_jwt_key_here
 OTP_SECRET=your_separate_secret_for_email_otp_here
 ```
+
+> **Note:** Keep `NODE_ENV=development` for local work. The API docs at `/api/docs` and request logs are off unless it is set, and `JWT_REFRESH_SECRET` is required when `NODE_ENV=production`.
 
 > **Note:** The Vite frontend development server proxies `/api` requests to `http://localhost:3000` by default (defined in `vite.config.js`).
 
@@ -219,6 +222,7 @@ npm run test:coverage # run with a coverage report in backend/coverage
 ```
 
 - Unit tests mock the Mongoose models, so no database is needed.
+- `tests/realDb.test.js` runs against a real MongoDB replica set started by `mongodb-memory-server`. The first run downloads a `mongod` binary. To use a local one instead, set `MONGOMS_SYSTEM_BINARY=/path/to/mongod`.
 - `tests/api.supertest.test.js` builds the app with `createApp()` from `backend/app.js` and calls it with Supertest. It needs no running server or database.
 - Swagger UI for the API is at `/api/docs` only when `NODE_ENV=development`.
 

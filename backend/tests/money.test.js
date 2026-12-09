@@ -25,7 +25,13 @@ function stubDistributedTxLock() {
     configurable: true,
   })
   jest.spyOn(TxLock, 'findOneAndUpdate').mockImplementation(async () => ({}))
+  jest.spyOn(TxLock, 'updateOne').mockImplementation(async () => ({ matchedCount: 1 }))
   jest.spyOn(TxLock, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
+  // Transactions need a real replica set; the unit tests only check the callback runs with the session.
+  jest.spyOn(mongoose, 'startSession').mockImplementation(async () => ({
+    withTransaction: async (fn) => fn(),
+    endSession: async () => {},
+  }))
 }
 
 function restoreDistributedTxLock() {
@@ -384,13 +390,13 @@ describe('createAgentTransaction withdrawal limit check', () => {
     assert.equal(createMock.mock.calls.length, 0)
   })
 
-  it('rejects a duplicate-key race whose existing transaction has a different amount', async () => {
+  it('rejects a client id that another request committed while this one waited for the lock', async () => {
     stubActiveContext({ lastBalance: 500 })
     let clientLookups = 0
     jest.spyOn(Transaction, 'findOne').mockImplementation((query) => {
       if (!query?.client_tx_id) return makeChainableQuery(null)
       clientLookups += 1
-      // First lookup (early replay check) finds nothing; the lookup after the duplicate-key error finds the other request's row.
+      // First lookup (before the lock) finds nothing; the lookup inside the lock finds the other request's row.
       return makeChainableQuery(clientLookups === 1 ? null : {
         _id: new mongoose.Types.ObjectId(),
         customer_id: ids.customerId,
@@ -398,12 +404,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
         transact_type: 'D',
       })
     })
-    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async () => {
-      const err = new Error('E11000 duplicate key error collection: transactions index: client_tx_id')
-      err.code = 11000
-      err.keyPattern = { client_tx_id: 1 }
-      throw err
-    })
+    const createMock = jest.spyOn(Transaction, 'create')
 
     const res = createMockRes()
     await createAgentTransaction({
@@ -412,7 +413,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
     }, res)
 
     assert.equal(res.statusCode, 409)
-    assert.equal(createMock.mock.calls.length, 1)
+    assert.equal(createMock.mock.calls.length, 0)
     assert.equal(res.body.transaction, undefined)
   })
 
@@ -480,6 +481,7 @@ describe('confirmHandover idempotent re-run', () => {
       user_id: userId,
       last_handover_date: new Date('2026-01-03T23:59:59.999Z'),
       audit_trail: {},
+      $session() {},
       async save() {},
     }
 
@@ -519,6 +521,7 @@ describe('confirmHandover idempotent re-run', () => {
       user_id: userId,
       last_handover_date: new Date('2026-01-01T23:59:59.999Z'),
       audit_trail: {},
+      $session() {},
       async save() {
         agentSaved = true
       },
@@ -575,6 +578,7 @@ describe('confirmHandover idempotent re-run', () => {
       user_id: userId,
       last_handover_date: null,
       audit_trail: {},
+      $session() {},
       async save() {},
     }
 
@@ -727,7 +731,7 @@ describe('cancelTransaction rollback', () => {
   beforeEach(() => stubDistributedTxLock())
   afterEach(() => restoreDistributedTxLock())
 
-  it('puts the entry back to pending when balance recalculation fails', async () => {
+  it('leaves the entry unchanged when balance recalculation fails', async () => {
     const userId = new mongoose.Types.ObjectId().toString()
     const bankId = new mongoose.Types.ObjectId()
     const customerId = new mongoose.Types.ObjectId()
@@ -760,11 +764,8 @@ describe('cancelTransaction rollback', () => {
     await cancelTransaction({ auth: { sub: userId }, params: { id: t1Id.toString() }, body: { reason: 'Wrong entry' } }, res)
 
     assert.equal(res.statusCode, 500)
-    assert.equal(revertMock.mock.calls.length, 1)
-    assert.deepEqual(revertMock.mock.calls[0][0], { _id: t1Id })
-    assert.deepEqual(revertMock.mock.calls[0][1], {
-      $set: { transaction_status: 'P', 'cancellation_info.reviewed_by': null },
-    })
+    // The failure aborts the whole transaction, so no separate revert write is needed.
+    assert.equal(revertMock.mock.calls.length, 0)
     assert.equal(auditMock.mock.calls.length, 0)
   })
 })
@@ -780,15 +781,16 @@ describe('requestTransactionCancellation handover lock', () => {
     let saved = false
 
     jest.spyOn(Agent, 'findOne').mockImplementation(async () => ({ _id: agentId, bank_id: new mongoose.Types.ObjectId(), user_id: userId }))
-    jest.spyOn(Transaction, 'findOne').mockImplementation(async () => ({
+    jest.spyOn(Transaction, 'findOne').mockImplementation(() => ({ session: async () => ({
       _id: transactionId,
       receipt_no: 'R1',
       transaction_status: 'A',
       handover_status: 'pending',
+      $session() {},
       async save() {
         saved = true
       },
-    }))
+    }) }))
     jest.spyOn(AuditLog, 'create').mockImplementation(async () => ({}))
 
     const req = { auth: { sub: userId }, params: { id: transactionId.toString() }, body: { reason: 'wrong amount' } }
