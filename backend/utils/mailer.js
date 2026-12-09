@@ -103,7 +103,7 @@ export async function sendOnboardingConfirmationEmail({
   organizationName,
 }) {
   if (!to) return { skipped: true }
-  const appUrl = process.env.APP_URL || 'https://billsr.neo-soft.in/'
+  const appUrl = process.env.APP_URL || 'http://localhost:5173/'
   const hasCredentials = Boolean(userID && temporaryPassword)
 
   const mailer = getTransporter()

@@ -32,6 +32,8 @@ const TransactionSchema = new mongoose.Schema({
 // Compound indexes for rapid high-volume ledger queries and reports
 TransactionSchema.index({ agent_id: 1, collect_date: -1 });
 TransactionSchema.index({ customer_id: 1, collect_date: -1 });
+// Newest entry per customer and scheme (agent home balances); keeps that query from sorting all history in memory.
+TransactionSchema.index({ customer_id: 1, scheme_id: 1, collect_date: -1, _id: -1 });
 TransactionSchema.index({ bank_id: 1, collect_date: -1 });
 TransactionSchema.index({ bank_id: 1, transaction_status: 1, collect_date: -1 });
 TransactionSchema.index({ agent_id: 1, transaction_status: 1 });

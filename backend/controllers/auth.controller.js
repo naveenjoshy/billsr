@@ -195,7 +195,7 @@ async function loadRoleDetails(user) {
   return {}
 }
 
-export function passwordStrengthError(password) {
+function passwordStrengthError(password) {
   if (typeof password !== 'string') return 'Password is required.'
   if (password.length < 8) return 'Password must be at least 8 characters.'
   if (Buffer.byteLength(password, 'utf8') > 72) return 'Password must be at most 72 bytes.'

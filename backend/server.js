@@ -20,6 +20,10 @@ if (!process.env.JWT_SECRET) {
 if (!process.env.OTP_SECRET) {
   throw new Error('OTP_SECRET environment variable is required');
 }
+// Production emails must link to the real site, so APP_URL cannot fall back to a local default.
+if (process.env.NODE_ENV === 'production' && !process.env.APP_URL) {
+  throw new Error('APP_URL environment variable is required in production');
+}
 // Production needs its own refresh secret; the derived fallback is for local development only.
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_REFRESH_SECRET) {
   throw new Error('JWT_REFRESH_SECRET environment variable is required in production');

@@ -5,7 +5,7 @@ const OUTBOX_STORE = 'outbox'
 const ACTIVE_KEY_STORAGE = 'billsr:lastAgentUserKey'
 export const OUTBOX_UPDATED_EVENT = 'agent:outbox-updated'
 
-export function getOfflineUserKey(user) {
+function getOfflineUserKey(user) {
   if (typeof user === 'string' && user.trim()) return user.trim()
   const key = user?._id || user?.id || user?.userID
   if (key) {
@@ -157,7 +157,7 @@ export async function removeOfflineTransaction(clientTxId) {
   }
 }
 
-export async function updateOfflineTransaction(clientTxId, patch) {
+async function updateOfflineTransaction(clientTxId, patch) {
   try {
     const db = await openOfflineDb()
     await new Promise((resolve, reject) => {

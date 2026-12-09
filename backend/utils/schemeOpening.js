@@ -5,7 +5,7 @@ import { Transaction } from '../models/Transaction.js'
 export const roundMoney = (value) => Math.round(Number(value) * 100) / 100
 
 /** Month an entry belongs to, in local time, e.g. "2026-12". */
-export const monthKey = (date) => {
+const monthKey = (date) => {
   const d = new Date(date)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }

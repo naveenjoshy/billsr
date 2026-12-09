@@ -27,7 +27,7 @@ Billsr is a financial operations platform engineered for banks, co-operative cre
 | Layer | Technologies |
 | :--- | :--- |
 | **Frontend** | React 19, Vite, Vanilla CSS Design System, Responsive Modals |
-| **Backend** | Node.js (ES Modules), Express 5, Mongoose 8, Morgan, CORS |
+| **Backend** | Node.js (ES Modules), Express 5, Mongoose 9, Morgan, CORS |
 | **Database** | MongoDB (Local or MongoDB Atlas) |
 | **Security** | JWT (Access Tokens + httpOnly Refresh Cookies), bcryptjs, express-rate-limit |
 | **Monorepo** | npm Workspaces, Concurrently |

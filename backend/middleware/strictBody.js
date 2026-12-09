@@ -7,7 +7,7 @@ const PASSWORD_KEYS = new Set(['password', 'newPassword', 'confirmPassword', 'cu
 const isPlainObject = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
-export function sanitizeDeep(value, keyName = '') {
+function sanitizeDeep(value, keyName = '') {
   if (typeof value === 'string') {
     return PASSWORD_KEYS.has(keyName) ? value : sanitizeText(value)
   }

@@ -135,8 +135,3 @@ export const put = (path, body, options = {}) =>
     ...options,
   })
 
-export const del = (path, options = {}) =>
-  request(path, {
-    method: 'DELETE',
-    ...options,
-  })

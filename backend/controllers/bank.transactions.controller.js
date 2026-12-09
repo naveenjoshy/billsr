@@ -331,27 +331,10 @@ export async function approveTransaction(req, res) {
   }
 }
 
-async function recalculateLaterBalances(cancelledTx, session) {
-  const custId = cancelledTx.customer_id?._id || cancelledTx.customer_id
-  const schId = cancelledTx.scheme_id?._id || cancelledTx.scheme_id
-  if (!custId || !schId || !cancelledTx.collect_date) return
+const BALANCE_WRITE_BATCH = 500
 
-  const laterTxs = await Transaction.find({
-    customer_id: custId,
-    scheme_id: schId,
-    transaction_status: { $ne: 'C' },
-    $or: [
-      { collect_date: { $gt: cancelledTx.collect_date } },
-      { collect_date: cancelledTx.collect_date, _id: { $gt: cancelledTx._id } },
-    ],
-  })
-    .session(session)
-    .sort({ collect_date: 1, _id: 1 })
-    .select('_id transact_type transact_amt collect_date')
-    .lean()
-
-  if (laterTxs.length === 0) return
-
+// The running balance just before the cancelled entry, and the scheme rule that resets it each month.
+async function priorBalanceState(custId, schId, cancelledTx, session) {
   const priorTx = await Transaction.findOne({
     customer_id: custId,
     scheme_id: schId,
@@ -367,9 +350,8 @@ async function recalculateLaterBalances(cancelledTx, session) {
     .lean()
 
   const scheme = await Scheme.findById(schId).session(session).select('reset_opening_monthly').lean()
-  const resetMonthly = scheme?.reset_opening_monthly
 
-  let runningBal = 0
+  let runningBal
   if (priorTx && priorTx.balance_snapshot?.new_balance != null) {
     runningBal = roundMoney(num(priorTx.balance_snapshot.new_balance))
   } else {
@@ -379,22 +361,53 @@ async function recalculateLaterBalances(cancelledTx, session) {
       .lean()
     runningBal = custScheme?.scheme_opening_amount != null ? roundMoney(num(custScheme.scheme_opening_amount)) : 0
   }
+  return { runningBal, prevDate: priorTx?.collect_date, resetMonthly: scheme?.reset_opening_monthly }
+}
 
-  let prevDate = priorTx?.collect_date
-  const ops = laterTxs.map((tx) => {
-    const openingBal = startsNewCycle(prevDate, tx.collect_date, resetMonthly) ? 0 : runningBal
+async function recalculateLaterBalances(cancelledTx, session) {
+  const custId = cancelledTx.customer_id?._id || cancelledTx.customer_id
+  const schId = cancelledTx.scheme_id?._id || cancelledTx.scheme_id
+  if (!custId || !schId || !cancelledTx.collect_date) return
+
+  // Entries are streamed and written in batches, so a long history never sits in memory or in one huge write.
+  const laterTxs = Transaction.find({
+    customer_id: custId,
+    scheme_id: schId,
+    transaction_status: { $ne: 'C' },
+    $or: [
+      { collect_date: { $gt: cancelledTx.collect_date } },
+      { collect_date: cancelledTx.collect_date, _id: { $gt: cancelledTx._id } },
+    ],
+  })
+    .session(session)
+    .sort({ collect_date: 1, _id: 1 })
+    .select('_id transact_type transact_amt collect_date')
+    .lean()
+    .cursor()
+
+  let state = null
+  let ops = []
+  const flush = async () => {
+    if (ops.length === 0) return
+    await Transaction.bulkWrite(ops, { session })
+    ops = []
+  }
+
+  for await (const tx of laterTxs) {
+    state ??= await priorBalanceState(custId, schId, cancelledTx, session)
+    const openingBal = startsNewCycle(state.prevDate, tx.collect_date, state.resetMonthly) ? 0 : state.runningBal
     const newBalance = applyEntry(openingBal, tx)
-    runningBal = newBalance
-    prevDate = tx.collect_date
-    return {
+    state.runningBal = newBalance
+    state.prevDate = tx.collect_date
+    ops.push({
       updateOne: {
         filter: { _id: tx._id },
         update: { $set: { 'balance_snapshot.opening_bal': openingBal, 'balance_snapshot.new_balance': newBalance } },
       },
-    }
-  })
-
-  await Transaction.bulkWrite(ops, { session })
+    })
+    if (ops.length >= BALANCE_WRITE_BATCH) await flush()
+  }
+  await flush()
 }
 
 export async function cancelTransaction(req, res) {

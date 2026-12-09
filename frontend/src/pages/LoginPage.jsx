@@ -1,5 +1,6 @@
 // src/pages/LoginPage.jsx
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { clearAgentSnapshots } from '../utils/offlineCollections';
 import LoginForm from '../components/LoginForm';
 import LegalNotice from '../components/LegalNotice';
 import PasswordResetForm from '../components/PasswordResetForm';
@@ -58,6 +59,11 @@ export default function LoginPage({
     }
     onAuthenticated(user);
   };
+
+  // A session that expired quietly never goes through logout, so drop the offline customer copy here.
+  useEffect(() => {
+    clearAgentSnapshots();
+  }, []);
 
   const cancelFirstLogin = async () => {
     await logoutUser().catch(() => {});

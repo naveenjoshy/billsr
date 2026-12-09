@@ -34,41 +34,6 @@ const toRouteView = (route) => ({
   customerIds: (route.customer_ids || []).map(String),
 })
 
-// Gives this agent the bank's unassigned customers (up to 10) when the agent has none yet. Returns the agent's customers.
-async function claimUnassignedCustomers(agent, assignedCustomers) {
-  if (assignedCustomers.length > 0) return assignedCustomers
-  const unassignedFilter = {
-    bank_id: agent.bank_id,
-    $or: [{ agent_id: null }, { agent_id: { $exists: false } }],
-  }
-  const unassignedCustomers = await Customer.find(unassignedFilter)
-    .select('name shop_name account_no address phone location status is_approved approval_status pending_update')
-    .sort({ name: 1 })
-    .limit(10)
-    .lean()
-  if (unassignedCustomers.length === 0) return assignedCustomers
-
-  const ids = unassignedCustomers.map((c) => c._id)
-  await Promise.all([
-    Customer.updateMany(
-      { _id: { $in: ids }, ...unassignedFilter },
-      { $set: { agent_id: agent._id } },
-    ),
-    Transaction.updateMany(
-      {
-        customer_id: { $in: ids },
-        $or: [{ agent_id: null }, { agent_id: { $exists: false } }],
-      },
-      { $set: { agent_id: agent._id } },
-    ),
-  ])
-  // Re-read: another agent may have claimed some of these customers first.
-  return Customer.find({ _id: { $in: ids }, agent_id: agent._id })
-    .select('name shop_name account_no address phone location status is_approved approval_status pending_update')
-    .sort({ name: 1 })
-    .lean()
-}
-
 function formatHomeTransaction(t) {
   if (!t) return null
   return {
@@ -250,7 +215,7 @@ export async function getAgentHome(req, res) {
     todayRows,
     todayDocs,
     latestOverallTxDoc,
-    initialAssignedCustomers,
+    assignedCustomers,
     bankSchemes,
     agentRoutes,
   ] = await Promise.all([
@@ -293,7 +258,6 @@ export async function getAgentHome(req, res) {
     Route.find({ agent_id: agent._id }).sort({ createdAt: 1 }).lean(),
   ])
 
-  const assignedCustomers = await claimUnassignedCustomers(agent, initialAssignedCustomers)
 
   const held = Math.max(sumBy(windowRows, 'D') - sumBy(windowRows, 'W'), 0)
   const limit = num(agent.cash_holding_limit)
@@ -316,7 +280,7 @@ export async function getAgentHome(req, res) {
               'balance_snapshot.new_balance': { $ne: null },
             },
           },
-          { $sort: { collect_date: -1, _id: -1 } },
+          { $sort: { customer_id: 1, scheme_id: 1, collect_date: -1, _id: -1 } },
           {
             $group: {
               _id: { customer_id: '$customer_id', scheme_id: '$scheme_id' },
@@ -634,17 +598,25 @@ export async function createAgentTransaction(req, res) {
     })
   }
 
-  const result = await withTxLock(`${customerId}_${finalSchemeId}`, (session) => postLedgerEntry(session, {
-    agent,
-    customerId,
-    finalSchemeId,
-    enrolledCustomerSchemes,
-    type,
-    mode,
-    transactAmount,
-    txTime: timed.txTime,
-    clientTxId,
-  }))
+  // The handover lock is taken first, so a handover confirm either finishes before this entry is checked
+  // against its cutoff, or waits until the entry is saved. The cutoff is checked again with a fresh read.
+  const rawTime = req.body?.transactTime ?? req.body?.transactionTime ?? req.body?.time
+  const result = await withTxLock(`handover_${agent._id}`, async () => {
+    const fresh = await Agent.findById(agent._id).select('last_handover_date').lean()
+    const checked = await resolveTransactionTime({ ...agent, ...fresh }, rawTime, new Date())
+    if (checked.error) return { errorStatus: HTTP_STATUS.BAD_REQUEST, errorMessage: checked.error }
+    return withTxLock(`${customerId}_${finalSchemeId}`, (session) => postLedgerEntry(session, {
+      agent,
+      customerId,
+      finalSchemeId,
+      enrolledCustomerSchemes,
+      type,
+      mode,
+      transactAmount,
+      txTime: checked.txTime,
+      clientTxId,
+    }))
+  })
 
   if (result.errorStatus) {
     return res.status(result.errorStatus).json({ message: result.errorMessage })

@@ -52,7 +52,7 @@ export async function uploadImage(purpose, buffer) {
 }
 
 // Returns a short-lived read URL for a stored key, or null when there is no image.
-export async function getImageUrl(key) {
+async function getImageUrl(key) {
   if (!key) return null
   return getSignedUrl(getClient(), new GetObjectCommand({ Bucket: bucket(), Key: key }), {
     expiresIn: SIGNED_URL_TTL_SECONDS,
@@ -65,7 +65,7 @@ export async function getPhotoUrl(purpose, value) {
   return getImageUrl(value)
 }
 
-export async function deleteImage(key) {
+async function deleteImage(key) {
   if (!key || !bucket()) return
   try {
     await getClient().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }))

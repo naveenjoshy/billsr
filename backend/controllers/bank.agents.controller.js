@@ -70,29 +70,15 @@ async function loadAgentActivity(bank, agentIds, activeStart, activeEnd) {
       { $match: { agent_id: { $in: agentIds } } },
       { $group: { _id: '$agent_id', count: { $sum: 1 } } },
     ]),
-    Transaction.aggregate([
-      { $match: { bank_id: bank._id, agent_id: { $in: agentIds } } },
-      {
-        $group: {
-          _id: '$agent_id',
-          txs: {
-            $topN: {
-              n: 4,
-              sortBy: { collect_date: -1, _id: -1 },
-              output: {
-                _id: '$_id',
-                receipt_no: '$receipt_no',
-                transact_type: '$transact_type',
-                transaction_status: '$transaction_status',
-                transact_amt: '$transact_amt',
-                customer_id: '$customer_id',
-                collect_date: '$collect_date',
-              },
-            },
-          },
-        },
-      },
-    ]),
+    // Newest four entries per agent, each read through the agent_id and collect_date index.
+    Promise.all(agentIds.map(async (agentId) => ({
+      _id: agentId,
+      txs: await Transaction.find({ bank_id: bank._id, agent_id: agentId })
+        .sort({ collect_date: -1, _id: -1 })
+        .limit(4)
+        .select('receipt_no transact_type transaction_status transact_amt customer_id collect_date')
+        .lean(),
+    }))),
   ])
 
   const todayByAgent = new Map()

@@ -1,6 +1,6 @@
 import { request } from './apiClient'
 
-export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
 
 // Client-side pre-check only; the server re-validates type and size.
