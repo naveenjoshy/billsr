@@ -12,15 +12,12 @@ import { verifyEmailVerificationToken } from '../utils/otp.js'
 import { APPROACH_THRESHOLD, DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, money, netCashByAgent, num } from './bank.common.js'
 import { emitToAgent, emitToUser } from '../realtime/socket.js'
 import { sendIfDuplicateUser } from '../utils/duplicateUser.js'
+import { istDayBounds, istDayKey, istTimeLabel } from '../utils/istDay.js'
 
 // The day shown on the agents screen: the requested date, or today. When today has no entries, the latest entry's day.
 async function resolveActiveDay(bank, query) {
   const baseDate = query.date ? new Date(query.date) : new Date()
-  const targetDate = Number.isNaN(baseDate.getTime()) ? new Date() : baseDate
-  const startOfDay = new Date(targetDate)
-  startOfDay.setHours(0, 0, 0, 0)
-  const endOfDay = new Date(targetDate)
-  endOfDay.setHours(23, 59, 59, 999)
+  const { start: startOfDay, end: endOfDay } = istDayBounds(Number.isNaN(baseDate.getTime()) ? new Date() : baseDate)
 
   let activeStart = startOfDay
   let activeEnd = endOfDay
@@ -38,11 +35,7 @@ async function resolveActiveDay(bank, query) {
         .select('collect_date')
         .lean()
       if (latestTx?.collect_date) {
-        const lDate = new Date(latestTx.collect_date)
-        activeStart = new Date(lDate)
-        activeStart.setHours(0, 0, 0, 0)
-        activeEnd = new Date(lDate)
-        activeEnd.setHours(23, 59, 59, 999)
+        ({ start: activeStart, end: activeEnd } = istDayBounds(latestTx.collect_date))
       }
     }
   }
@@ -187,8 +180,8 @@ function buildAuditEvents(recentAuditLogs, recentSettlements) {
       id: String(log._id),
       description: log.description || `Event logged in ${log.collection_name}`,
       timestamp: log.updated_date ? new Date(log.updated_date).toISOString() : new Date().toISOString(),
-      date: log.updated_date ? new Date(log.updated_date).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
-      time: log.updated_date ? new Date(log.updated_date).toLocaleTimeString('en-GB') : '—',
+      date: istDayKey(log.updated_date || new Date()),
+      time: log.updated_date ? istTimeLabel(log.updated_date) : '—',
       source: log.collection_name === 'transactions' ? 'System Core' : log.collection_name === 'customers' ? 'Route Manager' : 'Audit Watchdog',
       type:
         log.description?.toLowerCase().includes('breach') || log.description?.toLowerCase().includes('warn')
@@ -199,8 +192,8 @@ function buildAuditEvents(recentAuditLogs, recentSettlements) {
       id: String(tx._id),
       description: `Vault Settlement: ${tx.agent_id?.user_id?.userID || tx.agent_id?.user_id?.name || 'Agent'} deposited ${money(tx.transact_amt)} cash to teller #2`,
       timestamp: tx.collect_date ? new Date(tx.collect_date).toISOString() : new Date().toISOString(),
-      date: tx.collect_date ? new Date(tx.collect_date).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
-      time: tx.collect_date ? new Date(tx.collect_date).toLocaleTimeString('en-GB') : '—',
+      date: istDayKey(tx.collect_date || new Date()),
+      time: tx.collect_date ? istTimeLabel(tx.collect_date) : '—',
       source: 'Teller Central',
       type: 'settlement',
     })),

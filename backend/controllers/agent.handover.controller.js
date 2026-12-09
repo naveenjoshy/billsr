@@ -6,6 +6,7 @@ import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { emitToBank } from '../realtime/socket.js'
+import { istDayKey } from '../utils/istDay.js'
 
 const HANDOVER_HISTORY_LIMIT = 20
 
@@ -25,13 +26,8 @@ async function findPendingHandoverTransactions(agentId, to, session = null, tran
     .lean()
 }
 
-function toLocalIsoDate(dateValue) {
-  const d = new Date(dateValue)
-  if (Number.isNaN(d.getTime())) return null
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
+function toIstDay(dateValue) {
+  return Number.isNaN(new Date(dateValue).getTime()) ? null : istDayKey(dateValue)
 }
 
 /** Sums D/W amounts by mode into handover totals and daily cash-in-hand breakdown. */
@@ -42,7 +38,7 @@ export function summarizeHandoverTransactions(txRows) {
 
   for (const tx of txRows) {
     const amt = Number(tx.transact_amt)
-    const dayKey = tx.transact_mode === 'C' ? toLocalIsoDate(tx.collect_date) : null
+    const dayKey = tx.transact_mode === 'C' ? toIstDay(tx.collect_date) : null
     if (dayKey && !byDay.has(dayKey)) {
       byDay.set(dayKey, { date: dayKey, collectedCash: 0, payoutCash: 0 })
     }

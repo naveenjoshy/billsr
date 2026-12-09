@@ -1,0 +1,57 @@
+import { istDayBounds, istDayEnd, istDayKey, istDayStart, istMonthBounds, istReportRange, istTimeLabel, istWeekStart } from '../utils/istDay.js'
+
+describe('India business days', () => {
+  it('starts a day at midnight IST, which is 18:30 UTC the day before', () => {
+    expect(istDayStart('2026-12-09').toISOString()).toBe('2026-12-08T18:30:00.000Z')
+  })
+
+  it('ends a day at 23:59:59.999 IST', () => {
+    expect(istDayEnd('2026-12-09').toISOString()).toBe('2026-12-09T18:29:59.999Z')
+  })
+
+  it('gives the IST date for an instant just after IST midnight', () => {
+    // 01:00 IST on 9 December is still 8 December in UTC.
+    const oneAmIst = new Date('2026-12-09T01:00:00+05:30')
+    expect(istDayKey(oneAmIst)).toBe('2026-12-09')
+    expect(oneAmIst.toISOString().slice(0, 10)).toBe('2026-12-08')
+  })
+
+  it('bounds the IST day that contains an instant', () => {
+    const { start, end } = istDayBounds('2026-12-09T01:00:00+05:30')
+    expect(start.toISOString()).toBe('2026-12-08T18:30:00.000Z')
+    expect(end.toISOString()).toBe('2026-12-09T18:29:59.999Z')
+  })
+
+  it('formats the clock time in India', () => {
+    expect(istTimeLabel('2026-12-09T18:30:00Z')).toBe('00:00:00')
+  })
+})
+
+describe('India month and week bounds', () => {
+  it('ends a month on its last IST day, including leap years', () => {
+    const { start, end } = istMonthBounds('2028-02')
+    expect(start.toISOString()).toBe('2028-01-31T18:30:00.000Z')
+    expect(end.toISOString()).toBe('2028-02-29T18:29:59.999Z')
+  })
+
+  it('starts the week on the IST Monday, also when the UTC day is still Sunday', () => {
+    // Sunday 00:30 IST is still Saturday in UTC; the week is the one from Monday 7 December.
+    expect(istWeekStart('2026-12-13T00:30:00+05:30').toISOString()).toBe('2026-12-06T18:30:00.000Z')
+  })
+})
+
+describe('report ranges', () => {
+  const now = new Date('2026-12-09T01:00:00+05:30')
+
+  it('today is the IST day, not the UTC day', () => {
+    const { start, end, rangeLabel } = istReportRange('today', undefined, undefined, now)
+    expect(start.toISOString()).toBe('2026-12-08T18:30:00.000Z')
+    expect(end.toISOString()).toBe('2026-12-09T18:29:59.999Z')
+    expect(rangeLabel).toBe('Today (09/12/2026)')
+  })
+
+  it('custom range falls back to today for a missing or invalid date', () => {
+    const { start } = istReportRange('custom', 'not-a-date', undefined, now)
+    expect(istDayKey(start)).toBe('2026-12-09')
+  })
+})

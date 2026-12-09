@@ -5,7 +5,7 @@ import { Customer } from '../models/Customer.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { roundMoney, computeReportOpening } from '../utils/schemeOpening.js'
-import { pad2 } from '../utils/date.js'
+import { istDayKey, istDayLabel, istMonthBounds, istReportRange } from '../utils/istDay.js'
 import { findOwnBank, num } from './bank.common.js'
 
 export async function getBankCustomerTransactionReport(req, res) {
@@ -28,41 +28,7 @@ export async function getBankCustomerTransactionReport(req, res) {
 
     const { range = 'today', startDate: qStart, endDate: qEnd, schemeId } = req.query ?? {}
 
-    let start = new Date()
-    let end = new Date()
-    let rangeLabel = 'Today'
-
-    const formatD = (d) => `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`
-
-    if (range === 'today') {
-      start.setHours(0, 0, 0, 0)
-      end.setHours(23, 59, 59, 999)
-      rangeLabel = `Today (${formatD(start)})`
-    } else if (range === 'week') {
-      const day = start.getDay()
-      const diff = start.getDate() - (day === 0 ? 6 : day - 1)
-      start = new Date(start.setDate(diff))
-      start.setHours(0, 0, 0, 0)
-      end = new Date()
-      end.setHours(23, 59, 59, 999)
-      rangeLabel = `This Week (${formatD(start)} - ${formatD(end)})`
-    } else if (range === 'month') {
-      start = new Date(start.getFullYear(), start.getMonth(), 1, 0, 0, 0, 0)
-      end = new Date(start.getFullYear(), start.getMonth() + 1, 0, 23, 59, 59, 999)
-      rangeLabel = `This Month (${start.toLocaleString('en-IN', { month: 'long', year: 'numeric' })})`
-    } else if (range === 'year') {
-      start = new Date(start.getFullYear(), 0, 1, 0, 0, 0, 0)
-      end = new Date(start.getFullYear(), 11, 31, 23, 59, 59, 999)
-      rangeLabel = `This Year (${start.getFullYear()})`
-    } else if (range === 'custom') {
-      if (qStart) start = new Date(qStart)
-      if (qEnd) end = new Date(qEnd)
-      if (isNaN(start.getTime())) start = new Date()
-      if (isNaN(end.getTime())) end = new Date()
-      start.setHours(0, 0, 0, 0)
-      end.setHours(23, 59, 59, 999)
-      rangeLabel = `Custom (${formatD(start)} to ${formatD(end)})`
-    }
+    const { start, end, rangeLabel } = istReportRange(range, qStart, qEnd)
 
     const schemeFilter = schemeId && mongoose.isValidObjectId(schemeId) ? { scheme_id: schemeId } : {}
 
@@ -128,8 +94,8 @@ export async function getBankCustomerTransactionReport(req, res) {
       return {
         _id: String(t._id),
         receiptNo: t.receipt_no,
-        date: formatD(d),
-        time: d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }),
+        date: istDayLabel(d),
+        time: d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true }),
         rawDate: d.toISOString(),
         scheme: t.scheme_id?.scheme_name || 'Scheme',
         type: isDeposit ? 'CR' : 'DR',
@@ -249,8 +215,7 @@ async function loadAvailableMonths(bankId) {
 
 // The month the report covers. Returns null when the requested month is not in YYYY-MM form.
 function resolveReportMonth(requested, availableMonths) {
-  const now = new Date()
-  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  const currentMonth = istDayKey(new Date()).slice(0, 7)
   const requestedMonth = typeof requested === 'string' && requested.trim()
     ? requested.trim()
     : (availableMonths[0]?.value || currentMonth)
@@ -260,11 +225,7 @@ function resolveReportMonth(requested, availableMonths) {
   const monthParam = availableMonths.length > 0 && !availableMonths.some((m) => m.value === requestedMonth)
     ? availableMonths[0].value
     : requestedMonth
-  const [, yearStr, monthStr] = MONTH_PATTERN.exec(monthParam)
-  const year = Number(yearStr)
-  const monthIndex = Number(monthStr) - 1
-  const startOfMonth = new Date(year, monthIndex, 1, 0, 0, 0, 0)
-  const endOfMonth = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999)
+  const { start: startOfMonth, end: endOfMonth } = istMonthBounds(monthParam)
 
   return {
     monthParam,

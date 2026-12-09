@@ -1,6 +1,7 @@
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Bank } from '../models/Bank.js'
 import { Transaction } from '../models/Transaction.js'
+import { istDayEnd, istDayKey, istDayStart } from '../utils/istDay.js'
 
 export const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -62,27 +63,15 @@ export async function netCashByAgent(bankId, agents, now = Date.now()) {
   return result
 }
 
+// The India day a request asks for: 'YYYY-MM-DD', or any date/time, or today when missing or invalid.
 export function parseDateBounds(dateStr) {
-  let targetDate
-  if (typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())) {
-    const [year, month, day] = dateStr.trim().split('-').map(Number)
-    targetDate = new Date(year, month - 1, day)
-  } else if (dateStr && dateStr !== 'today') {
-    targetDate = new Date(dateStr)
-  } else {
-    targetDate = new Date()
+  const text = typeof dateStr === 'string' ? dateStr.trim() : ''
+  let day = /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(istDayStart(text).getTime()) ? text : null
+  if (!day) {
+    const instant = text && text !== 'today' ? new Date(text) : new Date()
+    day = istDayKey(Number.isNaN(instant.getTime()) ? new Date() : instant)
   }
-
-  if (Number.isNaN(targetDate.getTime())) {
-    targetDate = new Date()
-  }
-
-  const startOfDay = new Date(targetDate)
-  startOfDay.setHours(0, 0, 0, 0)
-  const endOfDay = new Date(targetDate)
-  endOfDay.setHours(23, 59, 59, 999)
-
-  return { startOfDay, endOfDay, targetDate }
+  return { startOfDay: istDayStart(day), endOfDay: istDayEnd(day) }
 }
 
 export async function findOwnBank(req, res) {

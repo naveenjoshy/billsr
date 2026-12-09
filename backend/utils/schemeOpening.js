@@ -1,15 +1,13 @@
 import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
+import { istDayKey } from './istDay.js'
 
 // Rounds the scaled value to 15 significant digits first, so half-paise values such as 1.005 or 9999999.995 round up.
 export const roundMoney = (value) => Math.round(Number((Number(value) * 100).toPrecision(15))) / 100
 
-/** Month an entry belongs to, in local time, e.g. "2026-12". */
-const monthKey = (date) => {
-  const d = new Date(date)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-}
+/** Month an entry belongs to, in India time, e.g. "2026-12". */
+const monthKey = (date) => istDayKey(date).slice(0, 7)
 
 /** A monthly-reset scheme starts a new cycle when the entry falls in a later month than the previous one. */
 export const startsNewCycle = (prevDate, nextDate, resetMonthly) =>

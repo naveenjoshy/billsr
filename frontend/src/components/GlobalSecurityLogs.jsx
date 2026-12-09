@@ -6,6 +6,9 @@ import {
   getGlobalAuditLogs,
 } from '../services/adminService'
 import { csvCell } from '../utils/csv'
+
+// Day as 'YYYY-MM-DD' in India time, the business day used by the server.
+const istDay = (date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(date)
 import './GlobalSecurityLogs.css'
 
 import securityIcon from '../assets/super-admin/nav-security.svg'
@@ -172,17 +175,17 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
       setStartDate('')
       setEndDate('')
     } else if (presetKey === 'today') {
-      const todayStr = now.toISOString().slice(0, 10)
+      const todayStr = istDay(now)
       setStartDate(todayStr)
       setEndDate(todayStr)
     } else if (presetKey === '7days') {
       const past = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
-      setStartDate(past.toISOString().slice(0, 10))
-      setEndDate(now.toISOString().slice(0, 10))
+      setStartDate(istDay(past))
+      setEndDate(istDay(now))
     } else if (presetKey === '30days') {
       const past = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
-      setStartDate(past.toISOString().slice(0, 10))
-      setEndDate(now.toISOString().slice(0, 10))
+      setStartDate(istDay(past))
+      setEndDate(istDay(now))
     }
   }
 

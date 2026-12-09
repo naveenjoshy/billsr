@@ -12,6 +12,7 @@ import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { escapeRegex } from '../utils/regex.js'
 import { DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, money, num, parseDateBounds } from './bank.common.js'
 import { emitToAgent, emitToBank } from '../realtime/socket.js'
+import { istDayBounds, istDayKey, istDayStart, istTimeLabel } from '../utils/istDay.js'
 
 // Builds the Mongo filter for the transactions list from the query string. Search also matches customers, agents and receipts.
 async function buildTransactionFilter(bank, query) {
@@ -46,19 +47,11 @@ async function buildTransactionFilter(bank, query) {
   // Date filter: specific date or range
   if (query.startDate || query.endDate) {
     const dateFilter = {}
-    if (query.startDate) {
-      const start = new Date(query.startDate)
-      if (!Number.isNaN(start.getTime())) {
-        start.setHours(0, 0, 0, 0)
-        dateFilter.$gte = start
-      }
+    if (query.startDate && !Number.isNaN(new Date(query.startDate).getTime())) {
+      dateFilter.$gte = istDayBounds(query.startDate).start
     }
-    if (query.endDate) {
-      const end = new Date(query.endDate)
-      if (!Number.isNaN(end.getTime())) {
-        end.setHours(23, 59, 59, 999)
-        dateFilter.$lte = end
-      }
+    if (query.endDate && !Number.isNaN(new Date(query.endDate).getTime())) {
+      dateFilter.$lte = istDayBounds(query.endDate).end
     }
     if (Object.keys(dateFilter).length > 0) {
       filter.collect_date = dateFilter
@@ -194,9 +187,9 @@ export async function listTransactions(req, res) {
     const pageSize = Math.min(Math.max(Number.parseInt(req.query.pageSize || req.query.limit, 10) || 10, 1), 100)
     const filter = await buildTransactionFilter(bank, req.query)
 
-    const todayStart = new Date()
-    todayStart.setHours(0, 0, 0, 0)
-    const startOfMonth = new Date(todayStart.getFullYear(), todayStart.getMonth(), 1)
+    const todayKey = istDayKey(new Date())
+    const todayStart = istDayStart(todayKey)
+    const startOfMonth = istDayStart(`${todayKey.slice(0, 7)}-01`)
 
     const [total, rows, todayStats, pendingStats, approvedCancellationsMTD, totalAgents, schemes, bankAgents] = await Promise.all([
       Transaction.countDocuments(filter),
@@ -569,12 +562,10 @@ export async function getAuditEvents(req, res) {
 
     const dateQuery = {}
     if (startDate) {
-      dateQuery.$gte = new Date(startDate)
+      dateQuery.$gte = istDayBounds(startDate).start
     }
     if (endDate) {
-      const end = new Date(endDate)
-      end.setHours(23, 59, 59, 999)
-      dateQuery.$lte = end
+      dateQuery.$lte = istDayBounds(endDate).end
     }
 
     const auditFilter = buildBankAuditFilter(bank._id, dateQuery)
@@ -602,8 +593,8 @@ export async function getAuditEvents(req, res) {
         id: String(log._id),
         description: log.description || `Event logged in ${log.collection_name}`,
         timestamp: log.updated_date ? new Date(log.updated_date).toISOString() : new Date().toISOString(),
-        date: log.updated_date ? new Date(log.updated_date).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
-        time: log.updated_date ? new Date(log.updated_date).toLocaleTimeString('en-GB') : '—',
+        date: istDayKey(log.updated_date || new Date()),
+        time: log.updated_date ? istTimeLabel(log.updated_date) : '—',
         source: log.collection_name === 'transactions' ? 'System Core' : log.collection_name === 'customers' ? 'Route Manager' : 'Audit Watchdog',
         type:
           log.description?.toLowerCase().includes('breach') || log.description?.toLowerCase().includes('warn')
@@ -615,8 +606,8 @@ export async function getAuditEvents(req, res) {
         id: String(tx._id),
         description: `Vault Settlement: ${tx.agent_id?.user_id?.userID || tx.agent_id?.user_id?.name || 'Agent'} deposited ${money(tx.transact_amt)} cash to teller #2`,
         timestamp: tx.collect_date ? new Date(tx.collect_date).toISOString() : new Date().toISOString(),
-        date: tx.collect_date ? new Date(tx.collect_date).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
-        time: tx.collect_date ? new Date(tx.collect_date).toLocaleTimeString('en-GB') : '—',
+        date: istDayKey(tx.collect_date || new Date()),
+        time: tx.collect_date ? istTimeLabel(tx.collect_date) : '—',
         source: 'Teller Central',
         type: 'settlement',
         user: tx.agent_id?.user_id?.name || null,

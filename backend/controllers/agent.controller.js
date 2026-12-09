@@ -12,6 +12,7 @@ import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl } from '../utils/s3.js'
 import { DAY_MS, num, sumBy } from './bank.common.js'
 import { toRouteView } from './agent.route.controller.js'
+import { istDayBounds, istDayKey, istDayStart } from '../utils/istDay.js'
 
 function formatHomeTransaction(t) {
   if (!t) return null
@@ -72,9 +73,7 @@ function indexLatestBalances(latestTxs) {
 
 // Deposits collected since the start of this month, per customer and scheme.
 async function monthCollectionsByScheme(customerIds) {
-  const startOfMonth = new Date()
-  startOfMonth.setDate(1)
-  startOfMonth.setHours(0, 0, 0, 0)
+  const startOfMonth = istDayStart(`${istDayKey(new Date()).slice(0, 7)}-01`)
 
   const monthDepositAgg = await Transaction.aggregate([
     {
@@ -183,9 +182,7 @@ export async function getAgentHome(req, res) {
   const now = Date.now()
   const holdingDays = Math.max(agent.cash_holding_days ?? 1, 1)
   const since = new Date(now - holdingDays * DAY_MS)
-  const nowDate = new Date()
-  const startOfDay = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate(), 0, 0, 0, 0)
-  const endOfDay = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate(), 23, 59, 59, 999)
+  const { start: startOfDay, end: endOfDay } = istDayBounds(now)
 
   const [
     user,

@@ -36,3 +36,12 @@ describe('monthly opening reset', () => {
     assert.equal(replayBalance(txs.slice(0, 2), 50), 120)
   })
 })
+
+describe('monthly reset uses India time', () => {
+  it('starts a new cycle at IST midnight even when UTC is still the month before', () => {
+    // 23:50 IST on 30 Nov is 18:20 UTC; 00:30 IST on 1 Dec is 19:00 UTC on 30 Nov.
+    const prev = new Date('2026-11-30T23:50:00+05:30')
+    const next = new Date('2026-12-01T00:30:00+05:30')
+    assert.equal(startsNewCycle(prev, next, true), true)
+  })
+})

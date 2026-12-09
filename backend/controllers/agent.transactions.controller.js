@@ -11,6 +11,7 @@ import { roundMoney, startsNewCycle } from '../utils/schemeOpening.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { emitToBank, emitToAgent } from '../realtime/socket.js'
 import { DAY_MS, num } from './bank.common.js'
+import { istDayKey } from '../utils/istDay.js'
 
 function formatAgentTransactionResponse(populated, overrides = {}) {
   return {
@@ -181,7 +182,7 @@ async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enro
     type === 'D'
       ? roundMoney(openingBal + transactAmount)
       : Math.max(roundMoney(openingBal - transactAmount), 0)
-  const makeReceiptNo = () => `REC-${txTime.getFullYear()}-${crypto.randomBytes(8).toString('hex').toUpperCase()}`
+  const makeReceiptNo = () => `REC-${istDayKey(txTime).slice(0, 4)}-${crypto.randomBytes(8).toString('hex').toUpperCase()}`
   const txPayload = {
     bank_id: agent.bank_id,
     customer_id: customerId,

@@ -7,8 +7,8 @@ import { Customer } from '../models/Customer.js'
 import { Transaction } from '../models/Transaction.js'
 import { computeReportOpening } from '../utils/schemeOpening.js'
 import { toLatLng } from '../utils/geo.js'
-import { pad2 } from '../utils/date.js'
 import { DAY_MS, sumBy } from './bank.common.js'
+import { istDayBounds, istDayKey, istDayLabel, istReportRange } from '../utils/istDay.js'
 
 export async function getAgentLedger(req, res) {
   try {
@@ -22,27 +22,12 @@ export async function getAgentLedger(req, res) {
       Bank.findById(agent.bank_id).select('bank_name').lean(),
     ])
 
-    // Parse date query parameter (e.g. YYYY-MM-DD or default to today)
-    let targetDate
+    // Parse date query parameter (e.g. YYYY-MM-DD or default to today), as an India day
     const dateQuery = typeof req.query.date === 'string' ? req.query.date.trim() : ''
-    if (dateQuery && /^\d{4}-\d{2}-\d{2}$/.test(dateQuery)) {
-      const [y, m, d] = dateQuery.split('-').map(Number)
-      targetDate = new Date(y, m - 1, d)
-    } else if (dateQuery && dateQuery !== 'today') {
-      targetDate = new Date(dateQuery)
-    } else {
-      targetDate = new Date()
-    }
-    if (Number.isNaN(targetDate.getTime())) {
-      targetDate = new Date()
-    }
-
-    const startOfDay = new Date(targetDate)
-    startOfDay.setHours(0, 0, 0, 0)
-    const endOfDay = new Date(targetDate)
-    endOfDay.setHours(23, 59, 59, 999)
-
-    const dateFormatted = `${targetDate.getFullYear()}-${pad2(targetDate.getMonth() + 1)}-${pad2(targetDate.getDate())}`
+    let targetDate = dateQuery && dateQuery !== 'today' ? new Date(dateQuery) : new Date()
+    if (Number.isNaN(targetDate.getTime())) targetDate = new Date()
+    const { start: startOfDay, end: endOfDay } = istDayBounds(targetDate)
+    const dateFormatted = istDayKey(targetDate)
 
     const transactions = await Transaction.find({
       agent_id: agent._id,
@@ -220,41 +205,7 @@ export async function getCustomerTransactionReport(req, res) {
 
     const { range = 'today', startDate: qStart, endDate: qEnd, schemeId } = req.query ?? {}
 
-    let start = new Date()
-    let end = new Date()
-    let rangeLabel = 'Today'
-
-    const formatD = (d) => `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`
-
-    if (range === 'today') {
-      start.setHours(0, 0, 0, 0)
-      end.setHours(23, 59, 59, 999)
-      rangeLabel = `Today (${formatD(start)})`
-    } else if (range === 'week') {
-      const day = start.getDay()
-      const diff = start.getDate() - (day === 0 ? 6 : day - 1)
-      start = new Date(start.setDate(diff))
-      start.setHours(0, 0, 0, 0)
-      end = new Date()
-      end.setHours(23, 59, 59, 999)
-      rangeLabel = `This Week (${formatD(start)} - ${formatD(end)})`
-    } else if (range === 'month') {
-      start = new Date(start.getFullYear(), start.getMonth(), 1, 0, 0, 0, 0)
-      end = new Date(start.getFullYear(), start.getMonth() + 1, 0, 23, 59, 59, 999)
-      rangeLabel = `This Month (${start.toLocaleString('en-IN', { month: 'long', year: 'numeric' })})`
-    } else if (range === 'year') {
-      start = new Date(start.getFullYear(), 0, 1, 0, 0, 0, 0)
-      end = new Date(start.getFullYear(), 11, 31, 23, 59, 59, 999)
-      rangeLabel = `This Year (${start.getFullYear()})`
-    } else if (range === 'custom') {
-      if (qStart) start = new Date(qStart)
-      if (qEnd) end = new Date(qEnd)
-      if (isNaN(start.getTime())) start = new Date()
-      if (isNaN(end.getTime())) end = new Date()
-      start.setHours(0, 0, 0, 0)
-      end.setHours(23, 59, 59, 999)
-      rangeLabel = `Custom (${formatD(start)} to ${formatD(end)})`
-    }
+    const { start, end, rangeLabel } = istReportRange(range, qStart, qEnd)
 
     // Scheme filter if specified
     const schemeFilter = schemeId && mongoose.isValidObjectId(schemeId) ? { scheme_id: schemeId } : {}
@@ -320,8 +271,8 @@ export async function getCustomerTransactionReport(req, res) {
       return {
         _id: String(t._id),
         receiptNo: t.receipt_no,
-        date: formatD(d),
-        time: d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }),
+        date: istDayLabel(d),
+        time: d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true }),
         rawDate: d.toISOString(),
         scheme: t.scheme_id?.scheme_name || null,
         type: isDeposit ? 'CR' : 'DR',

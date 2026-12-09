@@ -15,6 +15,7 @@ import { toLatLng } from '../utils/geo.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
 import { emitToBank } from '../realtime/socket.js'
+import { istDayKey, istDayStart } from '../utils/istDay.js'
 
 export async function onboardCustomer(req, res) {
   const agent = await Agent.findOne({ user_id: req.auth.sub })
@@ -398,7 +399,7 @@ export async function getAgentCustomersList(req, res) {
 
     const customerIds = customers.map((c) => c._id)
     const now = new Date()
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+    const monthStart = istDayStart(`${istDayKey(now).slice(0, 7)}-01`)
     const isMonthDeposit = {
       $and: [{ $eq: ['$transact_type', 'D'] }, { $gte: ['$collect_date', monthStart] }],
     }

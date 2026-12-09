@@ -14,6 +14,7 @@ import { DAY_MS } from './bank.common.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
 import { emitToBank, emitToSuperadmin } from '../realtime/socket.js'
 import { sendIfDuplicateUser } from '../utils/duplicateUser.js'
+import { istDayBounds, istDayKey, istTimeLabel } from '../utils/istDay.js'
 
 const EXPIRING_WINDOW_DAYS = 15
 const MAX_EXTENSION_DAYS = 365
@@ -363,12 +364,10 @@ async function buildAuditQueries({ bankId, agentId, customerId, startDate, endDa
   // 1. Date range filter
   const dateQuery = {}
   if (startDate) {
-    dateQuery.$gte = new Date(startDate)
+    dateQuery.$gte = istDayBounds(startDate).start
   }
   if (endDate) {
-    const end = new Date(endDate)
-    end.setHours(23, 59, 59, 999)
-    dateQuery.$lte = end
+    dateQuery.$lte = istDayBounds(endDate).end
   }
 
   // 2. Resolve target scope
@@ -629,8 +628,8 @@ async function formatAuditEvents(rawLogs) {
       id: `aud-${log._id}`,
       description: log.description || `Field ${log.changed_field || 'record'} modified in ${log.collection_name}`,
       timestamp: log.updated_date ? new Date(log.updated_date).toISOString() : new Date().toISOString(),
-      date: log.updated_date ? new Date(log.updated_date).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
-      time: log.updated_date ? new Date(log.updated_date).toLocaleTimeString('en-GB') : '',
+      date: istDayKey(log.updated_date || new Date()),
+      time: log.updated_date ? istTimeLabel(log.updated_date) : '',
       source:
         log.collection_name === 'transactions'
           ? 'Transaction Core'
@@ -687,8 +686,8 @@ function formatTransactionEvents(rawTransactions) {
       id: `tx-${tx._id}`,
       description: desc,
       timestamp: txTimeVal ? new Date(txTimeVal).toISOString() : new Date().toISOString(),
-      date: txTimeVal ? new Date(txTimeVal).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
-      time: txTimeVal ? new Date(txTimeVal).toLocaleTimeString('en-GB') : '',
+      date: istDayKey(txTimeVal || new Date()),
+      time: txTimeVal ? istTimeLabel(txTimeVal) : '',
       source: 'CBS Transaction Ledger',
       type: eventType,
       user: tx.cancellation_info?.reviewed_by?.name || tx.agent_id?.user_id?.name || 'Agent',
