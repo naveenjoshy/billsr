@@ -6,6 +6,7 @@ import {
   withdrawCancellationRequest,
 } from '../services/agentService'
 import { useToast } from '../context/ToastContext'
+import { useSocketEvent } from '../hooks/useSocketEvent'
 import { money, moneyShort } from '../utils/money'
 // Sub-screens load on demand; the nearest Suspense boundary (in main.jsx) shows the fallback.
 const AgentCustomerOnboardingPage = lazy(() => import('./AgentCustomerOnboardingPage'))
@@ -86,6 +87,20 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       setError(err instanceof Error ? err.message : 'Unable to connect to live agent dashboard.')
     }
   }, [])
+
+  useSocketEvent(
+    ['transaction:created', 'transaction:status_updated', 'customer:updated', 'handover:verified', 'agent:updated', 'connect'],
+    (payload, eventName) => {
+      reloadHomeData()
+      if (eventName === 'handover:verified') {
+        toast.success('Your cash handover has been verified by the bank.', 'Handover Verified')
+      } else if (eventName === 'transaction:status_updated' && payload?.status === 'C') {
+        toast.info(`Cancellation approved for receipt ${payload.receiptNo || ''}.`, 'Transaction Cancelled')
+      } else if (eventName === 'agent:updated' && payload?.cashHoldingLimit != null) {
+        toast.info('Your cash holding parameters were updated by the bank.', 'Limit Updated')
+      }
+    },
+  )
 
   // Notify the agent every 5 minutes while cash holding amount or holding days limit is exceeded.
   useEffect(() => {

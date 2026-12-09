@@ -19,10 +19,10 @@ const connectDB = async () => {
     };
 
     const conn = await mongoose.connect(connectionUri, options);
-    
+
     console.log(`MongoDB Connected Successfully`);
     if (dbName) {
-      console.log(`Active Database Context: ${conn.connection.name}`);
+      console.log(`Active Database: ${conn.connection.name}`);
     }
   } catch (error) {
     console.error(`Database Connection Error Failure: ${error.message}`);

@@ -1,8 +1,10 @@
 import dotenv from 'dotenv';
+import http from 'node:http';
 import mongoose from 'mongoose';
 import fs from 'node:fs';
 import connectDB from './config/db.js';
 import { createApp } from './app.js';
+import { closeSocket, initSocket } from './realtime/socket.js';
 
 // 1. Initialize environmental configurations
 const envPath = fs.existsSync('.env.local')
@@ -23,13 +25,15 @@ if (!process.env.OTP_SECRET) {
 connectDB();
 
 const app = createApp();
+const httpServer = http.createServer(app);
+initSocket(httpServer);
 
 // ==========================================
 // ENGINE SPIN-UP & GRACEFUL SHUTDOWN
 // ==========================================
 const PORT = process.env.PORT || 5000;
 
-const server = app.listen(PORT, '0.0.0.0', () => {
+httpServer.listen(PORT, '0.0.0.0', () => {
   console.log(`System server runtime initialized on port ${PORT}`);
 });
 
@@ -37,10 +41,12 @@ const server = app.listen(PORT, '0.0.0.0', () => {
 ['SIGINT', 'SIGTERM'].forEach((signal) => {
   process.once(signal, () => {
     console.log(`${signal} signal received: closing HTTP server and database connections`);
-    server.close(async () => {
-      await mongoose.connection.close();
-      console.log('HTTP server and database connections successfully closed');
-      process.exit(0);
+    Promise.resolve(closeSocket()).finally(() => {
+      httpServer.close(async () => {
+        await mongoose.connection.close();
+        console.log('HTTP server and database connections successfully closed');
+        process.exit(0);
+      });
     });
   });
 });

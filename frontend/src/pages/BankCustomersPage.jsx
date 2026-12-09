@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import BankShell from '../components/BankShell'
 import BankPagination from '../components/BankPagination'
+import { useSocketEvent } from '../hooks/useSocketEvent'
 import { initials, money } from '../components/bankShellUtils'
 import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import { CUSTOMER_CATEGORIES, DEFAULT_CUSTOMER_CATEGORY } from '../constants/customerCategories'
@@ -191,6 +192,10 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
       isMounted = false
     }
   }, [loadCustomers])
+
+  useSocketEvent(['customer:approval_pending', 'customer:updated', 'connect'], () => {
+    loadCustomers()
+  })
 
   // Real-time synchronization
   useEffect(() => {

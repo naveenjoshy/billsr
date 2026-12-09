@@ -3,6 +3,7 @@ import './BankHomePage.css'
 import BankShell from '../components/BankShell'
 import BankPagination from '../components/BankPagination'
 import { useToast } from '../context/ToastContext'
+import { useSocketEvent } from '../hooks/useSocketEvent'
 import { money } from '../components/bankShellUtils'
 import { formatDateDDMMYYYY } from '../utils/dateFormat'
 import {
@@ -102,6 +103,14 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadTransactions()
   }, [loadTransactions])
+
+  useSocketEvent(
+    ['transaction:created', 'transaction:status_updated', 'transaction:cancellation_updated', 'handover:submitted', 'customer:approval_pending', 'connect'],
+    () => {
+      loadDashboard()
+      loadTransactions()
+    },
+  )
 
   useEffect(() => {
     const timer = setTimeout(() => {

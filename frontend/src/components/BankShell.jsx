@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import '../pages/BankHomePage.css'
 import UserMenu from './UserMenu'
 import { dateText, licenseLabels } from './bankShellUtils'
@@ -8,6 +8,7 @@ import {
   getPendingCustomerApprovalsCount,
 } from '../services/bankService'
 import { useToast } from '../context/ToastContext'
+import { useSocketEvent } from '../hooks/useSocketEvent'
 
 const BANK_LIMIT_ALERT_INTERVAL_MS = 5 * 60 * 1000
 let lastBankLimitAlertAt = 0
@@ -83,29 +84,25 @@ export default function BankShell({
     }
   }, [toast])
 
-  useEffect(() => {
-    let active = true
-
-    const fetchCounts = async () => {
-      try {
-        const [cancelRes, custRes] = await Promise.all([
-          getPendingCancellationsCount().catch(() => null),
-          getPendingCustomerApprovalsCount().catch(() => null),
-        ])
-        if (active) {
-          if (cancelRes && typeof cancelRes.count === 'number') {
-            setPolledCount(cancelRes.count)
-          }
-          if (custRes && typeof custRes.count === 'number') {
-            setPolledCustCount(custRes.count)
-          }
-        }
-      } catch {
-        // Silently ignore errors
+  const fetchCounts = useCallback(async () => {
+    try {
+      const [cancelRes, custRes] = await Promise.all([
+        getPendingCancellationsCount().catch(() => null),
+        getPendingCustomerApprovalsCount().catch(() => null),
+      ])
+      if (cancelRes && typeof cancelRes.count === 'number') {
+        setPolledCount(cancelRes.count)
       }
+      if (custRes && typeof custRes.count === 'number') {
+        setPolledCustCount(custRes.count)
+      }
+    } catch {
+      // Silently ignore errors
     }
+  }, [])
 
-    fetchCounts()
+  useEffect(() => {
+    void Promise.resolve().then(fetchCounts)
 
     const handleCountsChanged = () => fetchCounts()
     const handleStorage = (e) => {
@@ -119,12 +116,19 @@ export default function BankShell({
     window.addEventListener('storage', handleStorage)
 
     return () => {
-      active = false
       window.removeEventListener('bank:cancellations-updated', handleCountsChanged)
       window.removeEventListener('bank:customers-updated', handleCountsChanged)
       window.removeEventListener('storage', handleStorage)
     }
-  }, [])
+  }, [fetchCounts])
+
+  useSocketEvent(['transaction:cancellation_updated', 'customer:approval_pending', 'connect'], () => {
+    fetchCounts()
+  })
+
+  useSocketEvent('handover:submitted', () => {
+    toast.info('An agent has submitted a new cash handover for verification.', 'New Handover')
+  })
 
   const displayCount =
     polledCount !== null

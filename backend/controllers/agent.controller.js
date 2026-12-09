@@ -18,6 +18,7 @@ import { deletePhotoIfReplaced, getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
 import { withTxLock } from '../utils/txLock.js'
+import { emitToBank, emitToAgent } from '../realtime/socket.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const num = (value) => (value == null ? 0 : Number(value.toString()))
@@ -630,6 +631,18 @@ export async function createAgentTransaction(req, res) {
     .populate('scheme_id', 'scheme_name scheme_description receipt_config')
     .lean()
 
+  if (!idempotentHit) {
+    const payload = {
+      transactionId: String(transaction._id),
+      receiptNo: transaction.receipt_no,
+      agentId: String(agent._id),
+      type: transaction.transaction_type,
+      amount: num(transaction.amount),
+    }
+    emitToBank(agent.bank_id, 'transaction:created', payload)
+    emitToAgent(agent._id, 'transaction:created', payload)
+  }
+
   res.status(idempotentHit ? HTTP_STATUS.OK : HTTP_STATUS.CREATED).json({
     message: idempotentHit
       ? 'Transaction already recorded.'
@@ -843,6 +856,12 @@ export async function onboardCustomer(req, res) {
     })
   }
 
+  emitToBank(agent.bank_id, 'customer:approval_pending', {
+    customerId: String(customer._id),
+    agentId: String(agent._id),
+    action: 'enrollment',
+  })
+
   res.status(HTTP_STATUS.CREATED).json({
     message: 'Customer successfully onboarded. Pending bank approval before transactions.',
     customer: {
@@ -919,6 +938,13 @@ export async function requestTransactionCancellation(req, res) {
       updated_by: req.auth.sub,
     })
 
+    emitToBank(agent.bank_id, 'transaction:cancellation_updated', {
+      transactionId: String(transaction._id),
+      receiptNo: transaction.receipt_no,
+      status: 'P',
+      agentId: String(agent._id),
+    })
+
     res.json({
       message: `Cancellation requested for Receipt #${transaction.receipt_no}. Awaiting bank authorization.`,
       transaction: {
@@ -985,6 +1011,13 @@ export async function withdrawCancellationRequest(req, res) {
       previous_value: 'P',
       new_value: 'A',
       updated_by: req.auth.sub,
+    })
+
+    emitToBank(agent.bank_id, 'transaction:cancellation_updated', {
+      transactionId: String(transaction._id),
+      receiptNo: transaction.receipt_no,
+      status: 'A',
+      agentId: String(agent._id),
     })
 
     res.json({
@@ -1597,6 +1630,12 @@ export async function updateAgentCustomer(req, res) {
         ),
     ])
 
+    emitToBank(agent.bank_id, 'customer:approval_pending', {
+      customerId: String(customer._id),
+      agentId: String(agent._id),
+      action: 'update',
+    })
+
     res.json({
       message: 'Customer changes submitted successfully. Awaiting bank review and authorization.',
       isPendingApproval: true,
@@ -1948,6 +1987,13 @@ export async function getHandoverSummary(req, res) {
         .lean(),
     ])
 
+    if (result.created) {
+      emitToBank(agent.bank_id, 'handover:submitted', {
+        handoverId: result.handover._id,
+        agentId: String(agent._id),
+      })
+    }
+
     return res.status(HTTP_STATUS.OK).json({
       fromDate,
       toDate,
@@ -2101,6 +2147,13 @@ export async function confirmHandover(req, res) {
       return res.status(HTTP_STATUS.CONFLICT).json({
         message: 'This date range overlaps an existing handover.',
         overlaps: result.overlaps,
+      })
+    }
+
+    if (result.created) {
+      emitToBank(agent.bank_id, 'handover:submitted', {
+        handoverId: result.handover._id,
+        agentId: String(agent._id),
       })
     }
 

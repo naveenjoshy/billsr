@@ -11,6 +11,7 @@ import { applyEntry, roundMoney, startsNewCycle } from '../utils/schemeOpening.j
 import { withTxLock } from '../utils/txLock.js'
 import { escapeRegex } from '../utils/regex.js'
 import { DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, money, num, parseDateBounds } from './bank.common.js'
+import { emitToAgent, emitToBank } from '../realtime/socket.js'
 
 export async function listTransactions(req, res) {
   try {
@@ -299,6 +300,16 @@ export async function approveTransaction(req, res) {
       new_value: 'A',
       updated_by: req.auth.sub,
     })
+    emitToAgent(updated.agent_id, 'transaction:status_updated', {
+      transactionId: String(updated._id),
+      receiptNo: updated.receipt_no,
+      status: 'A',
+    })
+    emitToBank(bank._id, 'transaction:status_updated', {
+      transactionId: String(updated._id),
+      receiptNo: updated.receipt_no,
+      status: 'A',
+    })
     res.json({ id: String(updated._id), status: 'A' })
   } catch (error) {
     console.error('Approve transaction error:', error)
@@ -432,6 +443,15 @@ export async function cancelTransaction(req, res) {
       updated_by: req.auth.sub,
     })
 
+    const agentId = updated.agent_id?._id || updated.agent_id
+    const cancelPayload = {
+      transactionId: String(updated._id),
+      receiptNo: updated.receipt_no,
+      status: 'C',
+    }
+    emitToAgent(agentId, 'transaction:status_updated', cancelPayload)
+    emitToBank(bank._id, 'transaction:cancellation_updated', cancelPayload)
+
     res.json({
       id: String(updated._id),
       status: 'C',
@@ -479,6 +499,14 @@ export async function rejectCancellation(req, res) {
       new_value: 'A',
       updated_by: req.auth.sub,
     })
+
+    const rejectPayload = {
+      transactionId: String(updated._id),
+      receiptNo: updated.receipt_no,
+      status: 'A',
+    }
+    emitToAgent(updated.agent_id, 'transaction:status_updated', rejectPayload)
+    emitToBank(bank._id, 'transaction:cancellation_updated', rejectPayload)
 
     res.json({
       id: String(updated._id),

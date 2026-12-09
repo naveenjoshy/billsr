@@ -10,6 +10,7 @@ import { Transaction } from '../models/Transaction.js'
 import { Scheme } from '../models/Scheme.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
+import { emitToBank, emitToSuperadmin } from '../realtime/socket.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const EXPIRING_WINDOW_DAYS = 15
@@ -246,7 +247,10 @@ export async function extendLicense(req, res) {
 
     const agentCounts = await loadAgentCounts()
     await bank.populate('user_id', 'userID')
-    res.json({ bank: serializeBank(bank.toObject(), agentCounts) })
+    const serialized = serializeBank(bank.toObject(), agentCounts)
+    emitToBank(bank._id, 'bank:status_updated', { bank: serialized })
+    emitToSuperadmin('bank:status_updated', { bank: serialized })
+    res.json({ bank: serialized })
   } catch (error) {
     console.error('Extend license error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.BANK.EXTEND_LICENSE_FAILED })
@@ -273,7 +277,10 @@ export async function setSuspension(req, res) {
 
     const agentCounts = await loadAgentCounts()
     await bank.populate('user_id', 'userID')
-    res.json({ bank: serializeBank(bank.toObject(), agentCounts) })
+    const serialized = serializeBank(bank.toObject(), agentCounts)
+    emitToBank(bank._id, 'bank:status_updated', { bank: serialized })
+    emitToSuperadmin('bank:status_updated', { bank: serialized })
+    res.json({ bank: serialized })
   } catch (error) {
     console.error('Set suspension error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.BANK.UPDATE_LICENSE_STATUS_FAILED })

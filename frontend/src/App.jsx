@@ -19,6 +19,8 @@ const BankCustomersPage = lazy(() => import('./pages/BankCustomersPage'))
 const AgentHomePage = lazy(() => import('./pages/AgentHomePage'))
 import { UserUpdateContext } from './context/UserUpdateContext'
 import { clearAgentSnapshots } from './utils/offlineCollections'
+import { connectSocket, disconnectSocket } from './services/socketClient'
+import { useSocketEvent } from './hooks/useSocketEvent'
 import './App.css'
 
 function App() {
@@ -45,10 +47,29 @@ function App() {
   }, [dispatch])
 
   const handleLoggedOut = useCallback(() => {
+    disconnectSocket()
     clearAgentSnapshots()
     dispatch(resetBankNavigation())
     dispatch(loggedOut())
   }, [dispatch])
+
+  const isAuthenticated = Boolean(currentUser && !currentUser.mustChangePassword)
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      connectSocket()
+    } else {
+      disconnectSocket()
+    }
+    return () => disconnectSocket()
+  }, [isAuthenticated])
+
+  useSocketEvent('session:revoked', (payload) => {
+    handleLoggedOut()
+    if (payload?.reason) {
+      dispatch(setAccessMessage(payload.reason))
+    }
+  })
 
   if (isCheckingSession) {
     return (

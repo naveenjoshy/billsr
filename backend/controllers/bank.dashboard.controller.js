@@ -7,6 +7,7 @@ import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { getPhotoUrl } from '../utils/s3.js'
 import { DAY_MS, RISK_THRESHOLD, findOwnBank, licenseState, num, parseDateBounds } from './bank.common.js'
+import { emitToAgent } from '../realtime/socket.js'
 
 // Signed cash an agent still holds: cash deposits minus withdrawals within the holding window.
 async function agentHoldings(bankId) {
@@ -141,6 +142,11 @@ export async function getDashboard(req, res) {
     const transferDeposits = byMode.T?.totalDeposits ?? 0
     const transferWithdrawals = byMode.T?.totalWithdrawals ?? 0
 
+    emitToAgent(handover.agent_id, 'handover:verified', {
+      handoverId: String(handover._id),
+      bankVerified: true,
+    })
+
     res.json({
       user: { name: owner?.name ?? '', designation: bank.designation ?? null },
       bank: {
@@ -243,6 +249,11 @@ export async function verifyHandover(req, res) {
         bank_comment: comment,
       },
       updated_by: req.auth.sub,
+    })
+
+    emitToAgent(handover.agent_id, 'handover:verified', {
+      handoverId: String(handover._id),
+      bankVerified: true,
     })
 
     res.json({

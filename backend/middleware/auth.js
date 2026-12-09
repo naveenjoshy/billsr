@@ -5,64 +5,81 @@ import { User } from '../models/User.js'
 
 const SESSION_TOUCH_MS = 60 * 1000
 
+/**
+ * Verifies a JWT access token against User.is_active and an active Session.
+ * Returns { auth } on success or { errorStatus, errorMessage, errorCode? } on failure.
+ */
+export async function verifyTokenAndSession(token, { allowPending = false, touchSession = false } = {}) {
+  if (!token) {
+    return { errorStatus: HTTP_STATUS.UNAUTHORIZED, errorMessage: MESSAGES.AUTH.UNAUTHORIZED_ACCESS }
+  }
+
+  let decoded
+  try {
+    decoded = jwt.verify(token, process.env.JWT_SECRET)
+  } catch {
+    return { errorStatus: HTTP_STATUS.UNAUTHORIZED, errorMessage: MESSAGES.AUTH.UNAUTHORIZED_ACCESS }
+  }
+
+  if (decoded.pwdPending && !allowPending) {
+    return {
+      errorStatus: HTTP_STATUS.FORBIDDEN,
+      errorMessage: MESSAGES.AUTH.PASSWORD_CHANGE_REQUIRED,
+      errorCode: 'PASSWORD_CHANGE_REQUIRED',
+    }
+  }
+
+  const user = await User.findById(decoded.sub).select('is_active').lean()
+  if (!user || !user.is_active || !decoded.sid) {
+    return { errorStatus: HTTP_STATUS.UNAUTHORIZED, errorMessage: MESSAGES.AUTH.UNAUTHORIZED_ACCESS }
+  }
+
+  const now = new Date()
+  const session = await Session.findOne({
+    session_id: decoded.sid,
+    user_id: decoded.sub,
+    expires_at: { $gt: now },
+  }).select('last_activity_at').lean()
+
+  if (!session) {
+    return {
+      errorStatus: HTTP_STATUS.UNAUTHORIZED,
+      errorMessage: MESSAGES.AUTH.UNAUTHORIZED_ACCESS,
+      clearCookies: true,
+    }
+  }
+
+  // shortcut: the session slides at most once a minute, so an idle user can be logged out up to a minute early; raise SESSION_TOUCH_MS if that matters.
+  if (touchSession && now - session.last_activity_at >= SESSION_TOUCH_MS) {
+    await Session.updateOne(
+      { session_id: decoded.sid },
+      { $set: { last_activity_at: now, expires_at: new Date(now.getTime() + SESSION_INACTIVITY_MS) } },
+    )
+  }
+
+  return { auth: decoded }
+}
+
 function authenticate({ allowPending }) {
   return async (req, res, next) => {
     const token =
       req.cookies?.accessToken ||
       req.headers.authorization?.replace(/^Bearer\s+/i, '')
 
-    if (!token) {
-      return res
-        .status(HTTP_STATUS.UNAUTHORIZED)
-        .json({ message: MESSAGES.AUTH.UNAUTHORIZED_ACCESS })
-    }
-
     try {
-      req.auth = jwt.verify(token, process.env.JWT_SECRET)
-    } catch {
-      return res
-        .status(HTTP_STATUS.UNAUTHORIZED)
-        .json({ message: MESSAGES.AUTH.UNAUTHORIZED_ACCESS })
-    }
-
-    // A pending token only proves initial password; it may do nothing but set the first password.
-    if (req.auth.pwdPending && !allowPending) {
-      return res.status(HTTP_STATUS.FORBIDDEN).json({
-        message: MESSAGES.AUTH.PASSWORD_CHANGE_REQUIRED,
-        code: 'PASSWORD_CHANGE_REQUIRED',
-      })
-    }
-
-    try {
-      const user = await User.findById(req.auth.sub).select('is_active').lean()
-      if (!user || !user.is_active || !req.auth.sid) {
-        return res
-          .status(HTTP_STATUS.UNAUTHORIZED)
-          .json({ message: MESSAGES.AUTH.UNAUTHORIZED_ACCESS })
+      const result = await verifyTokenAndSession(token, { allowPending, touchSession: true })
+      if (result.errorStatus) {
+        if (result.clearCookies) {
+          res.clearCookie('accessToken', SESSION_COOKIE_OPTS)
+          res.clearCookie('refreshToken', SESSION_COOKIE_OPTS)
+        }
+        return res.status(result.errorStatus).json({
+          message: result.errorMessage,
+          ...(result.errorCode ? { code: result.errorCode } : {}),
+        })
       }
 
-      const now = new Date()
-      const session = await Session.findOne({
-        session_id: req.auth.sid,
-        user_id: req.auth.sub,
-        expires_at: { $gt: now },
-      }).select('last_activity_at').lean()
-
-      // shortcut: the session slides at most once a minute, so an idle user can be logged out up to a minute early; raise SESSION_TOUCH_MS if that matters.
-      if (session && now - session.last_activity_at >= SESSION_TOUCH_MS) {
-        await Session.updateOne(
-          { session_id: req.auth.sid },
-          { $set: { last_activity_at: now, expires_at: new Date(now.getTime() + SESSION_INACTIVITY_MS) } },
-        )
-      }
-
-      if (!session) {
-        res.clearCookie('accessToken', SESSION_COOKIE_OPTS)
-        res.clearCookie('refreshToken', SESSION_COOKIE_OPTS)
-        return res
-          .status(HTTP_STATUS.UNAUTHORIZED)
-          .json({ message: MESSAGES.AUTH.UNAUTHORIZED_ACCESS })
-      }
+      req.auth = result.auth
 
       if (req.cookies?.accessToken) {
         res.cookie('accessToken', req.cookies.accessToken, {

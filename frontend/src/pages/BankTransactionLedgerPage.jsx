@@ -5,6 +5,7 @@ import MonthlyConsolidatedReport from '../components/MonthlyConsolidatedReport'
 import { money } from '../components/bankShellUtils'
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import { useToast } from '../context/ToastContext'
+import { useSocketEvent } from '../hooks/useSocketEvent'
 import {
   cancelBankTransaction,
   getBankDashboard,
@@ -183,6 +184,13 @@ export default function BankTransactionLedgerPage({
   useEffect(() => {
     fetchLedger()
   }, [fetchLedger])
+
+  useSocketEvent(
+    ['transaction:created', 'transaction:status_updated', 'transaction:cancellation_updated', 'connect'],
+    () => {
+      fetchLedger()
+    },
+  )
 
   // Reset filters helper
   const handleResetFilters = () => {

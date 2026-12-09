@@ -10,6 +10,7 @@ import { toLatLng } from '../utils/geo.js'
 import { deletePhotoIfReplaced, getPhotoUrl } from '../utils/s3.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
 import { APPROACH_THRESHOLD, DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, money, num } from './bank.common.js'
+import { emitToAgent, emitToUser } from '../realtime/socket.js'
 
 export async function listAgents(req, res) {
   try {
@@ -256,6 +257,12 @@ export async function updateAgentLimit(req, res) {
       updated_by: req.auth.sub,
     })
 
+    emitToAgent(agent._id, 'agent:updated', {
+      agentId: String(agent._id),
+      cashHoldingLimit: num(agent.cash_holding_limit),
+      cashHoldingDays: agent.cash_holding_days,
+    })
+
     res.json({ message: MESSAGES.BANK.AGENT_LIMIT_UPDATE_SUCCESS, agent })
   } catch (error) {
     console.error('Update agent limit error:', error)
@@ -499,6 +506,17 @@ export async function setAgentSuspension(req, res) {
     })
 
     const customerCount = await Customer.countDocuments({ agent_id: agent._id, bank_id: bank._id })
+
+    emitToAgent(agent._id, 'agent:updated', {
+      agentId: String(agent._id),
+      isActive: !suspend,
+      status: nextStatus.toLowerCase(),
+    })
+    if (suspend && agent.user_id?._id) {
+      emitToUser(agent.user_id._id, 'session:revoked', {
+        reason: 'Your agent account has been suspended by the bank.',
+      })
+    }
 
     res.json({
       message: `Agent ${agent.user_id?.name || ''} has been ${suspend ? 'suspended' : 'reactivated'} successfully.`,

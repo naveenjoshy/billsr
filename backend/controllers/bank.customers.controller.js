@@ -12,6 +12,7 @@ import { deletePhotoIfReplaced, getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { escapeRegex } from '../utils/regex.js'
 import { findOwnBank } from './bank.common.js'
+import { emitToAgent, emitToBank } from '../realtime/socket.js'
 
 export async function getPendingCustomerApprovalsCount(req, res) {
   try {
@@ -420,6 +421,15 @@ export async function approveCustomerEnrollment(req, res) {
       updated_by: req.auth.sub,
     })
 
+    const enrollmentPayload = {
+      customerId: String(customer._id),
+      agentId: String(customer.agent_id),
+      status: 'A',
+      action: 'enrollment_approved',
+    }
+    emitToAgent(customer.agent_id, 'customer:updated', enrollmentPayload)
+    emitToBank(bank._id, 'customer:approval_pending', enrollmentPayload)
+
     res.json({ message: `Customer "${customer.name}" enrollment has been approved. Account is now active.`, customer })
   } catch (error) {
     console.error('approveCustomerEnrollment error:', error)
@@ -462,6 +472,15 @@ export async function rejectCustomerEnrollment(req, res) {
       new_value: 'R',
       updated_by: req.auth.sub,
     })
+
+    const rejectPayload = {
+      customerId: String(customer._id),
+      agentId: String(customer.agent_id),
+      status: 'R',
+      action: 'enrollment_rejected',
+    }
+    emitToAgent(customer.agent_id, 'customer:updated', rejectPayload)
+    emitToBank(bank._id, 'customer:approval_pending', rejectPayload)
 
     res.json({ message: 'Customer enrollment rejected.', customer })
   } catch (error) {
@@ -588,6 +607,14 @@ export async function approveCustomerUpdate(req, res) {
       deletePhotoIfReplaced('shop_photo', oldShopPhotoUrl, customer.shop_photo_url),
     ])
 
+    const updateApprovedPayload = {
+      customerId: String(customer._id),
+      agentId: String(customer.agent_id),
+      action: 'update_approved',
+    }
+    emitToAgent(customer.agent_id, 'customer:updated', updateApprovedPayload)
+    emitToBank(bank._id, 'customer:approval_pending', updateApprovedPayload)
+
     res.json({ message: 'Customer profile updates approved and committed.', customer })
   } catch (error) {
     if (sendIfDuplicateAccount(error, res)) return
@@ -635,6 +662,14 @@ export async function rejectCustomerUpdate(req, res) {
       deletePhotoIfReplaced('customer_photo', rejectedUpdate?.customer_photo_url, customer.customer_photo_url),
       deletePhotoIfReplaced('shop_photo', rejectedUpdate?.shop_photo_url, customer.shop_photo_url),
     ])
+
+    const updateRejectedPayload = {
+      customerId: String(customer._id),
+      agentId: String(customer.agent_id),
+      action: 'update_rejected',
+    }
+    emitToAgent(customer.agent_id, 'customer:updated', updateRejectedPayload)
+    emitToBank(bank._id, 'customer:approval_pending', updateRejectedPayload)
 
     res.json({ message: 'Customer changes rejected.', customer })
   } catch (error) {
@@ -740,7 +775,8 @@ export async function updateBankCustomer(req, res) {
     if (agentId && mongoose.isValidObjectId(agentId) && String(agentId) !== String(customer.agent_id)) {
       const targetAgent = await Agent.findOne({ _id: agentId, bank_id: bank._id }).lean()
       if (targetAgent) {
-        customer.agent_id = targetAgent._id
+        const previousAgentId = customer.agent_id?._id || customer.agent_id
+    customer.agent_id = targetAgent._id
       }
     }
 
@@ -909,6 +945,7 @@ export async function reallocateSingleCustomer(req, res) {
     const previousAgentName = customer.agent_id?.user_id?.name || 'Previous Agent'
     const targetAgentName = targetAgent.user_id?.name || 'Target Agent'
 
+    const previousAgentId = customer.agent_id?._id || customer.agent_id
     customer.agent_id = targetAgent._id
     customer.audit_trail.modified_at = new Date()
     customer.audit_trail.modified_by = req.auth.sub
@@ -924,6 +961,16 @@ export async function reallocateSingleCustomer(req, res) {
       new_value: String(targetAgent._id),
       updated_by: req.auth.sub,
     })
+
+    const reallocPayload = {
+      customerId: String(customer._id),
+      previousAgentId: String(previousAgentId || ''),
+      agentId: String(targetAgent._id),
+      action: 'reallocated',
+    }
+    if (previousAgentId) emitToAgent(previousAgentId, 'customer:updated', reallocPayload)
+    emitToAgent(targetAgent._id, 'customer:updated', reallocPayload)
+    emitToBank(bank._id, 'customer:updated', reallocPayload)
 
     res.json({
       message: `Customer "${customer.name}" successfully reallocated to ${targetAgentName}.`,
