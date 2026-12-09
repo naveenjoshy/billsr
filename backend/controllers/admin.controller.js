@@ -16,6 +16,12 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const EXPIRING_WINDOW_DAYS = 15
 const MAX_EXTENSION_DAYS = 365
 
+// Tells the bank and the superadmins that a bank's status changed.
+function emitBankStatus(bank, serialized) {
+  emitToBank(bank._id, 'bank:status_updated', { bank: serialized })
+  emitToSuperadmin('bank:status_updated', { bank: serialized })
+}
+
 function deriveStatus(bank, now = Date.now()) {
   const accountStatus = bank.compliance_status?.account_status
   if (accountStatus === 'Suspended') return 'suspended'
@@ -248,8 +254,7 @@ export async function extendLicense(req, res) {
     const agentCounts = await loadAgentCounts()
     await bank.populate('user_id', 'userID')
     const serialized = serializeBank(bank.toObject(), agentCounts)
-    emitToBank(bank._id, 'bank:status_updated', { bank: serialized })
-    emitToSuperadmin('bank:status_updated', { bank: serialized })
+    emitBankStatus(bank, serialized)
     res.json({ bank: serialized })
   } catch (error) {
     console.error('Extend license error:', error)
@@ -278,8 +283,7 @@ export async function setSuspension(req, res) {
     const agentCounts = await loadAgentCounts()
     await bank.populate('user_id', 'userID')
     const serialized = serializeBank(bank.toObject(), agentCounts)
-    emitToBank(bank._id, 'bank:status_updated', { bank: serialized })
-    emitToSuperadmin('bank:status_updated', { bank: serialized })
+    emitBankStatus(bank, serialized)
     res.json({ bank: serialized })
   } catch (error) {
     console.error('Set suspension error:', error)

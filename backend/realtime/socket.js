@@ -4,6 +4,7 @@ import { Agent } from '../models/Agent.js'
 import { Bank } from '../models/Bank.js'
 
 let ioInstance = null
+const SESSION_RECHECK_MS = 60 * 1000
 
 function parseCookieHeader(cookieHeader = '') {
   const cookies = {}
@@ -49,37 +50,23 @@ export function initSocket(httpServer) {
       }
 
       socket.data.auth = result.auth
+      socket.data.token = token
+      await joinRooms(socket)
+
+      // Re-check the session so a logout, password reset or idle timeout ends the socket too.
+      const recheck = setInterval(async () => {
+        try {
+          const check = await verifyTokenAndSession(token, { allowPending: false, touchSession: false })
+          if (check.errorStatus) socket.disconnect(true)
+        } catch {
+          socket.disconnect(true)
+        }
+      }, SESSION_RECHECK_MS)
+      socket.on('disconnect', () => clearInterval(recheck))
+
       return next()
     } catch {
       return next(new Error('Unauthorized'))
-    }
-  })
-
-  io.on('connection', async (socket) => {
-    const { sub: userId, role } = socket.data.auth || {}
-    if (!userId) {
-      socket.disconnect(true)
-      return
-    }
-
-    socket.join(`user:${String(userId)}`)
-
-    try {
-      if (role === 'Bank') {
-        const bank = await Bank.findOne({ user_id: userId }).select('_id').lean()
-        if (bank?._id) {
-          socket.join(`bank:${String(bank._id)}`)
-        }
-      } else if (role === 'Agent') {
-        const agent = await Agent.findOne({ user_id: userId }).select('_id').lean()
-        if (agent?._id) {
-          socket.join(`agent:${String(agent._id)}`)
-        }
-      } else if (role === 'Superadmin') {
-        socket.join('role:Superadmin')
-      }
-    } catch (err) {
-      console.error('Socket room resolution error:', err)
     }
   })
 
@@ -87,8 +74,24 @@ export function initSocket(httpServer) {
   return io
 }
 
-export function getIO() {
-  return ioInstance
+// Joins before the connection opens, so no event emitted during setup is missed.
+async function joinRooms(socket) {
+  const { sub: userId, role } = socket.data.auth
+  socket.join(`user:${String(userId)}`)
+
+  try {
+    if (role === 'Bank') {
+      const bank = await Bank.findOne({ user_id: userId }).select('_id').lean()
+      if (bank?._id) socket.join(`bank:${String(bank._id)}`)
+    } else if (role === 'Agent') {
+      const agent = await Agent.findOne({ user_id: userId }).select('_id').lean()
+      if (agent?._id) socket.join(`agent:${String(agent._id)}`)
+    } else if (role === 'Superadmin') {
+      socket.join('role:Superadmin')
+    }
+  } catch (err) {
+    console.error('Socket room resolution error:', err)
+  }
 }
 
 export async function closeSocket() {
