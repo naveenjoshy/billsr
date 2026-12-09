@@ -116,4 +116,47 @@ describe('global audit log search for a whole bank', () => {
     assert.ok(auditClauses.some((c) => c.$and && c.$and.some((x) => x.description?.source?.includes('suspend'))))
     assert.ok(txFind.mock.calls[0][0].$and.some((c) => c.transaction_status === 'C'))
   })
+
+  it('builds the right database filter for every event type', async () => {
+    const WARN = 'breach|warn|exceeded|cancellation'
+    const DANGER = 'suspend|lock|drop|delete'
+    const SETTLE = 'settle|deposit|payout'
+    const runFor = async (type) => {
+      jest.spyOn(User, 'find').mockImplementation(() => chain([]))
+      jest.spyOn(Bank, 'find').mockImplementation(() => chain([]))
+      jest.spyOn(Agent, 'find').mockImplementation(() => chain([]))
+      jest.spyOn(Customer, 'find').mockImplementation(() => chain([]))
+      jest.spyOn(Scheme, 'find').mockImplementation(() => chain([]))
+      const txFind = jest.spyOn(Transaction, 'find').mockImplementation(() => chain([]))
+      const auditFind = jest.spyOn(AuditLog, 'find').mockImplementation(() => chain([]))
+      await getGlobalAuditLogs({ query: { type } }, createMockRes())
+      const result = { auditAnd: auditFind.mock.calls[0][0].$and, txAnd: txFind.mock.calls[0][0].$and }
+      jest.restoreAllMocks()
+      return result
+    }
+    // A description clause written as: contains a word, and does not contain the listed words.
+    const notWords = (clause) => clause.$not?.source
+    const has = (clauses, source) => clauses.some((c) => c.description?.source === source)
+    const allOf = (clauses, source) => clauses.some((c) => Array.isArray(c.$and) && c.$and.length === source.length && source.every((part, i) => {
+      const cond = c.$and[i].description
+      return part.not ? notWords(cond) === part.not : cond.source === part.has
+    }))
+
+    let r = await runFor('warning')
+    assert.ok(has(r.auditAnd, WARN))
+    assert.ok(r.txAnd.some((c) => c.transaction_status === 'P'))
+
+    r = await runFor('danger')
+    assert.ok(allOf(r.auditAnd, [{ not: WARN }, { has: DANGER }]))
+    assert.ok(r.txAnd.some((c) => c.transaction_status === 'C'))
+
+    r = await runFor('settlement')
+    assert.ok(allOf(r.auditAnd, [{ not: WARN }, { not: DANGER }, { has: SETTLE }]))
+
+    r = await runFor('info')
+    assert.ok(allOf(r.auditAnd, [{ not: WARN }, { not: DANGER }, { not: SETTLE }]))
+
+    r = await runFor('transaction')
+    assert.ok(r.txAnd.some((c) => Array.isArray(c.transaction_status?.$nin) && c.transaction_status.$nin.includes('C') && c.transaction_status.$nin.includes('P')))
+  })
 })
