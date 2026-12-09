@@ -239,7 +239,6 @@ export async function listAgents(req, res) {
       Transaction.find({ bank_id: bank._id, transact_type: 'D' })
         .sort({ collect_date: -1 })
         .limit(20)
-        .populate('agent_id', 'user_id')
         .populate({ path: 'agent_id', populate: { path: 'user_id', select: 'userID name' } })
         .lean(),
     ])

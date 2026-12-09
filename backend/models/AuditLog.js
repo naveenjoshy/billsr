@@ -13,5 +13,6 @@ const AuditLogSchema = new mongoose.Schema({
 });
 
 AuditLogSchema.index({ bank_id: 1, collection_name: 1, updated_date: -1 });
+AuditLogSchema.index({ updated_date: -1 });
 
 export const AuditLog = mongoose.model('AuditLog', AuditLogSchema);

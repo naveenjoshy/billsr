@@ -9,6 +9,7 @@ import { Customer } from '../models/Customer.js'
 import { Transaction } from '../models/Transaction.js'
 import { Scheme } from '../models/Scheme.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
+import { escapeRegex } from '../utils/regex.js'
 import { DAY_MS } from './bank.common.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
 import { emitToBank, emitToSuperadmin } from '../realtime/socket.js'
@@ -414,62 +415,125 @@ export async function getGlobalAuditLogs(req, res) {
       customerIds = custs.map((c) => c._id)
       txIds = txs.map((t) => t._id)
     } else if (targetBankObj) {
-      const [agents, custs, schemes, txs] = await Promise.all([
+      // Transactions are matched by bank_id below, so their ids are not collected here.
+      const [agents, custs, schemes] = await Promise.all([
         Agent.find({ bank_id: targetBankObj._id }).select('_id').lean(),
         Customer.find({ bank_id: targetBankObj._id }).select('_id').lean(),
         Scheme.find({ bank_id: targetBankObj._id }).select('_id').lean(),
-        Transaction.find({ bank_id: targetBankObj._id }).select('_id').lean(),
       ])
       agentIds = agents.map((a) => a._id)
       customerIds = custs.map((c) => c._id)
       schemeIds = schemes.map((s) => s._id)
-      txIds = txs.map((t) => t._id)
     }
 
-    // 4. Construct AuditLog query
-    const auditQuery = {}
+    // 4. Search and type filters run in the database, so they see every matching row, not only the newest ones.
+    let searchAudit = null
+    let searchTx = null
+    if (search && search.trim()) {
+      const searchRx = new RegExp(escapeRegex(search.trim()), 'i')
+      const [banks, users] = await Promise.all([
+        Bank.find({ bank_name: searchRx }).select('_id').lean(),
+        User.find({ $or: [{ name: searchRx }, { userID: searchRx }] }).select('_id').lean(),
+      ])
+      const bankIds = banks.map((b) => b._id)
+      const userIds = users.map((u) => u._id)
+      const matchAgentIds = (await Agent.find({ $or: [{ bank_id: { $in: bankIds } }, { user_id: { $in: userIds } }] }).select('_id').lean()).map((a) => a._id)
+      const matchCustomerIds = (await Customer.find({
+        $or: [{ name: searchRx }, { shop_name: searchRx }, { bank_id: { $in: bankIds } }, { agent_id: { $in: matchAgentIds } }],
+      }).select('_id').lean()).map((c) => c._id)
+      searchAudit = {
+        $or: [
+          { description: searchRx },
+          { collection_name: 'banks', document_id: { $in: bankIds } },
+          { collection_name: 'agents', document_id: { $in: matchAgentIds } },
+          { collection_name: 'customers', document_id: { $in: matchCustomerIds } },
+          { updated_by: { $in: userIds } },
+        ],
+      }
+      searchTx = {
+        $or: [
+          { receipt_no: searchRx },
+          { bank_id: { $in: bankIds } },
+          { agent_id: { $in: matchAgentIds } },
+          { customer_id: { $in: matchCustomerIds } },
+          { 'cancellation_info.reviewed_by': { $in: userIds } },
+        ],
+      }
+    }
+
+    // Event type comes from keywords in the description (audit rows) or from status (transactions).
+    // Same order as the rest of this handler: warning, then danger, then settlement, then info.
+    const WARN = /breach|warn|exceeded|cancellation/i
+    const DANGER = /suspend|lock|drop|delete/i
+    const SETTLE = /settle|deposit|payout/i
+    const AUDIT_TYPE = {
+      warning: { description: WARN },
+      danger: { $and: [{ description: { $not: WARN } }, { description: DANGER }] },
+      settlement: { $and: [{ description: { $not: WARN } }, { description: { $not: DANGER } }, { description: SETTLE }] },
+      info: { $and: [{ description: { $not: WARN } }, { description: { $not: DANGER } }, { description: { $not: SETTLE } }] },
+    }
+    const TX_TYPE = {
+      danger: { transaction_status: 'C' },
+      warning: { transaction_status: 'P' },
+      transaction: { transaction_status: { $nin: ['C', 'P'] } },
+    }
+    const typeFilter = type && type !== 'all' ? type : null
+
+    // 5. Construct AuditLog query
+    const auditAnd = []
     if (Object.keys(dateQuery).length > 0) {
-      auditQuery.updated_date = dateQuery
+      auditAnd.push({ updated_date: dateQuery })
     }
-
     if (targetCustomerObj) {
-      auditQuery.$or = [
-        { collection_name: 'customers', document_id: targetCustomerObj._id },
-        { collection_name: 'transactions', document_id: { $in: txIds } },
-      ]
+      auditAnd.push({
+        $or: [
+          { collection_name: 'customers', document_id: targetCustomerObj._id },
+          { collection_name: 'transactions', document_id: { $in: txIds } },
+        ],
+      })
     } else if (targetAgentObj) {
-      auditQuery.$or = [
-        { collection_name: 'agents', document_id: targetAgentObj._id },
-        { collection_name: 'customers', document_id: { $in: customerIds } },
-        { collection_name: 'transactions', document_id: { $in: txIds } },
-        ...(targetAgentObj.user_id?._id ? [{ updated_by: targetAgentObj.user_id._id }] : []),
-      ]
+      auditAnd.push({
+        $or: [
+          { collection_name: 'agents', document_id: targetAgentObj._id },
+          { collection_name: 'customers', document_id: { $in: customerIds } },
+          { collection_name: 'transactions', document_id: { $in: txIds } },
+          ...(targetAgentObj.user_id?._id ? [{ updated_by: targetAgentObj.user_id._id }] : []),
+        ],
+      })
     } else if (targetBankObj) {
-      auditQuery.$or = [
-        { collection_name: 'banks', document_id: targetBankObj._id },
-        { collection_name: 'agents', document_id: { $in: agentIds } },
-        { collection_name: 'customers', document_id: { $in: customerIds } },
-        { collection_name: 'schemes', document_id: { $in: schemeIds } },
-        { collection_name: 'transactions', document_id: { $in: txIds } },
-        ...(targetBankObj.user_id ? [{ updated_by: targetBankObj.user_id }] : []),
-      ]
+      auditAnd.push({
+        $or: [
+          { collection_name: 'banks', document_id: targetBankObj._id },
+          { collection_name: 'agents', document_id: { $in: agentIds } },
+          { collection_name: 'customers', document_id: { $in: customerIds } },
+          { collection_name: 'schemes', document_id: { $in: schemeIds } },
+          { collection_name: 'transactions', bank_id: targetBankObj._id },
+          ...(targetBankObj.user_id ? [{ updated_by: targetBankObj.user_id }] : []),
+        ],
+      })
     }
+    if (searchAudit) auditAnd.push(searchAudit)
+    if (typeFilter) auditAnd.push(AUDIT_TYPE[typeFilter] ?? { _id: null })
+    const auditQuery = auditAnd.length > 0 ? { $and: auditAnd } : {}
 
-    // 5. Construct Transaction query
-    const txQuery = {}
+    // 6. Construct Transaction query
+    const txAnd = []
     if (Object.keys(dateQuery).length > 0) {
-      txQuery.collect_date = dateQuery
+      txAnd.push({ collect_date: dateQuery })
     }
     if (targetCustomerObj) {
-      txQuery.customer_id = targetCustomerObj._id
+      txAnd.push({ customer_id: targetCustomerObj._id })
     } else if (targetAgentObj) {
-      txQuery.agent_id = targetAgentObj._id
+      txAnd.push({ agent_id: targetAgentObj._id })
     } else if (targetBankObj) {
-      txQuery.bank_id = targetBankObj._id
+      txAnd.push({ bank_id: targetBankObj._id })
     }
+    if (searchTx) txAnd.push(searchTx)
+    if (typeFilter) txAnd.push(TX_TYPE[typeFilter] ?? { _id: null })
+    const txQuery = txAnd.length > 0 ? { $and: txAnd } : {}
 
-    // 6. Execute fetches
-    const [rawLogs, rawTransactions, allBanks, allAgents, allCustomers] = await Promise.all([
+    // 7. Execute fetches
+    const [rawLogs, rawTransactions] = await Promise.all([
       AuditLog.find(auditQuery)
         .sort({ updated_date: -1 })
         .limit(250)
@@ -484,10 +548,27 @@ export async function getGlobalAuditLogs(req, res) {
         .populate('scheme_id', 'name')
         .populate('cancellation_info.reviewed_by', 'name userID')
         .lean(),
-      Bank.find().select('_id bank_name user_id').lean(),
-      Agent.find().select('_id bank_id user_id phone_no').populate('user_id', 'name userID').lean(),
-      Customer.find().select('_id bank_id agent_id name shop_name phone').lean(),
     ])
+
+    // Load only the banks, agents and customers these rows point to, not every record.
+    const idsFor = (collection) => rawLogs.filter((l) => l.collection_name === collection).map((l) => l.document_id)
+    const userIds = [...new Set(rawLogs.map((l) => l.updated_by?._id).filter(Boolean).map(String))]
+    const allCustomers = await Customer.find({ _id: { $in: idsFor('customers') } }).select('_id bank_id agent_id name shop_name phone').lean()
+    const [allAgents, allBanks] = await Promise.all([
+      Agent.find({ $or: [{ _id: { $in: [...idsFor('agents'), ...allCustomers.map((c) => c.agent_id)] } }, { user_id: { $in: userIds } }] })
+        .select('_id bank_id user_id phone_no')
+        .populate('user_id', 'name userID')
+        .lean(),
+      Bank.find({ $or: [{ _id: { $in: [...idsFor('banks'), ...allCustomers.map((c) => c.bank_id)] } }, { user_id: { $in: userIds } }] })
+        .select('_id bank_name user_id')
+        .lean(),
+    ])
+    // An agent's bank is needed for the bank name on its rows, even when that bank was not referenced directly.
+    const knownBankIds = new Set(allBanks.map((b) => String(b._id)))
+    const missingBankIds = [...new Set(allAgents.map((a) => String(a.bank_id)))].filter((id) => !knownBankIds.has(id))
+    if (missingBankIds.length) {
+      allBanks.push(...(await Bank.find({ _id: { $in: missingBankIds } }).select('_id bank_name user_id').lean()))
+    }
 
     // Fast lookups
     const bankMap = new Map(allBanks.map((b) => [String(b._id), b]))
@@ -639,23 +720,6 @@ export async function getGlobalAuditLogs(req, res) {
     let combinedEvents = [...auditEvents, ...txEvents].sort(
       (a, b) => new Date(b.timestamp) - new Date(a.timestamp)
     )
-
-    if (type && type !== 'all') {
-      combinedEvents = combinedEvents.filter((e) => e.type === type)
-    }
-
-    if (search && search.trim()) {
-      const q = search.trim().toLowerCase()
-      combinedEvents = combinedEvents.filter(
-        (e) =>
-          e.description.toLowerCase().includes(q) ||
-          e.bankName.toLowerCase().includes(q) ||
-          e.agentName.toLowerCase().includes(q) ||
-          e.customerName.toLowerCase().includes(q) ||
-          (e.user && e.user.toLowerCase().includes(q)) ||
-          (e.receiptNo && e.receiptNo.toLowerCase().includes(q))
-      )
-    }
 
     res.json({
       events: combinedEvents,
