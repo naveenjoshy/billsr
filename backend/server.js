@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import connectDB from './config/db.js';
 import { createApp } from './app.js';
 import { closeSocket, initSocket } from './realtime/socket.js';
+import { assertProductionSecrets } from './utils/secrets.js';
 
 // 1. Initialize environmental configurations
 const envPath = fs.existsSync('.env.local')
@@ -28,6 +29,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.APP_URL) {
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_REFRESH_SECRET) {
   throw new Error('JWT_REFRESH_SECRET environment variable is required in production');
 }
+assertProductionSecrets();
 
 // 2. Establish connection to your MongoDB Cluster
 connectDB();
