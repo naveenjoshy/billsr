@@ -88,6 +88,8 @@ export default function BankTransactionLedgerPage({
   const [selectedReportMonth, setSelectedReportMonth] = useState('')
   const [selectedReportAgent, setSelectedReportAgent] = useState('all')
   const [selectedReportScheme, setSelectedReportScheme] = useState('all')
+  const [monthlyReportType, setMonthlyReportType] = useState('consolidated')
+  const [reportMenuOpen, setReportMenuOpen] = useState(false)
   const [monthlyReportData, setMonthlyReportData] = useState(null)
   const [monthlyReportLoading, setMonthlyReportLoading] = useState(false)
 
@@ -95,7 +97,10 @@ export default function BankTransactionLedgerPage({
     targetMonth = selectedReportMonth,
     targetAgent = selectedReportAgent,
     targetScheme = selectedReportScheme,
+    targetType = monthlyReportType,
   ) => {
+    setReportMenuOpen(false)
+    setMonthlyReportType(targetType)
     setSelectedReportAgent(targetAgent)
     setSelectedReportScheme(targetScheme)
     setMonthlyReportLoading(true)
@@ -104,7 +109,7 @@ export default function BankTransactionLedgerPage({
       if (res?.month) setSelectedReportMonth(res.month)
       setMonthlyReportData(res)
     } catch (err) {
-      toast.error(err?.message || 'Unable to generate monthly consolidated report.', 'Report Error')
+      toast.error(err?.message || 'Unable to generate monthly report.', 'Report Error')
     } finally {
       setMonthlyReportLoading(false)
     }
@@ -359,7 +364,7 @@ export default function BankTransactionLedgerPage({
         {/* Top Breadcrumb & Live Status Bar */}
         <div className="ledger-subbar">
           <div className="ledger-breadcrumb">
-            <span className="crumb-category">TREASURY & FIELD OPERATIONS</span>
+            <span className="crumb-category">FIELD OPERATIONS</span>
             <span className="crumb-divider">•</span>
             <span className="crumb-sync">
               <span className="sync-dot" />
@@ -371,7 +376,7 @@ export default function BankTransactionLedgerPage({
         {/* Action Bar / Title and Controls */}
         <div className="ledger-header">
           <div className="ledger-title-group">
-            <h1 className="ledger-title">Transaction & Cancellation Audit Trail</h1>
+            <h1 className="ledger-title">Transaction & Cancellation History</h1>
           </div>
 
           <div className="ledger-actions-bar">
@@ -452,25 +457,64 @@ export default function BankTransactionLedgerPage({
               Print Report
             </button>
 
-            {/* Monthly Consolidated Report Button */}
-            <button
-              type="button"
-              className="action-btn-escalation"
-              onClick={() =>
-                loadMonthlyReport(
-                  selectedReportMonth || undefined,
-                  agent !== 'all' ? agent : 'all',
-                  scheme !== 'all' ? scheme : 'all',
-                )
-              }
-              disabled={monthlyReportLoading}
-              title="Open Monthly Consolidated Report"
-            >
-              <svg viewBox="0 0 20 20" fill="currentColor" className="btn-icon">
-                <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clipRule="evenodd" />
-              </svg>
-              {monthlyReportLoading ? 'Generating…' : 'Monthly Consolidate Report'}
-            </button>
+            {/* Monthly Report Dropdown */}
+            <div className="monthly-report-menu-wrap">
+              <button
+                type="button"
+                className="action-btn-escalation"
+                onClick={() => setReportMenuOpen((prev) => !prev)}
+                disabled={monthlyReportLoading}
+                aria-expanded={reportMenuOpen}
+                aria-haspopup="menu"
+                title="Select Monthly Report Type"
+              >
+                <svg viewBox="0 0 20 20" fill="currentColor" className="btn-icon">
+                  <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clipRule="evenodd" />
+                </svg>
+                {monthlyReportLoading ? 'Generating…' : 'Monthly Report ▾'}
+              </button>
+
+              {reportMenuOpen && (
+                <>
+                  <div
+                    className="monthly-report-menu-backdrop"
+                    onClick={() => setReportMenuOpen(false)}
+                  />
+                  <div className="monthly-report-menu" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="monthly-report-menu-item"
+                      onClick={() =>
+                        loadMonthlyReport(
+                          selectedReportMonth || undefined,
+                          agent !== 'all' ? agent : 'all',
+                          scheme !== 'all' ? scheme : 'all',
+                          'consolidated',
+                        )
+                      }
+                    >
+                      <strong>Consolidated Report</strong>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="monthly-report-menu-item"
+                      onClick={() =>
+                        loadMonthlyReport(
+                          selectedReportMonth || undefined,
+                          agent !== 'all' ? agent : 'all',
+                          scheme !== 'all' ? scheme : 'all',
+                          'detailed',
+                        )
+                      }
+                    >
+                      <strong>Detailed Report</strong>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
@@ -790,12 +834,12 @@ export default function BankTransactionLedgerPage({
                 {dateRange === 'custom'
                   ? `${startDate || 'Start'} to ${endDate || 'End'}`
                   : dateRange === 'today'
-                  ? 'Today'
-                  : dateRange === 'week'
-                  ? 'This Week'
-                  : dateRange === 'month'
-                  ? 'This Month'
-                  : 'All Dates'}
+                    ? 'Today'
+                    : dateRange === 'week'
+                      ? 'This Week'
+                      : dateRange === 'month'
+                        ? 'This Month'
+                        : 'All Dates'}
               </span>
               {agent !== 'all' && (
                 <span className="print-filter-pill">
@@ -1209,13 +1253,17 @@ export default function BankTransactionLedgerPage({
 
       <MonthlyConsolidatedReport
         report={monthlyReportData}
+        reportType={monthlyReportType}
+        onReportTypeChange={setMonthlyReportType}
         loading={monthlyReportLoading}
         selectedMonth={selectedReportMonth}
         selectedAgentId={selectedReportAgent}
         agents={txData.filterOptions?.agents || []}
         selectedSchemeId={selectedReportScheme}
         schemes={txData.filterOptions?.schemes || []}
-        onFilterChange={({ month, agentId, schemeId }) => loadMonthlyReport(month, agentId, schemeId)}
+        onFilterChange={({ month, agentId, schemeId }) =>
+          loadMonthlyReport(month, agentId, schemeId, monthlyReportType)
+        }
         onClose={() => setMonthlyReportData(null)}
         money={money}
       />

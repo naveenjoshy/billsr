@@ -260,10 +260,101 @@
   color: #1e293b;
 }
 
+.mcr-a4-sheet.is-detailed {
+  width: 420mm;
+  min-height: 297mm;
+  padding: 10mm;
+}
+
+.mcr-detailed-table {
+  width: auto;
+  max-width: 100%;
+  table-layout: auto;
+}
+
+.mcr-detailed-table .col-sno {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.mcr-detailed-table .col-det-cust {
+  width: auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.mcr-det-cust-name {
+  font-weight: 700;
+  font-size: 9.5px;
+}
+
+.mcr-det-acct {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 8.5px;
+  color: #475569;
+}
+
+.mcr-detailed-table .col-det-day {
+  width: auto;
+  min-width: 0;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 8.5px;
+}
+
+.mcr-detailed-table thead th.col-det-day {
+  text-align: center;
+}
+
+.mcr-detailed-table .col-det-day.is-empty {
+  text-align: center;
+  color: #94a3b8;
+}
+
+.mcr-det-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.mcr-det-scheme {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  color: #334155;
+}
+
+.mcr-det-day-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  border-top: 1px dashed #cbd5e1;
+  margin-top: 1px;
+  padding-top: 1px;
+  color: #0f172a;
+}
+
+.mcr-detailed-table .col-det-total {
+  width: auto;
+  min-width: 0;
+  text-align: right;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 @media print {
   @page {
     size: A4 portrait;
     margin: 10mm;
+  }
+
+  @page landscapeA3 {
+    size: A3 landscape;
+    margin: 10mm;
+  }
+
+  .mcr-a4-sheet.is-detailed {
+    page: landscapeA3;
   }
 
   body.printing-monthly-report * {

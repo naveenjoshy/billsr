@@ -293,15 +293,37 @@ export async function getMonthlyConsolidatedReport(req, res) {
       .lean()
 
     const customerMap = new Map()
+    const activeDatesSet = new Set()
+    const dailyTotalsMap = new Map()
+
+    const toIstDateKey = (d) => {
+      const dt = new Date(d)
+      const istMs = dt.getTime() + 330 * 60 * 1000
+      const ist = new Date(istMs)
+      const y = ist.getUTCFullYear()
+      const m = String(ist.getUTCMonth() + 1).padStart(2, '0')
+      const day = String(ist.getUTCDate()).padStart(2, '0')
+      return `${y}-${m}-${day}`
+    }
 
     for (const t of txs) {
       const cust = t.customer_id
       const custId = cust?._id ? String(cust._id) : 'unknown'
       const schemeId = t.scheme_id?._id ? String(t.scheme_id._id) : 'default'
-      const schemeName = t.scheme_id?.scheme_name || 'General'
+      const sName = t.scheme_id?.scheme_name || 'General'
       const amt = num(t.transact_amt)
       const isDeposit = t.transact_type === 'D'
+      const isCash = (t.transact_mode || 'C') === 'C'
       const delta = isDeposit ? amt : -amt
+      const dateKey = toIstDateKey(t.collect_date)
+
+      activeDatesSet.add(dateKey)
+      const prevDayTotal = dailyTotalsMap.get(dateKey) || { cash: 0, transfer: 0, total: 0 }
+      dailyTotalsMap.set(dateKey, {
+        cash: roundMoney(prevDayTotal.cash + (isCash ? delta : 0)),
+        transfer: roundMoney(prevDayTotal.transfer + (!isCash ? delta : 0)),
+        total: roundMoney(prevDayTotal.total + delta),
+      })
 
       if (!customerMap.has(custId)) {
         customerMap.set(custId, {
@@ -309,6 +331,7 @@ export async function getMonthlyConsolidatedReport(req, res) {
           customerName: cust?.name || cust?.shop_name || '—',
           accountNo: cust?.account_no || '—',
           schemesMap: new Map(),
+          dailyMap: new Map(),
           totalCollected: 0,
         })
       }
@@ -317,32 +340,80 @@ export async function getMonthlyConsolidatedReport(req, res) {
       if (!entry.schemesMap.has(schemeId)) {
         entry.schemesMap.set(schemeId, {
           schemeId,
-          schemeName,
+          schemeName: sName,
           collected: 0,
         })
       }
       const schemeEntry = entry.schemesMap.get(schemeId)
       schemeEntry.collected = roundMoney(schemeEntry.collected + delta)
       entry.totalCollected = roundMoney(entry.totalCollected + delta)
+
+      if (!entry.dailyMap.has(dateKey)) {
+        entry.dailyMap.set(dateKey, {
+          schemesMap: new Map(),
+          total: 0,
+        })
+      }
+      const dayEntry = entry.dailyMap.get(dateKey)
+      if (!dayEntry.schemesMap.has(schemeId)) {
+        dayEntry.schemesMap.set(schemeId, {
+          schemeId,
+          schemeName: sName,
+          collected: 0,
+        })
+      }
+      const daySchemeEntry = dayEntry.schemesMap.get(schemeId)
+      daySchemeEntry.collected = roundMoney(daySchemeEntry.collected + delta)
+      dayEntry.total = roundMoney(dayEntry.total + delta)
     }
+
+    const detailedDays = Array.from(activeDatesSet)
+      .sort()
+      .map((dateKey) => {
+        const [, m, d] = dateKey.split('-')
+        return {
+          dateKey,
+          dayLabel: `${d}/${m}`,
+        }
+      })
+
+    const dailyTotals = Object.fromEntries(dailyTotalsMap.entries())
 
     const rows = Array.from(customerMap.values())
       .sort((a, b) =>
         String(a.accountNo || '').localeCompare(String(b.accountNo || ''), undefined, { numeric: true }) ||
         String(a.customerName || '').localeCompare(String(b.customerName || '')),
       )
-      .map((entry, idx) => ({
-        serialNumber: idx + 1,
-        customerId: entry.customerId,
-        customerName: entry.customerName,
-        accountNo: entry.accountNo,
-        schemes: Array.from(entry.schemesMap.values()).sort((a, b) =>
-          a.schemeName.localeCompare(b.schemeName),
-        ),
-        totalCollected: entry.totalCollected,
-      }))
+      .map((entry, idx) => {
+        const daily = {}
+        for (const [dateKey, dayEntry] of entry.dailyMap.entries()) {
+          daily[dateKey] = {
+            schemes: Array.from(dayEntry.schemesMap.values()).sort((a, b) =>
+              a.schemeName.localeCompare(b.schemeName),
+            ),
+            total: dayEntry.total,
+          }
+        }
+        return {
+          serialNumber: idx + 1,
+          customerId: entry.customerId,
+          customerName: entry.customerName,
+          accountNo: entry.accountNo,
+          schemes: Array.from(entry.schemesMap.values()).sort((a, b) =>
+            a.schemeName.localeCompare(b.schemeName),
+          ),
+          daily,
+          totalCollected: entry.totalCollected,
+        }
+      })
 
     const grandTotal = roundMoney(rows.reduce((sum, r) => sum + r.totalCollected, 0))
+    const grandCashTotal = roundMoney(
+      Array.from(dailyTotalsMap.values()).reduce((sum, d) => sum + d.cash, 0),
+    )
+    const grandTransferTotal = roundMoney(
+      Array.from(dailyTotalsMap.values()).reduce((sum, d) => sum + d.transfer, 0),
+    )
 
     res.json({
       bankName: bank.bank_name,
@@ -353,7 +424,11 @@ export async function getMonthlyConsolidatedReport(req, res) {
       agentName,
       schemeId: schemeParam && schemeParam !== 'all' ? schemeParam : 'all',
       schemeName,
+      detailedDays,
+      dailyTotals,
       rows,
+      grandCashTotal,
+      grandTransferTotal,
       grandTotal,
     })
   } catch (error) {

@@ -7,12 +7,16 @@ const defaultMoney = (val) =>
   })}`
 
 /**
- * A4 Portrait Monthly Consolidated Report modal + printable sheet.
- * Includes manual-entry columns: Adjusted Amount, Receipt Number,
- * Commission Amt, Balance, and Remarks.
+ * Monthly Report modal + printable sheet.
+ * Supports:
+ * 1. Consolidated Report (A4 Portrait with scheme-wise totals & manual entry columns)
+ * 2. Detailed Report (A3 Landscape with Dates on top, Customer Name & Account No on left,
+ *    collected amount per scheme and daily total per cell)
  */
 export default function MonthlyConsolidatedReport({
   report,
+  reportType = 'consolidated',
+  onReportTypeChange,
   loading = false,
   selectedMonth,
   selectedAgentId = 'all',
@@ -26,6 +30,9 @@ export default function MonthlyConsolidatedReport({
   if (!report && !loading) return null
 
   const availableMonths = Array.isArray(report?.availableMonths) ? report.availableMonths : []
+  const isDetailed = reportType === 'detailed'
+  const detailedDays = Array.isArray(report?.detailedDays) ? report.detailedDays : []
+  const dailyTotals = report?.dailyTotals || {}
 
   const handlePrint = () => {
     document.body.classList.add('printing-monthly-report')
@@ -54,13 +61,28 @@ export default function MonthlyConsolidatedReport({
         <div className="mcr-modal-toolbar">
           <div>
             <h2 className="mcr-modal-title">
-              Monthly Consolidated Report{report?.monthLabel ? ` — ${report.monthLabel}` : ''}
+              {isDetailed ? 'Monthly Detailed Report' : 'Monthly Consolidated Report'}
+              {report?.monthLabel ? ` — ${report.monthLabel}` : ''}
             </h2>
             <p className="mcr-modal-sub">
-              Scheme-wise totals and manual entry columns
+              {isDetailed
+                ? 'A3 Landscape: daily collection breakdown per customer & scheme'
+                : 'A4 Portrait: scheme-wise totals and manual entry columns'}
             </p>
           </div>
           <div className="mcr-toolbar-actions">
+            {onReportTypeChange && (
+              <select
+                className="mcr-filter-select"
+                aria-label="Report Type"
+                value={reportType}
+                disabled={loading}
+                onChange={(e) => onReportTypeChange(e.target.value)}
+              >
+                <option value="consolidated">1. Consolidated Report</option>
+                <option value="detailed">2. Detailed Report</option>
+              </select>
+            )}
             <select
               className="mcr-filter-select"
               aria-label="Select Month and Year"
@@ -125,7 +147,7 @@ export default function MonthlyConsolidatedReport({
               ))}
             </select>
             <button type="button" className="mcr-btn-print" onClick={handlePrint} disabled={loading || !report}>
-              {loading ? 'Loading…' : 'Print A4 Report'}
+              {loading ? 'Loading…' : isDetailed ? 'Print Report' : 'Print Report'}
             </button>
             <button type="button" className="mcr-btn-close" onClick={onClose} aria-label="Close report">
               ✕
@@ -134,10 +156,12 @@ export default function MonthlyConsolidatedReport({
         </div>
 
         <div className="mcr-sheet-viewport">
-          <div className="mcr-a4-sheet monthly-a4-print-area">
+          <div className={`mcr-a4-sheet monthly-a4-print-area ${isDetailed ? 'is-detailed' : ''}`}>
             <header className="mcr-sheet-header">
               <div className="mcr-bank-name">{report?.bankName || '—'}</div>
-              <div className="mcr-report-heading">MONTHLY CONSOLIDATED COLLECTION REPORT</div>
+              <div className="mcr-report-heading">
+                {isDetailed ? 'MONTHLY DETAILED COLLECTION REPORT' : 'MONTHLY CONSOLIDATED COLLECTION REPORT'}
+              </div>
               <div className="mcr-report-meta">
                 <span>Period: <strong>{report?.monthLabel || '—'}</strong></span>
                 <span>Agent: <strong>{report?.agentName || 'All Agents'}</strong></span>
@@ -147,76 +171,182 @@ export default function MonthlyConsolidatedReport({
               </div>
             </header>
 
-            <table className="mcr-table">
-              <thead>
-                <tr>
-                  <th className="col-sno">S.No</th>
-                  <th className="col-cust">Customer Name</th>
-                  <th className="col-acct">Account No</th>
-                  <th className="col-collect">Collect Balance (Scheme &amp; Total)</th>
-                  <th className="col-manual">Adjusted Amt</th>
-                  <th className="col-manual">Receipt No</th>
-                  <th className="col-manual">Commission Amt</th>
-                  <th className="col-manual">Balance</th>
-                  <th className="col-remarks">Remarks</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
+            {isDetailed ? (
+              <table className="mcr-table mcr-detailed-table">
+                <thead>
                   <tr>
-                    <td colSpan={9} className="mcr-empty-cell">
-                      Generating report…
-                    </td>
+                    <th className="col-sno">S.No</th>
+                    <th className="col-det-cust">Customer &amp; Account No</th>
+                    {detailedDays.map((d) => (
+                      <th key={d.dateKey} className="col-det-day">
+                        {d.dayLabel}
+                      </th>
+                    ))}
+                    <th className="col-det-total">Total</th>
                   </tr>
-                ) : rows.length === 0 ? (
-                  <tr>
-                    <td colSpan={9} className="mcr-empty-cell">
-                      No completed transactions recorded for {report?.monthLabel || 'selected period'}.
-                    </td>
-                  </tr>
-                ) : (
-                  rows.map((row) => (
-                    <tr key={row.customerId}>
-                      <td className="col-sno">{row.serialNumber}</td>
-                      <td className="col-cust">{row.customerName}</td>
-                      <td className="col-acct">{row.accountNo}</td>
-                      <td className="col-collect">
-                        <div className="mcr-scheme-list">
-                          {row.schemes.map((s) => (
-                            <div key={s.schemeId} className="mcr-scheme-line">
-                              <span className="mcr-scheme-name">{s.schemeName}:</span>
-                              <span className="mcr-scheme-amt">{money(s.collected)}</span>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td colSpan={detailedDays.length + 3} className="mcr-empty-cell">
+                        Generating report…
+                      </td>
+                    </tr>
+                  ) : rows.length === 0 || detailedDays.length === 0 ? (
+                    <tr>
+                      <td colSpan={detailedDays.length + 3} className="mcr-empty-cell">
+                        No completed transactions recorded for {report?.monthLabel || 'selected period'}.
+                      </td>
+                    </tr>
+                  ) : (
+                    rows.map((row) => (
+                      <tr key={row.customerId}>
+                        <td className="col-sno">{row.serialNumber}</td>
+                        <td className="col-det-cust">
+                          <div className="mcr-det-cust-name">{row.customerName}</div>
+                          <div className="mcr-det-acct">{row.accountNo}</div>
+                        </td>
+                        {detailedDays.map((d) => {
+                          const dayData = row.daily?.[d.dateKey]
+                          if (!dayData) {
+                            return (
+                              <td key={d.dateKey} className="col-det-day is-empty">
+                                —
+                              </td>
+                            )
+                          }
+                          return (
+                            <td key={d.dateKey} className="col-det-day">
+                              {money(dayData.total)}
+                            </td>
+                          )
+                        })}
+                        <td className="col-det-total">{money(row.totalCollected)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+                {!loading && rows.length > 0 && detailedDays.length > 0 && (
+                  <tfoot>
+                    <tr>
+                      <td colSpan={2} className="mcr-foot-label">DAY TOTAL</td>
+                      {detailedDays.map((d) => {
+                        const rawDt = dailyTotals[d.dateKey]
+                        const dt =
+                          typeof rawDt === 'number'
+                            ? { cash: 0, transfer: 0, total: rawDt }
+                            : (rawDt || { cash: 0, transfer: 0, total: 0 })
+                        return (
+                          <td key={d.dateKey} className="col-det-day mcr-foot-total">
+                            <div className="mcr-det-cell">
+                              <div className="mcr-det-scheme">
+                                <span>C:</span>
+                                <strong>{money(dt.cash ?? 0)}</strong>
+                              </div>
+                              <div className="mcr-det-scheme">
+                                <span>T:</span>
+                                <strong>{money(dt.transfer ?? 0)}</strong>
+                              </div>
+                              <div className="mcr-det-day-total">
+                                <span>Total:</span>
+                                <strong>{money(dt.total ?? 0)}</strong>
+                              </div>
                             </div>
-                          ))}
-                          <div className="mcr-scheme-total">
+                          </td>
+                        )
+                      })}
+                      <td className="col-det-total mcr-foot-total">
+                        <div className="mcr-det-cell">
+                          <div className="mcr-det-scheme">
+                            <span>C:</span>
+                            <strong>{money(report?.grandCashTotal ?? 0)}</strong>
+                          </div>
+                          <div className="mcr-det-scheme">
+                            <span>T:</span>
+                            <strong>{money(report?.grandTransferTotal ?? 0)}</strong>
+                          </div>
+                          <div className="mcr-det-day-total">
                             <span>Total:</span>
-                            <span>{money(row.totalCollected)}</span>
+                            <strong>{money(report?.grandTotal ?? 0)}</strong>
                           </div>
                         </div>
                       </td>
-                      <td className="col-manual mcr-write-cell">&nbsp;</td>
-                      <td className="col-manual mcr-write-cell">&nbsp;</td>
-                      <td className="col-manual mcr-write-cell">&nbsp;</td>
-                      <td className="col-manual mcr-write-cell">&nbsp;</td>
-                      <td className="col-remarks mcr-write-cell">&nbsp;</td>
                     </tr>
-                  ))
+                  </tfoot>
                 )}
-              </tbody>
-              {!loading && rows.length > 0 && (
-                <tfoot>
+              </table>
+            ) : (
+              <table className="mcr-table">
+                <thead>
                   <tr>
-                    <td colSpan={3} className="mcr-foot-label">GRAND TOTAL</td>
-                    <td className="col-collect mcr-foot-total">{money(report?.grandTotal || 0)}</td>
-                    <td className="col-manual">&nbsp;</td>
-                    <td className="col-manual">&nbsp;</td>
-                    <td className="col-manual">&nbsp;</td>
-                    <td className="col-manual">&nbsp;</td>
-                    <td className="col-remarks">&nbsp;</td>
+                    <th className="col-sno">S.No</th>
+                    <th className="col-cust">Customer Name</th>
+                    <th className="col-acct">Account No</th>
+                    <th className="col-collect">Collect Balance (Scheme &amp; Total)</th>
+                    <th className="col-manual">Adjusted Amt</th>
+                    <th className="col-manual">Receipt No</th>
+                    <th className="col-manual">Commission Amt</th>
+                    <th className="col-manual">Balance</th>
+                    <th className="col-remarks">Remarks</th>
                   </tr>
-                </tfoot>
-              )}
-            </table>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td colSpan={9} className="mcr-empty-cell">
+                        Generating report…
+                      </td>
+                    </tr>
+                  ) : rows.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} className="mcr-empty-cell">
+                        No completed transactions recorded for {report?.monthLabel || 'selected period'}.
+                      </td>
+                    </tr>
+                  ) : (
+                    rows.map((row) => (
+                      <tr key={row.customerId}>
+                        <td className="col-sno">{row.serialNumber}</td>
+                        <td className="col-cust">{row.customerName}</td>
+                        <td className="col-acct">{row.accountNo}</td>
+                        <td className="col-collect">
+                          <div className="mcr-scheme-list">
+                            {row.schemes.map((s) => (
+                              <div key={s.schemeId} className="mcr-scheme-line">
+                                <span className="mcr-scheme-name">{s.schemeName}:</span>
+                                <span className="mcr-scheme-amt">{money(s.collected)}</span>
+                              </div>
+                            ))}
+                            <div className="mcr-scheme-total">
+                              <span>Total:</span>
+                              <span>{money(row.totalCollected)}</span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="col-manual mcr-write-cell">&nbsp;</td>
+                        <td className="col-manual mcr-write-cell">&nbsp;</td>
+                        <td className="col-manual mcr-write-cell">&nbsp;</td>
+                        <td className="col-manual mcr-write-cell">&nbsp;</td>
+                        <td className="col-remarks mcr-write-cell">&nbsp;</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+                {!loading && rows.length > 0 && (
+                  <tfoot>
+                    <tr>
+                      <td colSpan={3} className="mcr-foot-label">GRAND TOTAL</td>
+                      <td className="col-collect mcr-foot-total">{money(report?.grandTotal || 0)}</td>
+                      <td className="col-manual">&nbsp;</td>
+                      <td className="col-manual">&nbsp;</td>
+                      <td className="col-manual">&nbsp;</td>
+                      <td className="col-manual">&nbsp;</td>
+                      <td className="col-remarks">&nbsp;</td>
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            )}
 
             <footer className="mcr-sheet-footer">
               <div>Prepared By: ______________________</div>
