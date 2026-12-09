@@ -60,7 +60,7 @@ The Bank Admin manages one bank. Every screen is limited to that bank's records.
 **Features:**
 * Bank name, designation, licence expiry, days left, and compliance status.
 * Today's collection totals, pending cancellations, pending customer approvals, and agents over their cash-holding limits.
-* Live refresh button for transactions and metrics.
+* Live Socket.IO updates and debounced refresh for transactions, pending counts, and handover alerts (`BankShell`, `BankHomePage`).
 * Date selection for the day shown.
 
 **Endpoints:** `GET /api/bank/dashboard`, `GET /api/bank/customers/pending-approvals-count`, `GET /api/bank/cancellations/pending-count`.
@@ -101,9 +101,9 @@ The Bank Admin manages one bank. Every screen is limited to that bank's records.
 **Screen:** `BankTransactionLedgerPage` ("Transactions" view, with a pending-cancellation badge).
 **Features:**
 * Paged transaction list with search and filters: status (Pending, Approved, Cancelled), type (Deposit or Withdrawal), mode (Cash or Transfer), scheme, agent, and date range.
-* Approve a pending transaction.
-* Approve a cancellation request. The transaction is cancelled and later balances are recalculated.
-* Reject a cancellation request. The transaction stays in effect.
+* Approve a pending transaction (with optimistic UI update and rollback on error).
+* Approve a cancellation request (with optimistic UI update). The transaction is cancelled and later balances are recalculated.
+* Reject a cancellation request (with optimistic UI update). The transaction stays in effect.
 * Monthly consolidated report for a chosen month, optionally filtered by agent or scheme, printable on A3 paper.
 
 **Endpoints:** `GET /api/bank/transactions`, `GET /api/bank/transactions/monthly-report`, `POST /api/bank/transactions/:id/approve`, `POST /api/bank/transactions/:id/cancel`, `POST /api/bank/transactions/:id/reject-cancellation`, `GET /api/bank/cancellations/pending-count`.
@@ -113,7 +113,7 @@ The Bank Admin manages one bank. Every screen is limited to that bank's records.
 **Screen:** `BankHandoverSummaryPage` ("Cash Handovers" view).
 **Features:**
 * List handovers by agent and window: collected cash and transfers, payouts, cash in hand, transaction count.
-* Verify a handover with an optional comment (up to 500 characters). A verified handover is marked as bank-verified with the verifier and time.
+* Verify a handover with an optional comment (up to 500 characters, with optimistic UI update and live Socket.IO notification to the agent). A verified handover is marked as bank-verified with the verifier and time.
 
 **Endpoints:** `POST /api/bank/handovers/:id/verify`. Handover data is also read through the agent handover endpoints (Section 3, AG-6).
 

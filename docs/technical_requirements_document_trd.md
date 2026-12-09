@@ -21,8 +21,8 @@ Billsr is a web platform for banks and micro-finance institutions to run daily f
 
 The system is a two-tier web application in one repository (`/backend` and `/frontend`), with npm workspaces.
 
-* **Client:** a React single-page application (`frontend/`, Vite). It serves all roles. The agent experience is a responsive web layout, not a native mobile app.
-* **API:** a Node.js (ES modules) Express 5 application (`backend/server.js`). All routes are under `/api`.
+* **Client:** a React single-page application (`frontend/`, Vite PWA). It serves all roles with optimistic UI updates and Socket.IO real-time synchronization (`useSocketEvent`). The agent experience is a responsive web layout, not a native mobile app.
+* **API & Real-Time:** a Node.js (ES modules) Express 5 application (`backend/server.js`) sharing an HTTP server with Socket.IO (`backend/realtime/socket.js`) for tenant-scoped live updates (`user:<id>`, `bank:<id>`, `agent:<id>`, `role:Superadmin`). All REST routes are under `/api`.
 * **Data:** MongoDB (Atlas or local) through Mongoose 9.
 * **Object storage:** Amazon S3 for photos and ID images, accessed with presigned URLs.
 * **Email:** SMTP through nodemailer, used for OTP codes.
@@ -37,6 +37,7 @@ Requests flow: browser → Express (CORS, cookie parser, JSON parser) → route 
 | :--- | :--- | :--- |
 | Runtime | Node.js, ES modules | |
 | Backend framework | Express | 5.1 |
+| Real-time | Socket.IO (`socket.io`, `socket.io-client`) | 4.8.4 |
 | ODM | Mongoose | 9.13 |
 | Auth | jsonwebtoken, bcryptjs, cookie-parser | |
 | Rate limiting | express-rate-limit | |
@@ -179,8 +180,8 @@ Read access: Super Admin through `GET /api/admin/audit-logs`; Bank Admin through
 
 ### 11. Testing and Quality
 
-* **Backend tests:** `npm test` in `backend/` runs `node --test`. The current suite has 13 test files and 65 tests, all passing at the time of this update. Coverage includes accounts, agents, bank actions, money math, ownership checks, OTP, routes, sanitization, sessions, scheme opening balances, the transaction lock, and uploads.
-* **Frontend:** `npm run build` (Vite) and `npm run dev`. Automated frontend tests are not in the repository.
+* **Backend tests:** `npm test` in `backend/` runs Jest (`15` test suites, `74` tests passing). Coverage includes accounts, agents, bank actions, money math, ownership checks, OTP, routes, sanitization, sessions, scheme opening balances, Socket.IO auth/rooms, the transaction lock, and uploads.
+* **Frontend:** `npm run build` (Vite), `npm run lint`, `npm test` (`node --test` utils), and `npm run test:services` (Vitest).
 * **Lint:** `eslint.config.js` is present at the root and in the frontend.
 * **Manual testing:** import `backend/docs/openapi.json` into Postman to test the endpoints by hand.
 
@@ -191,7 +192,7 @@ Read access: Super Admin through `GET /api/admin/audit-logs`; Bank Admin through
 * **Run:** `npm run dev` (watch mode) or `npm start` in `backend/`.
 * **Required environment:** `JWT_SECRET`, `OTP_SECRET`, MongoDB connection settings, S3 bucket and credentials, SMTP settings, `CLIENT_URL` for CORS. Optional: `JWT_REFRESH_SECRET`, `NODE_ENV`.
 * **Health:** `GET /health` returns database connection state.
-* **Process model:** single process. The rate limiter and the in-process queue are per process. Running several instances needs a shared rate-limit store and the lease lock already in MongoDB (which works across instances).
+* **Process model:** single process. The rate limiter, Socket.IO rooms, and the in-process queue are per process. Running several instances needs a shared rate-limit store, `@socket.io/redis-adapter` (or sticky sessions) for Socket.IO, and the lease lock already in MongoDB (which works across instances). Reverse proxies must forward `Upgrade` and `Connection: upgrade` headers for `/socket.io/`.
 
 ---
 
@@ -214,3 +215,4 @@ Read access: Super Admin through `GET /api/admin/audit-logs`; Bank Admin through
 | :--- | :--- |
 | 1.0 | Planned design based on PRD v6.0: MongoDB collections incl. `developers`, planned CRON jobs, planned 403 cash lockout, native mobile app with Bluetooth printing, generic audit middleware. |
 | 2.0 | Rewritten to match the build. Status recorded for each requirement (Section 10). Stack, API, security, storage, and audit descriptions updated. Open items added. |
+| 2.1 | Added Socket.IO real-time updates (`backend/realtime/socket.js`, `frontend/src/hooks/useSocketEvent.js`), optimistic UI with rollback on Bank and Agent mutations, query parallelization/N+1 fixes, and `transactions(bank_id, transaction_status, collect_date)` compound index. |

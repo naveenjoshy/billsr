@@ -269,7 +269,7 @@ A single deposit or withdrawal.
 | `created_at` / `updated_at` | Date | | | Timestamps. |
 
 **Indexes:**
-- `(agent_id, collect_date)`, `(customer_id, collect_date)`, `(bank_id, collect_date)`.
+- `(agent_id, collect_date)`, `(customer_id, collect_date)`, `(bank_id, collect_date)`, `(bank_id, transaction_status, collect_date)`.
 - `(agent_id, transaction_status)`, `(agent_id, handover_status, collect_date)`.
 - `scheme_id`, `transact_mode`.
 - Unique sparse on `(agent_id, client_tx_id)`.
