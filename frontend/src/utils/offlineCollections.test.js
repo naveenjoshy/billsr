@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyOutboxToAgentHome } from './offlineCollections.js'
+import { applyOutboxToAgentHome, isSignedOutResult } from './offlineCollections.js'
 
 const pending = (type, amount, mode = 'C', extra = {}) => ({
   clientTxId: `tx-${type}-${amount}-${mode}`,
@@ -57,5 +57,16 @@ describe('applyOutboxToAgentHome', () => {
     assert.equal(offline.amount, 200)
     assert.equal(offline.customer, 'Asha')
     assert.equal(server._id, 'server-1')
+  })
+})
+
+describe('isSignedOutResult', () => {
+  it('is true only for a server answer that nobody is signed in', () => {
+    assert.equal(isSignedOutResult({ type: 'auth/checkSession/fulfilled', payload: null }), true)
+    assert.equal(isSignedOutResult({ type: 'auth/checkSession/fulfilled', payload: { name: 'Asha' } }), false)
+  })
+
+  it('is false for a network error, so the offline copy is kept', () => {
+    assert.equal(isSignedOutResult({ type: 'auth/checkSession/rejected', error: { message: 'Network Error' } }), false)
   })
 })

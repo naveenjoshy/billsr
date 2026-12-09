@@ -11,6 +11,14 @@ const localLocks = new Map()
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+// Callers check err.code === LOCK_TIMEOUT to tell a busy lock (retry later) from a real failure.
+export const LOCK_TIMEOUT = 'LOCK_TIMEOUT'
+function lockTimeoutError(key, cause) {
+  const err = new Error(`Timed out waiting for transaction lock: ${key}`, cause ? { cause } : undefined)
+  err.code = LOCK_TIMEOUT
+  return err
+}
+
 async function acquireDistributedLock(key, owner, { leaseMs, waitTimeoutMs, retryDelayMs }) {
   const deadline = Date.now() + waitTimeoutMs
   while (true) {
@@ -32,7 +40,7 @@ async function acquireDistributedLock(key, owner, { leaseMs, waitTimeoutMs, retr
       // E11000 means another process holds a non-expired lease for this key.
       if (err?.code !== 11000) throw err
       if (Date.now() >= deadline) {
-        throw new Error(`Timed out waiting for transaction lock: ${key}`, { cause: err })
+        throw lockTimeoutError(key, err)
       }
       await sleep(retryDelayMs)
     }
@@ -94,7 +102,7 @@ export async function withTxLock(
         prev,
         new Promise((_, reject) => {
           waitTimer = setTimeout(() => {
-            reject(new Error(`Timed out waiting for transaction lock: ${key}`))
+            reject(lockTimeoutError(key))
           }, waitTimeoutMs)
           if (typeof waitTimer.unref === 'function') waitTimer.unref()
         }),

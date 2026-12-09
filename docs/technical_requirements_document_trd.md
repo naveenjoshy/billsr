@@ -10,7 +10,7 @@ Companion documents:
 * [Bank_Collection_PRD.md](Bank_Collection_PRD.md): product requirements (v7.0).
 * [../backend/docs/openapi.json](../backend/docs/openapi.json): endpoint reference (OpenAPI, the single source).
 * [schema.dbml](schema.dbml) and [mongodb_er_schema_design.md](mongodb_er_schema_design.md): database design.
-* [billsr_api.postman_collection.json](billsr_api.postman_collection.json): Postman collection for all 66 endpoints.
+* Postman: import `backend/docs/openapi.json` into Postman to get every endpoint.
 
 #### 1.2 System Overview
 Billsr is a web platform for banks and micro-finance institutions to run daily field collections. Three roles use it: Super Admin (platform developer), Bank Admin, and Collection Agent. Agents record customer deposits and withdrawals, confirm cash handovers, and print receipts. Bank Admins approve customers and transactions, verify handovers, and review reports.
@@ -69,8 +69,8 @@ Key design points:
 * MongoDB does not enforce foreign keys. References are maintained by the application.
 
 Scripts in `backend/scripts/`:
-* `backfillAccountNumbers.js`, `backfillAuditBankId.js`, `backfillHandoverStatus.js`: one-time data fixes. Delete them once every environment is confirmed to have run them.
 * `listCancelledTransaction.js`: read-only report. It prints every cancelled transaction (receipt, customer, scheme, amount, reason) to the console.
+* The one-time backfill scripts were deleted after their run; their history is in git.
 
 ---
 
@@ -182,7 +182,7 @@ Read access: Super Admin through `GET /api/admin/audit-logs`; Bank Admin through
 * **Backend tests:** `npm test` in `backend/` runs `node --test`. The current suite has 13 test files and 65 tests, all passing at the time of this update. Coverage includes accounts, agents, bank actions, money math, ownership checks, OTP, routes, sanitization, sessions, scheme opening balances, the transaction lock, and uploads.
 * **Frontend:** `npm run build` (Vite) and `npm run dev`. Automated frontend tests are not in the repository.
 * **Lint:** `eslint.config.js` is present at the root and in the frontend.
-* **Manual testing:** a Postman collection for all 66 endpoints is at `docs/billsr_api.postman_collection.json`.
+* **Manual testing:** import `backend/docs/openapi.json` into Postman to test the endpoints by hand.
 
 ---
 

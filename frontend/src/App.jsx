@@ -18,7 +18,7 @@ const BankHandoverSummaryPage = lazy(() => import('./pages/BankHandoverSummaryPa
 const BankCustomersPage = lazy(() => import('./pages/BankCustomersPage'))
 const AgentHomePage = lazy(() => import('./pages/AgentHomePage'))
 import { UserUpdateContext } from './context/UserUpdateContext'
-import { clearAgentSnapshots } from './utils/offlineCollections'
+import { clearAgentSnapshots, isSignedOutResult } from './utils/offlineCollections'
 import { connectSocket, disconnectSocket } from './services/socketClient'
 import { useSocketEvent } from './hooks/useSocketEvent'
 import './App.css'
@@ -45,7 +45,7 @@ function App() {
   useEffect(() => {
     // Only a server "not signed in" answer clears the offline copy. A network error leaves it alone.
     dispatch(checkSession()).then((action) => {
-      if (checkSession.fulfilled.match(action) && !action.payload) clearAgentSnapshots()
+      if (isSignedOutResult(action)) clearAgentSnapshots()
     })
   }, [dispatch])
 

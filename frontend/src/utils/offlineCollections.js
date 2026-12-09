@@ -92,6 +92,11 @@ export async function saveAgentHomeSnapshot(user, data) {
 }
 
 // Removes saved agent data on logout. Unsynced collections (outbox) are kept so they can still sync.
+// True only when the server answered that nobody is signed in. A network error is not a sign-out.
+export function isSignedOutResult(action) {
+  return action.type === 'auth/checkSession/fulfilled' && !action.payload
+}
+
 export async function clearAgentSnapshots() {
   try {
     await withStore(SNAPSHOT_STORE, 'readwrite', (store) => store.clear())

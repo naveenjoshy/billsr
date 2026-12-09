@@ -6,6 +6,8 @@ describe('roundMoney', () => {
     assert.equal(roundMoney(1.005), 1.01)
     assert.equal(roundMoney(10.005), 10.01)
     assert.equal(roundMoney(2.675), 2.68)
+    assert.equal(roundMoney(9999999.995), 10000000)
+    assert.equal(roundMoney(1234.565), 1234.57)
   })
 
   it('keeps values that already have two decimals unchanged', () => {

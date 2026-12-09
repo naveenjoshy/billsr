@@ -29,6 +29,21 @@ describe('distributed withTxLock', () => {
     }
   })
 
+  it('reports a busy lock as LOCK_TIMEOUT so callers can ask the client to retry', async () => {
+    setConnectionReadyState(1)
+    // Another process holds an unexpired lease, so every attempt is a duplicate-key error.
+    jest.spyOn(TxLock, 'findOneAndUpdate').mockImplementation(async () => {
+      throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 })
+    })
+    const fn = jest.fn()
+
+    await assert.rejects(
+      withTxLock('cust1_sch1', fn, { waitTimeoutMs: 50, retryDelayMs: 5 }),
+      (err) => err.code === 'LOCK_TIMEOUT',
+    )
+    assert.equal(fn.mock.calls.length, 0)
+  })
+
   it('acquires a MongoDB lease and deletes only its own owner on release', async () => {
     setConnectionReadyState(1)
 

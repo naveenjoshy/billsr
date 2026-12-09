@@ -17,7 +17,7 @@ import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
 import { deletePhotoIfReplaced, getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
-import { withTxLock } from '../utils/txLock.js'
+import { LOCK_TIMEOUT, withTxLock } from '../utils/txLock.js'
 import { pad2 } from '../utils/date.js'
 import { num } from './bank.common.js'
 import { emitToBank, emitToAgent } from '../realtime/socket.js'
@@ -601,23 +601,31 @@ export async function createAgentTransaction(req, res) {
   // The handover lock is taken first, so a handover confirm either finishes before this entry is checked
   // against its cutoff, or waits until the entry is saved. The cutoff is checked again with a fresh read.
   const rawTime = req.body?.transactTime ?? req.body?.transactionTime ?? req.body?.time
-  const result = await withTxLock(`handover_${agent._id}`, async () => {
-    const fresh = await Agent.findById(agent._id).select('last_handover_date').lean()
-    if (!fresh) return { errorStatus: HTTP_STATUS.NOT_FOUND, errorMessage: MESSAGES.AGENT.NO_PROFILE }
-    const checked = await resolveTransactionTime(fresh, rawTime, new Date())
-    if (checked.error) return { errorStatus: HTTP_STATUS.BAD_REQUEST, errorMessage: checked.error }
-    return withTxLock(`${customerId}_${finalSchemeId}`, (session) => postLedgerEntry(session, {
-      agent,
-      customerId,
-      finalSchemeId,
-      enrolledCustomerSchemes,
-      type,
-      mode,
-      transactAmount,
-      txTime: checked.txTime,
-      clientTxId,
-    }))
-  })
+  let result
+  try {
+    result = await withTxLock(`handover_${agent._id}`, async () => {
+      const fresh = await Agent.findById(agent._id).select('last_handover_date').lean()
+      if (!fresh) return { errorStatus: HTTP_STATUS.NOT_FOUND, errorMessage: MESSAGES.AGENT.NO_PROFILE }
+      const checked = await resolveTransactionTime(fresh, rawTime, new Date())
+      if (checked.error) return { errorStatus: HTTP_STATUS.BAD_REQUEST, errorMessage: checked.error }
+      return withTxLock(`${customerId}_${finalSchemeId}`, (session) => postLedgerEntry(session, {
+        agent,
+        customerId,
+        finalSchemeId,
+        enrolledCustomerSchemes,
+        type,
+        mode,
+        transactAmount,
+        txTime: checked.txTime,
+        clientTxId,
+      }))
+    })
+  } catch (err) {
+    if (err?.code === LOCK_TIMEOUT) {
+      return res.status(HTTP_STATUS.SERVICE_UNAVAILABLE).json({ message: 'Another entry is being saved for this agent. Please try again.' })
+    }
+    throw err
+  }
 
   if (result.errorStatus) {
     return res.status(result.errorStatus).json({ message: result.errorMessage })
