@@ -1,13 +1,13 @@
 import { request } from './apiClient'
 
-const MAX_UPLOAD_BYTES = 2 * 1024 * 1024
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
 
 // Client-side pre-check only; the server re-validates type and size.
 export function validateImageFile(file) {
   if (!file) return 'Image is required'
   if (!ALLOWED_IMAGE_TYPES.includes(file.type)) return 'Only JPG, PNG, GIF or WEBP images are allowed'
-  if (file.size > MAX_UPLOAD_BYTES) return 'Image must be 2 MB or smaller'
+  if (file.size > MAX_UPLOAD_BYTES) return 'Image must be 10 MB or smaller'
   return null
 }
 

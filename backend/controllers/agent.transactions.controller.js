@@ -8,7 +8,7 @@ import { Handover } from '../models/Handover.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { roundMoney, startsNewCycle } from '../utils/schemeOpening.js'
-import { LOCK_TIMEOUT, withTxLock } from '../utils/txLock.js'
+import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { emitToBank, emitToAgent } from '../realtime/socket.js'
 import { DAY_MS, num } from './bank.common.js'
 
@@ -288,9 +288,7 @@ export async function createAgentTransaction(req, res) {
       }))
     })
   } catch (err) {
-    if (err?.code === LOCK_TIMEOUT) {
-      return res.status(HTTP_STATUS.SERVICE_UNAVAILABLE).json({ message: 'Another entry is being saved for this agent. Please try again.' })
-    }
+    if (sendIfLockBusy(err, res)) return
     throw err
   }
 

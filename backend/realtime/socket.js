@@ -1,7 +1,11 @@
+import jwt from 'jsonwebtoken'
+import mongoose from 'mongoose'
 import { Server } from 'socket.io'
-import { verifyTokenAndSession } from '../middleware/auth.js'
+import { loginError, verifyTokenAndSession } from '../middleware/auth.js'
 import { Agent } from '../models/Agent.js'
 import { Bank } from '../models/Bank.js'
+import { Session } from '../models/Session.js'
+import { User } from '../models/User.js'
 
 let ioInstance = null
 let recheckTimer = null
@@ -75,10 +79,39 @@ export async function recheckSessions() {
     list.push(socket)
     socketsByToken.set(socket.data.token, list)
   }
-  await Promise.all([...socketsByToken].map(async ([token, sockets]) => {
-    const check = await verifyTokenAndSession(token, { allowPending: false, touchSession: false }).catch(() => null)
-    if (!check || check.errorStatus) sockets.forEach((socket) => socket.disconnect(true))
-  }))
+  // Two queries for all tokens together, instead of two per token.
+  const tokens = [...socketsByToken.keys()]
+  const decoded = tokens.map((token) => {
+    try {
+      return jwt.verify(token, process.env.JWT_SECRET)
+    } catch {
+      return null
+    }
+  })
+  try {
+    const valid = decoded.filter(Boolean)
+    const [users, sessions] = await Promise.all([
+      User.find({ _id: { $in: valid.map((d) => d.sub).filter((id) => mongoose.isValidObjectId(id)) } }).select('is_active').lean(),
+      Session.find({
+        session_id: { $in: valid.map((d) => d.sid).filter(Boolean) },
+        expires_at: { $gt: new Date() },
+        superseded: { $ne: true },
+      }).select('session_id user_id').lean(),
+    ])
+    const userById = new Map(users.map((u) => [String(u._id), u]))
+    const sessionById = new Map(sessions.map((s) => [s.session_id, s]))
+    tokens.forEach((token, i) => {
+      const d = decoded[i]
+      const user = d && userById.get(String(d.sub))
+      const session = d && sessionById.get(d.sid)
+      const ok = d && session && String(session.user_id) === String(d.sub) && loginError(d, user, session) === null
+      if (!ok) socketsByToken.get(token).forEach((socket) => socket.disconnect(true))
+    })
+  } catch (err) {
+    // If the check itself fails, disconnect rather than trust the session (same as the old per-token check).
+    console.error('Socket session recheck error:', err)
+    for (const sockets of socketsByToken.values()) sockets.forEach((socket) => socket.disconnect(true))
+  }
 }
 
 // Joins before the connection opens, so no event emitted during setup is missed.

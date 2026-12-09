@@ -6,10 +6,10 @@ import { io as connectClient } from 'socket.io-client'
 import { Agent } from '../models/Agent.js'
 import { Session } from '../models/Session.js'
 import { User } from '../models/User.js'
+import { chain } from './helpers.js'
 
 process.env.JWT_SECRET ??= 'test-jwt-secret'
 
-const chain = (value) => ({ select() { return this }, lean: async () => value })
 const waitFor = (socket, event) => new Promise((resolve) => socket.once(event, resolve))
 
 describe('socket realtime gate', () => {
@@ -39,6 +39,9 @@ describe('socket realtime gate', () => {
     jest.spyOn(User, 'findById').mockImplementation(() => chain({ is_active: true }))
     jest.spyOn(Session, 'findOne').mockImplementation(() => chain({ last_activity_at: new Date() }))
     jest.spyOn(Agent, 'findOne').mockImplementation(() => chain({ _id: agentId }))
+    // The periodic recheck reads every token's user and session in one query each.
+    jest.spyOn(User, 'find').mockImplementation(() => chain([{ _id: userId, is_active: true }]))
+    jest.spyOn(Session, 'find').mockImplementation(() => chain([{ session_id: 'sess-1', user_id: userId }]))
   })
 
   afterEach(() => {
@@ -75,7 +78,7 @@ describe('socket realtime gate', () => {
     const socket = open({ Cookie: `accessToken=${token}` })
     await waitFor(socket, 'connect')
 
-    Session.findOne.mockImplementation(() => chain(null))
+    Session.find.mockImplementation(() => chain([]))
     const disconnected = waitFor(socket, 'disconnect')
     await recheckSessions()
     await disconnected
@@ -88,9 +91,34 @@ describe('socket realtime gate', () => {
     const second = open({ Cookie: `accessToken=${token}` })
     await Promise.all([waitFor(first, 'connect'), waitFor(second, 'connect')])
 
-    const sessionLookups = Session.findOne.mock.calls.length
+    const sessionLookups = Session.find.mock.calls.length
     await recheckSessions()
-    expect(Session.findOne.mock.calls.length - sessionLookups).toBe(1)
+    expect(Session.find.mock.calls.length - sessionLookups).toBe(1)
     expect(first.connected && second.connected).toBe(true)
+  })
+
+  it('disconnects a live socket whose user has been deactivated', async () => {
+    const { recheckSessions } = await import('../realtime/socket.js')
+    const socket = open({ Cookie: `accessToken=${token}` })
+    await waitFor(socket, 'connect')
+
+    User.find.mockImplementation(() => chain([{ _id: userId, is_active: false }]))
+    const disconnected = waitFor(socket, 'disconnect')
+    await recheckSessions()
+    await disconnected
+    expect(socket.connected).toBe(false)
+  })
+
+  it('disconnects every socket if the recheck query itself fails', async () => {
+    const { recheckSessions } = await import('../realtime/socket.js')
+    const socket = open({ Cookie: `accessToken=${token}` })
+    await waitFor(socket, 'connect')
+
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    Session.find.mockImplementation(() => { throw new Error('database down') })
+    const disconnected = waitFor(socket, 'disconnect')
+    await recheckSessions()
+    await disconnected
+    expect(socket.connected).toBe(false)
   })
 })

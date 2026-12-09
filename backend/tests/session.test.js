@@ -10,41 +10,13 @@ import { OtpChallenge } from '../models/OtpChallenge.js'
 import { Session, SESSION_INACTIVITY_MS } from '../models/Session.js'
 import { User } from '../models/User.js'
 import { hashOtpCode } from '../utils/otp.js'
+import { createMockRes } from './helpers.js'
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret_for_unit_tests'
 process.env.OTP_SECRET = process.env.OTP_SECRET || 'test_otp_secret_for_unit_tests'
 process.env.NODE_ENV = 'development'
 process.env.OTP_DEV_LOG = 'true'
 
-function createMockRes() {
-  const cookies = {}
-  const cleared = []
-  return {
-    statusCode: 200,
-    body: null,
-    cookies,
-    cleared,
-    cookie(name, val, opts) {
-      cookies[name] = { val, opts }
-      return this
-    },
-    clearCookie(name, opts) {
-      cleared.push({ name, opts })
-      return this
-    },
-    status(code) {
-      this.statusCode = code
-      return this
-    },
-    json(payload) {
-      this.body = payload
-      return this
-    },
-    end() {
-      return this
-    },
-  }
-}
 
 function makeChainableQuery(result) {
   const query = {

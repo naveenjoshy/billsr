@@ -92,7 +92,7 @@ Scripts in `backend/scripts/`:
 #### 5.3 Input handling
 * `requireStrictBody` validates each route's body schema (`middleware/requestSchemas.js`).
 * `sanitizeDeep` removes keys starting with `$` or containing `.`, and sanitizes strings (password fields excluded). This blocks NoSQL operator injection.
-* Upload validation checks size (2 MB), file type, and the actual image bytes.
+* Upload validation checks size (10 MB), file type, and the actual image bytes.
 * Malformed JSON returns `400`. Unknown routes return `404`. Unhandled errors return `500` with a generic message.
 
 #### 5.4 Configuration and secrets

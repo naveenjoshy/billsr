@@ -329,8 +329,8 @@ export default function AddAgent({ onClose, onCreated }) {
           {field('agent', 'agent_id_number', 'ID number (optional)', { maxLength: 60 })}
           {field('agent', 'cash_holding_limit', 'Cash holding limit', { type: 'number', min: '0.01', step: '0.01' })}
           {field('agent', 'cash_holding_days', 'Cash holding days', { type: 'number', min: '1', max: '365', step: '1' })}
-          {photoField('agent_photo_url', 'Photo (optional, JPG/PNG/GIF/WEBP, max 2 MB)', 'agent_photo')}
-          {photoField('agent_id_url', 'ID document (optional, JPG/PNG/GIF/WEBP, max 2 MB)', 'agent_id')}
+          {photoField('agent_photo_url', 'Photo (optional, JPG/PNG/GIF/WEBP, max 10 MB)', 'agent_photo')}
+          {photoField('agent_id_url', 'ID document (optional, JPG/PNG/GIF/WEBP, max 10 MB)', 'agent_id')}
         </fieldset>
 
         {formError && <p className="aa-error" role="alert">{formError}</p>}

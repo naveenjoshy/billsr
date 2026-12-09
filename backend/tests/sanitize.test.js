@@ -1,20 +1,7 @@
 import assert from 'node:assert/strict'
 import { requireStrictBody } from '../middleware/strictBody.js'
+import { createMockRes } from './helpers.js'
 
-function createMockRes() {
-  return {
-    statusCode: 200,
-    body: null,
-    status(code) {
-      this.statusCode = code
-      return this
-    },
-    json(payload) {
-      this.body = payload
-      return this
-    },
-  }
-}
 
 describe('input sanitization middleware', () => {
   it('strips HTML markup and control characters from req.body while preserving passwords', () => {

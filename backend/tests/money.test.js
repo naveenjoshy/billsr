@@ -18,6 +18,7 @@ import { Transaction } from '../models/Transaction.js'
 import { TxLock } from '../models/TxLock.js'
 
 import { stubDistributedTxLock as stubSharedLock, restoreDistributedTxLock } from './distributedLockStub.js'
+import { createMockRes } from './helpers.js'
 
 function stubDistributedTxLock() {
   stubSharedLock()
@@ -25,20 +26,6 @@ function stubDistributedTxLock() {
   jest.spyOn(Agent, 'findById').mockImplementation((id) => ({ select: () => ({ lean: () => Agent.findOne({ _id: id }) }) }))
 }
 
-function createMockRes() {
-  return {
-    statusCode: 200,
-    body: null,
-    status(code) {
-      this.statusCode = code
-      return this
-    },
-    json(payload) {
-      this.body = payload
-      return this
-    },
-  }
-}
 
 function makeChainableQuery(result) {
   const query = {

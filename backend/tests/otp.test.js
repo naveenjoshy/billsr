@@ -3,18 +3,11 @@ import assert from 'node:assert/strict'
 import { verifyEmailOtpController } from '../controllers/otp.controller.js'
 import { OtpChallenge } from '../models/OtpChallenge.js'
 import { OTP_MAX_ATTEMPTS, hashOtpCode } from '../utils/otp.js'
+import { createMockRes } from './helpers.js'
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret_for_unit_tests'
 process.env.OTP_SECRET = process.env.OTP_SECRET || 'test_otp_secret_for_unit_tests'
 
-function createMockRes() {
-  return {
-    statusCode: 200,
-    body: null,
-    status(code) { this.statusCode = code; return this },
-    json(payload) { this.body = payload; return this },
-  }
-}
 
 describe('verifyEmailOtpController attempt cap', () => {
   afterEach(() => jest.restoreAllMocks())

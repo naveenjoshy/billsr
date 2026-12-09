@@ -10,15 +10,9 @@ import { Route } from '../models/Route.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
+import { createMockRes, chain } from './helpers.js'
 
-function chain(result) {
-  const q = { sort: () => q, select: () => q, populate: () => q, limit: () => q, lean: async () => result }
-  return q
-}
 
-function createMockRes() {
-  return { statusCode: 200, body: null, status(c) { this.statusCode = c; return this }, json(p) { this.body = p; return this } }
-}
 
 describe('getAgentHome customer list', () => {
   afterEach(() => jest.restoreAllMocks())

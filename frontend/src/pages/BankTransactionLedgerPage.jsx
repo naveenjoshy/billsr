@@ -5,6 +5,7 @@ import MonthlyConsolidatedReport from '../components/MonthlyConsolidatedReport'
 import { money } from '../components/bankShellUtils'
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import { useToast } from '../context/ToastContext'
+import { csvCell } from '../utils/csv'
 import { useSocketEvent } from '../hooks/useSocketEvent'
 import {
   cancelBankTransaction,
@@ -344,17 +345,17 @@ export default function BankTransactionLedgerPage({
       t.transactId,
       t.receiptNo,
       t.collectDate ? new Date(t.collectDate).toISOString() : '',
-      `"${t.customer}"`,
-      `"${t.accountNo || ''}"`,
-      `"${t.customerShop || t.customerId || ''}"`,
-      `"${t.agentName}"`,
-      t.agentCode,
-      `"${t.scheme}"`,
+      csvCell(t.customer),
+      csvCell(t.accountNo),
+      csvCell(t.customerShop || t.customerId),
+      csvCell(t.agentName),
+      csvCell(t.agentCode),
+      csvCell(t.scheme),
       t.type,
       t.mode,
       t.amount,
       t.status,
-      `"${t.cancellationReason || ''}"`,
+      csvCell(t.cancellationReason),
     ])
 
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n')

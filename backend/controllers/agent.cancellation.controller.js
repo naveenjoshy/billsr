@@ -3,7 +3,7 @@ import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Transaction } from '../models/Transaction.js'
-import { withTxLock } from '../utils/txLock.js'
+import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { emitToBank } from '../realtime/socket.js'
 
 export async function requestTransactionCancellation(req, res) {
@@ -82,6 +82,7 @@ export async function requestTransactionCancellation(req, res) {
       },
     })
   } catch (error) {
+    if (sendIfLockBusy(error, res)) return
     console.error('Request transaction cancellation error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to process cancellation request.' })
   }

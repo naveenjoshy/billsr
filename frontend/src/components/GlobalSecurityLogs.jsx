@@ -5,6 +5,7 @@ import {
   getAgentCustomers,
   getGlobalAuditLogs,
 } from '../services/adminService'
+import { csvCell } from '../utils/csv'
 import './GlobalSecurityLogs.css'
 
 import securityIcon from '../assets/super-admin/nav-security.svg'
@@ -235,15 +236,15 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
     ]
 
     const rows = logs.map((log) => [
-      `"${log.timestamp || `${log.date} ${log.time}`}"`,
-      `"${(log.bankName || '').replace(/"/g, '""')}"`,
-      `"${(log.agentName || '').replace(/"/g, '""')}"`,
-      `"${(log.customerName || '').replace(/"/g, '""')}"`,
-      `"${(log.scope || '').replace(/"/g, '""')}"`,
-      `"${(log.description || '').replace(/"/g, '""')}"`,
-      `"${log.type || 'info'}"`,
-      `"${(log.user || '').replace(/"/g, '""')}"`,
-      `"${log.id || ''}"`,
+      csvCell(log.timestamp || `${log.date} ${log.time}`),
+      csvCell(log.bankName),
+      csvCell(log.agentName),
+      csvCell(log.customerName),
+      csvCell(log.scope),
+      csvCell(log.description),
+      csvCell(log.type || 'info'),
+      csvCell(log.user),
+      csvCell(log.id),
     ])
 
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n')

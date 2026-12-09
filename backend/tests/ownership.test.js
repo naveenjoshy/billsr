@@ -26,21 +26,8 @@ import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { stubDistributedTxLock, restoreDistributedTxLock } from './distributedLockStub.js'
+import { createMockRes } from './helpers.js'
 
-function createMockRes() {
-  return {
-    statusCode: 200,
-    body: null,
-    status(code) {
-      this.statusCode = code
-      return this
-    },
-    json(payload) {
-      this.body = payload
-      return this
-    },
-  }
-}
 
 function makeChainableQuery(result) {
   const query = {

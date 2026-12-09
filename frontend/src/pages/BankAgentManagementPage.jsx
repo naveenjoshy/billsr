@@ -10,6 +10,7 @@ import ImageEditField from '../components/ImageEditField'
 import { dateText, initials, money } from '../components/bankShellUtils'
 import { approveAgentUpdate, getBankAgents, rejectAgentUpdate, updateAgent, updateAgentLimit } from '../services/bankService'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
+import { csvCell } from '../utils/csv'
 import { toStoredPhone, validatePhone } from '../utils/validators'
 import { useToast } from '../context/ToastContext'
 import './BankAgentManagementPage.css'
@@ -169,17 +170,17 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
       'Total Receipts',
     ]
     const csvRows = agents.map((a) => [
-      a.agentCode,
-      `"${a.name}"`,
-      `"${a.branch || ''}"`,
-      `"${a.route || ''}"`,
-      `"${a.phone || ''}"`,
+      csvCell(a.agentCode),
+      csvCell(a.name),
+      csvCell(a.branch),
+      csvCell(a.route),
+      csvCell(a.phone),
       a.held,
       a.limit,
       a.excess,
       a.durationDays,
       a.holdingDays,
-      a.risk,
+      csvCell(a.risk),
       a.customers,
       a.todayDeposits ?? 0,
       a.todayWithdrawals ?? 0,

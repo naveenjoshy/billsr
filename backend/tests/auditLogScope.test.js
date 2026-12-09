@@ -9,17 +9,9 @@ import { Customer } from '../models/Customer.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
+import { createMockRes, chain } from './helpers.js'
 
-const chain = (result) => ({ sort() { return this }, limit() { return this }, populate() { return this }, select() { return this }, lean: async () => result })
 
-function createMockRes() {
-  return {
-    statusCode: 200,
-    body: null,
-    status(code) { this.statusCode = code; return this },
-    json(payload) { this.body = payload; return this },
-  }
-}
 
 describe('global audit log search for a whole bank', () => {
   afterEach(() => jest.restoreAllMocks())
@@ -158,5 +150,26 @@ describe('global audit log search for a whole bank', () => {
 
     r = await runFor('transaction')
     assert.ok(r.txAnd.some((c) => Array.isArray(c.transaction_status?.$nin) && c.transaction_status.$nin.includes('C') && c.transaction_status.$nin.includes('P')))
+  })
+
+  it('caps the agent and customer lookups a search makes at 500 ids each', async () => {
+    jest.spyOn(User, 'find').mockImplementation(() => chain([]))
+    jest.spyOn(Bank, 'find').mockImplementation(() => chain([]))
+    const agentQuery = chain([])
+    const agentLimit = jest.spyOn(agentQuery, 'limit')
+    jest.spyOn(Agent, 'find').mockImplementation(() => agentQuery)
+    const customerQuery = chain([])
+    const customerLimit = jest.spyOn(customerQuery, 'limit')
+    jest.spyOn(Customer, 'find').mockImplementation(() => customerQuery)
+    jest.spyOn(Scheme, 'find').mockImplementation(() => chain([]))
+    jest.spyOn(Transaction, 'find').mockImplementation(() => chain([]))
+    jest.spyOn(AuditLog, 'find').mockImplementation(() => chain([]))
+
+    const res = createMockRes()
+    await getGlobalAuditLogs({ query: { search: 'a' } }, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(agentLimit.mock.calls[0][0], 500)
+    assert.equal(customerLimit.mock.calls[0][0], 500)
   })
 })

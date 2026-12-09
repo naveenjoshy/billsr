@@ -8,7 +8,7 @@ import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { applyEntry, roundMoney, startsNewCycle } from '../utils/schemeOpening.js'
-import { withTxLock } from '../utils/txLock.js'
+import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { escapeRegex } from '../utils/regex.js'
 import { DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, money, num, parseDateBounds } from './bank.common.js'
 import { emitToAgent, emitToBank } from '../realtime/socket.js'
@@ -481,6 +481,7 @@ export async function cancelTransaction(req, res) {
       message: `Cancellation approved for receipt ${updated.receipt_no}. Funds reversed.`,
     })
   } catch (error) {
+    if (sendIfLockBusy(error, res)) return
     console.error('Cancel transaction error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.TRANSACTION.CANCEL_FAILED })
   }

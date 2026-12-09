@@ -11,18 +11,10 @@ import { Bank } from '../models/Bank.js'
 import { Customer } from '../models/Customer.js'
 import { TxLock } from '../models/TxLock.js'
 import { stubDistributedTxLock, restoreDistributedTxLock } from './distributedLockStub.js'
+import { createMockRes, chain } from './helpers.js'
 
-const chain = (value) => ({ select() { return this }, lean: async () => value })
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-function createMockRes() {
-  return {
-    statusCode: 200,
-    body: null,
-    status(code) { this.statusCode = code; return this },
-    json(payload) { this.body = payload; return this },
-  }
-}
 
 const originalReadyState = Object.getOwnPropertyDescriptor(mongoose.connection, 'readyState')
 
@@ -173,7 +165,8 @@ describe('approval, rejection and busy-lock paths', () => {
     // Another process holds the lock: every attempt hits a duplicate key.
     jest.spyOn(TxLock, 'findOneAndUpdate').mockRejectedValue(Object.assign(new Error('duplicate key'), { code: 11000 }))
     // First clock read sets the deadline; the next read is past it, so the wait ends at once.
-    jest.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(60_000)
+    let clock = 0
+    jest.spyOn(Date, 'now').mockImplementation(() => (clock += 60_000))
 
     const res = createMockRes()
     await approveCustomerUpdate({ auth: { sub: userId }, params: { id: String(stored._id) } }, res)

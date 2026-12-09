@@ -5,8 +5,8 @@ import { refreshToken } from '../controllers/auth.controller.js'
 import { verifyTokenAndSession } from '../middleware/auth.js'
 import { Session } from '../models/Session.js'
 import { User } from '../models/User.js'
+import { chain } from './helpers.js'
 
-const chain = (value) => ({ select() { return this }, lean: async () => value })
 
 describe('token renewal keeps the old session briefly', () => {
   beforeAll(() => {

@@ -11,6 +11,7 @@ import { deletePhotoIfReplaced, getPhotoUrl } from '../utils/s3.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
 import { APPROACH_THRESHOLD, DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, money, netCashByAgent, num } from './bank.common.js'
 import { emitToAgent, emitToUser } from '../realtime/socket.js'
+import { sendIfDuplicateUser } from '../utils/duplicateUser.js'
 
 // The day shown on the agents screen: the requested date, or today. When today has no entries, the latest entry's day.
 async function resolveActiveDay(bank, query) {
@@ -782,14 +783,7 @@ export async function createAgent(req, res) {
   } catch (error) {
     // Without a transaction, remove the login record so no orphan user remains.
     if (user) await User.deleteOne({ _id: user._id }).catch(() => {})
-    if (error?.code === 11000) {
-      const field = Object.keys(error.keyPattern ?? {})[0]
-      const labels = { userID: 'User ID', email: 'Email' }
-      return res.status(HTTP_STATUS.CONFLICT).json({
-        message: `${labels[field] ?? 'A value'} is already in use`,
-        errors: field in labels ? { [`user.${field}`]: `${labels[field]} is already in use` } : undefined,
-      })
-    }
+    if (sendIfDuplicateUser(error, res)) return
     console.error('Create agent error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.BANK.CREATE_AGENT_ERROR })
   }

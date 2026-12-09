@@ -37,5 +37,8 @@
   "bugs": {
     "url": "https://github.com/naveenjoshy/billsr/issues"
   },
-  "homepage": "https://github.com/naveenjoshy/billsr#readme"
+  "homepage": "https://github.com/naveenjoshy/billsr#readme",
+  "overrides": {
+    "ws": "^8.23.1"
+  }
 }

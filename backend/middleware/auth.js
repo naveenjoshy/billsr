@@ -21,14 +21,6 @@ export async function verifyTokenAndSession(token, { allowPending = false, touch
     return { errorStatus: HTTP_STATUS.UNAUTHORIZED, errorMessage: MESSAGES.AUTH.UNAUTHORIZED_ACCESS }
   }
 
-  if (decoded.pwdPending && !allowPending) {
-    return {
-      errorStatus: HTTP_STATUS.FORBIDDEN,
-      errorMessage: MESSAGES.AUTH.PASSWORD_CHANGE_REQUIRED,
-      errorCode: 'PASSWORD_CHANGE_REQUIRED',
-    }
-  }
-
   const now = new Date()
   const [user, session] = await Promise.all([
     User.findById(decoded.sub).select('is_active').lean(),
@@ -40,17 +32,8 @@ export async function verifyTokenAndSession(token, { allowPending = false, touch
     }).select('last_activity_at').lean(),
   ])
 
-  if (!user || !user.is_active || !decoded.sid) {
-    return { errorStatus: HTTP_STATUS.UNAUTHORIZED, errorMessage: MESSAGES.AUTH.UNAUTHORIZED_ACCESS }
-  }
-
-  if (!session) {
-    return {
-      errorStatus: HTTP_STATUS.UNAUTHORIZED,
-      errorMessage: MESSAGES.AUTH.UNAUTHORIZED_ACCESS,
-      clearCookies: true,
-    }
-  }
+  const error = loginError(decoded, user, session, { allowPending })
+  if (error) return error
 
   // shortcut: the session slides at most once a minute, so an idle user can be logged out up to a minute early; raise SESSION_TOUCH_MS if that matters.
   if (touchSession && now - session.last_activity_at >= SESSION_TOUCH_MS) {
@@ -61,6 +44,29 @@ export async function verifyTokenAndSession(token, { allowPending = false, touch
   }
 
   return { auth: decoded }
+}
+
+// The rules a login token must pass, given the user and session it names. Returns the error to send, or null.
+// Shared by request checks and the socket recheck, so the two cannot drift apart.
+export function loginError(decoded, user, session, { allowPending = false } = {}) {
+  if (decoded.pwdPending && !allowPending) {
+    return {
+      errorStatus: HTTP_STATUS.FORBIDDEN,
+      errorMessage: MESSAGES.AUTH.PASSWORD_CHANGE_REQUIRED,
+      errorCode: 'PASSWORD_CHANGE_REQUIRED',
+    }
+  }
+  if (!user || !user.is_active || !decoded.sid) {
+    return { errorStatus: HTTP_STATUS.UNAUTHORIZED, errorMessage: MESSAGES.AUTH.UNAUTHORIZED_ACCESS }
+  }
+  if (!session) {
+    return {
+      errorStatus: HTTP_STATUS.UNAUTHORIZED,
+      errorMessage: MESSAGES.AUTH.UNAUTHORIZED_ACCESS,
+      clearCookies: true,
+    }
+  }
+  return null
 }
 
 function authenticate({ allowPending }) {

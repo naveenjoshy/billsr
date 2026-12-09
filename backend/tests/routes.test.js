@@ -5,15 +5,8 @@ import { setAgentRouteCustomers } from '../controllers/agent.route.controller.js
 import { Agent } from '../models/Agent.js'
 import { Customer } from '../models/Customer.js'
 import { Route } from '../models/Route.js'
+import { createMockRes } from './helpers.js'
 
-function createMockRes() {
-  return {
-    statusCode: 200,
-    body: null,
-    status(code) { this.statusCode = code; return this },
-    json(payload) { this.body = payload; return this },
-  }
-}
 
 describe('setAgentRouteCustomers', () => {
   afterEach(() => jest.restoreAllMocks())

@@ -162,9 +162,7 @@ export async function onboardCustomer(req, res) {
       },
     })
   } catch (err) {
-    if (err?.code === 11000) {
-      return res.status(HTTP_STATUS.CONFLICT).json({ message: 'This account number is already used by another customer.' })
-    }
+    if (sendIfDuplicateAccount(err, res)) return
     throw err
   }
 

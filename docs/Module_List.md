@@ -252,7 +252,7 @@ The agent works in the field, mainly on a phone-sized screen. Each module is a t
 **Endpoints:** `POST /api/otp/email/send`, `POST /api/otp/email/verify`.
 
 ### SH-6. Photo Upload
-**Features:** upload a single image (JPEG, PNG, GIF, WEBP, up to 2 MB) for an agent photo, agent ID, customer photo, or shop photo. The image is stored in S3.
+**Features:** upload a single image (JPEG, PNG, GIF, WEBP, up to 10 MB) for an agent photo, agent ID, customer photo, or shop photo. The image is stored in S3.
 **Endpoints:** `POST /api/uploads`.
 
 ### SH-7. Printing and Messages

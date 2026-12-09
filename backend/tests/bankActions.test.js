@@ -21,22 +21,8 @@ import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { TxLock } from '../models/TxLock.js'
+import { createMockRes } from './helpers.js'
 
-function createMockRes() {
-  const res = {
-    statusCode: 200,
-    body: null,
-    status(code) {
-      this.statusCode = code
-      return this
-    },
-    json(payload) {
-      this.body = payload
-      return this
-    },
-  }
-  return res
-}
 
 function makeChainableQuery(resolvedValue) {
   const query = {

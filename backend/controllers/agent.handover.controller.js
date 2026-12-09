@@ -4,7 +4,7 @@ import { Bank } from '../models/Bank.js'
 import { Handover } from '../models/Handover.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
-import { withTxLock } from '../utils/txLock.js'
+import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { emitToBank } from '../realtime/socket.js'
 
 const HANDOVER_HISTORY_LIMIT = 20
@@ -310,6 +310,7 @@ export async function confirmHandover(req, res) {
       handover: result.handover,
     })
   } catch (error) {
+    if (sendIfLockBusy(error, res)) return
     console.error('confirmHandover error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to confirm handover.' })
   }

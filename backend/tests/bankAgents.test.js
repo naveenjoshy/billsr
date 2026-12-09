@@ -7,15 +7,7 @@ import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'
 import { Customer } from '../models/Customer.js'
 import { Transaction } from '../models/Transaction.js'
-
-function chain(result) {
-  const q = { sort: () => q, select: () => q, populate: () => q, limit: () => q, lean: async () => result }
-  return q
-}
-
-function createMockRes() {
-  return { statusCode: 200, body: null, status(c) { this.statusCode = c; return this }, json(p) { this.body = p; return this } }
-}
+import { createMockRes, chain } from './helpers.js'
 
 describe('listAgents recent entries', () => {
   afterEach(() => jest.restoreAllMocks())

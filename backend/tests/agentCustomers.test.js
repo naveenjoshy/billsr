@@ -10,15 +10,9 @@ import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { stubDistributedTxLock, restoreDistributedTxLock } from './distributedLockStub.js'
+import { createMockRes, chain } from './helpers.js'
 
-function chain(result) {
-  const q = { sort: () => q, select: () => q, populate: () => q, lean: async () => result }
-  return q
-}
 
-function createMockRes() {
-  return { statusCode: 200, body: null, status(c) { this.statusCode = c; return this }, json(p) { this.body = p; return this } }
-}
 
 describe('getAgentCustomersList stats', () => {
   afterEach(() => jest.restoreAllMocks())

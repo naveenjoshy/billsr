@@ -608,7 +608,7 @@ export default function AgentCustomersPage({
                 <div className="form-group">
                   <ImageEditField
                     id="edit-customer-photo"
-                    label="Owner Photo (optional, JPG/PNG/GIF/WEBP, max 2 MB)"
+                    label="Owner Photo (optional, JPG/PNG/GIF/WEBP, max 10 MB)"
                     existingUrl={editingCustomer.customerPhotoUrl}
                     previewUrl={editCustomerPhotoPreview}
                     hasReplacement={Boolean(editCustomerPhotoKey)}
@@ -628,7 +628,7 @@ export default function AgentCustomersPage({
                 <div className="form-group">
                   <ImageEditField
                     id="edit-shop-photo"
-                    label="Shop Photo (optional, JPG/PNG/GIF/WEBP, max 2 MB)"
+                    label="Shop Photo (optional, JPG/PNG/GIF/WEBP, max 10 MB)"
                     existingUrl={editingCustomer.shopPhotoUrl}
                     previewUrl={editShopPhotoPreview}
                     hasReplacement={Boolean(editShopPhotoKey)}
