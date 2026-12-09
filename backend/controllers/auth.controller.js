@@ -96,8 +96,13 @@ function extractSessionIdFromReq(req) {
   return null
 }
 
-async function createFreshSession(userId, oldSid = null) {
-  if (oldSid) {
+// Renewal keeps the old session briefly, so a second tab renewing at the same moment still succeeds.
+const RENEWAL_GRACE_MS = 30 * 1000
+
+async function createFreshSession(userId, oldSid = null, graceMs = 0) {
+  if (oldSid && graceMs) {
+    await Session.updateOne({ session_id: oldSid }, { $set: { expires_at: new Date(Date.now() + graceMs) } })
+  } else if (oldSid) {
     await Session.deleteOne({ session_id: oldSid })
   }
   const sid = crypto.randomBytes(32).toString('hex')
@@ -280,7 +285,7 @@ export async function refreshToken(req, res) {
       return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.UNAUTHORIZED_ACCESS })
     }
 
-    const sid = await createFreshSession(user._id, payload.sid)
+    const sid = await createFreshSession(user._id, payload.sid, RENEWAL_GRACE_MS)
     issueTokens(res, user, { sid })
     res.json({ ok: true, user: publicUser(user) })
   } catch (error) {

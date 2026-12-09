@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { io } from 'socket.io-client'
+import { isSessionGone } from '../utils/loginRenewal'
 
 let socket = null
 let refreshingSocketAuth = false
@@ -42,8 +43,9 @@ async function renewLogin() {
     await axios.post('/api/auth/refresh', {}, { withCredentials: true })
     socket.disconnect()
     socket.connect()
-  } catch {
-    stopRenewing()
+  } catch (err) {
+    // Only a 401 means the login is gone; other failures try again on the next tick.
+    if (isSessionGone(err)) stopRenewing()
   }
 }
 
