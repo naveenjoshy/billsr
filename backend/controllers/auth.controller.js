@@ -101,8 +101,9 @@ const RENEWAL_GRACE_MS = 30 * 1000
 
 async function createFreshSession(userId, oldSid = null, graceMs = 0) {
   if (oldSid && graceMs) {
+    // Only the first renewal starts the window; repeats must not extend it.
     await Session.updateOne(
-      { session_id: oldSid },
+      { session_id: oldSid, superseded: { $ne: true } },
       { $set: { expires_at: new Date(Date.now() + graceMs), superseded: true } },
     )
   } else if (oldSid) {

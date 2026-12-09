@@ -42,7 +42,7 @@ describe('token renewal keeps the old session briefly', () => {
     expect(res.statusCode).toBe(200)
     expect(remove).not.toHaveBeenCalled()
     const [filter, change] = update.mock.calls[0]
-    expect(filter).toEqual({ session_id: 'old_sid' })
+    expect(filter).toEqual({ session_id: 'old_sid', superseded: { $ne: true } })
     expect(change.$set.expires_at.getTime()).toBeGreaterThan(Date.now())
     expect(change.$set.expires_at.getTime()).toBeLessThanOrEqual(Date.now() + 30 * 1000)
     expect(change.$set.superseded).toBe(true)
