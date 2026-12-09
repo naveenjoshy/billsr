@@ -65,5 +65,15 @@ export const istReportRange = (range, from, to, now = new Date()) => {
   return { start, end, rangeLabel: `Today (${istDayLabel(start)})` }
 }
 
+// A date saved while the server clock was UTC sits exactly on a UTC day edge. Returns the India day
+// edge it was meant to be, or null when the value is not on a UTC edge (already correct, or not a handover date).
+export const legacyUtcEdgeToIst = (value, edge) => {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) return null
+  const day = value.toISOString().slice(0, 10)
+  if (edge === 'start' && value.getTime() === Date.parse(`${day}T00:00:00.000Z`)) return istDayStart(day)
+  if (edge === 'end' && value.getTime() === Date.parse(`${day}T23:59:59.999Z`)) return istDayEnd(day)
+  return null
+}
+
 // Clock time 'HH:MM:SS' in India.
 export const istTimeLabel = (value) => new Date(value).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata' })

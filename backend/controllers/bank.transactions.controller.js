@@ -287,26 +287,36 @@ export async function approveTransaction(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.TRANSACTION.INVALID_ID })
     }
 
-    // Atomic status guard so a transaction can only be approved once.
-    const updated = await Transaction.findOneAndUpdate(
-      { _id: req.params.id, bank_id: bank._id, transaction_status: 'P' },
-      { $set: { transaction_status: 'A' } },
-      { new: true },
-    ).lean()
+    // The status guard means a transaction is approved once. The status change and its audit row commit together.
+    let updated
+    try {
+      updated = await withTxLock(`transaction_${req.params.id}`, async (session) => {
+        const row = await Transaction.findOneAndUpdate(
+          { _id: req.params.id, bank_id: bank._id, transaction_status: 'P' },
+          { $set: { transaction_status: 'A' } },
+          { new: true, session },
+        ).lean()
+        if (row) {
+          await AuditLog.create([{
+            bank_id: bank._id,
+            collection_name: 'transactions',
+            document_id: row._id,
+            description: 'Transaction approved',
+            changed_field: 'transaction_status',
+            previous_value: 'P',
+            new_value: 'A',
+            updated_by: req.auth.sub,
+          }], { session })
+        }
+        return row
+      })
+    } catch (err) {
+      if (sendIfLockBusy(err, res)) return
+      throw err
+    }
     if (!updated) {
       return res.status(HTTP_STATUS.CONFLICT).json({ message: MESSAGES.TRANSACTION.NOT_FOUND_OR_NOT_PENDING })
     }
-
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'transactions',
-      document_id: updated._id,
-      description: 'Transaction approved',
-      changed_field: 'transaction_status',
-      previous_value: 'P',
-      new_value: 'A',
-      updated_by: req.auth.sub,
-    })
     emitToAgent(updated.agent_id, 'transaction:status_updated', {
       transactionId: String(updated._id),
       receiptNo: updated.receipt_no,
@@ -438,25 +448,24 @@ export async function cancelTransaction(req, res) {
         .lean()
 
       if (!row) return null
-      // A failure here aborts the whole transaction, so the status change is undone with the balances.
+      // A failure here aborts the whole transaction, so the status change is undone with the balances and the audit row.
       await recalculateLaterBalances(row, session)
+      await AuditLog.create([{
+        bank_id: bank._id,
+        collection_name: 'transactions',
+        document_id: row._id,
+        description: 'Transaction cancellation approved',
+        changed_field: 'transaction_status',
+        previous_value: 'P',
+        new_value: 'C',
+        updated_by: req.auth.sub,
+      }], { session })
       return row
     })
 
     if (!updated) {
       return res.status(HTTP_STATUS.CONFLICT).json({ message: MESSAGES.TRANSACTION.NOT_FOUND_OR_CANCELLED })
     }
-
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'transactions',
-      document_id: updated._id,
-      description: 'Transaction cancellation approved',
-      changed_field: 'transaction_status',
-      previous_value: 'P',
-      new_value: 'C',
-      updated_by: req.auth.sub,
-    })
 
     const agentId = updated.agent_id?._id || updated.agent_id
     const cancelPayload = {
@@ -488,33 +497,40 @@ export async function rejectCancellation(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.TRANSACTION.INVALID_ID })
     }
 
-    const updated = await Transaction.findOneAndUpdate(
-      { _id: req.params.id, bank_id: bank._id, transaction_status: 'P', handover_status: { $ne: 'handed_over' } },
-      {
-        $set: {
-          transaction_status: 'A',
-          'cancellation_info.reviewed_by': req.auth.sub,
-        },
-      },
-      { new: true },
-    )
-      .populate('customer_id', 'name account_no')
-      .lean()
-
+    let updated
+    try {
+      updated = await withTxLock(`transaction_${req.params.id}`, async (session) => {
+        const row = await Transaction.findOneAndUpdate(
+          { _id: req.params.id, bank_id: bank._id, transaction_status: 'P', handover_status: { $ne: 'handed_over' } },
+          {
+            $set: {
+              transaction_status: 'A',
+              'cancellation_info.reviewed_by': req.auth.sub,
+            },
+          },
+          { new: true, session },
+        ).lean()
+        if (row) {
+          await AuditLog.create([{
+            bank_id: bank._id,
+            collection_name: 'transactions',
+            document_id: row._id,
+            description: 'Transaction cancellation rejected, transaction accepted',
+            changed_field: 'transaction_status',
+            previous_value: 'P',
+            new_value: 'A',
+            updated_by: req.auth.sub,
+          }], { session })
+        }
+        return row
+      })
+    } catch (err) {
+      if (sendIfLockBusy(err, res)) return
+      throw err
+    }
     if (!updated) {
       return res.status(HTTP_STATUS.CONFLICT).json({ message: MESSAGES.TRANSACTION.NOT_FOUND_OR_NOT_PENDING })
     }
-
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'transactions',
-      document_id: updated._id,
-      description: 'Transaction cancellation rejected, transaction accepted',
-      changed_field: 'transaction_status',
-      previous_value: 'P',
-      new_value: 'A',
-      updated_by: req.auth.sub,
-    })
 
     const rejectPayload = {
       transactionId: String(updated._id),

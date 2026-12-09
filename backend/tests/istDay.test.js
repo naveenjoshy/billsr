@@ -1,4 +1,4 @@
-import { istDayBounds, istDayEnd, istDayKey, istDayStart, istMonthBounds, istMonthLabel, istReportRange, istTimeLabel, istWeekStart } from '../utils/istDay.js'
+import { istDayBounds, istDayEnd, istDayKey, istDayStart, istMonthBounds, istMonthLabel, istReportRange, istTimeLabel, istWeekStart, legacyUtcEdgeToIst } from '../utils/istDay.js'
 
 describe('India business days', () => {
   it('starts a day at midnight IST, which is 18:30 UTC the day before', () => {
@@ -69,5 +69,21 @@ describe('handover day window', () => {
     // 00:10 IST on 9 December is inside the handover; 00:10 IST on 10 December is not.
     expect(new Date('2026-12-09T00:10:00+05:30').getTime() <= end.getTime()).toBe(true)
     expect(new Date('2026-12-10T00:10:00+05:30').getTime() <= end.getTime()).toBe(false)
+  })
+})
+
+describe('legacy UTC handover dates', () => {
+  it('moves a UTC end-of-day value to the India end of the same day', () => {
+    expect(legacyUtcEdgeToIst(new Date('2026-12-09T23:59:59.999Z'), 'end')).toEqual(istDayEnd('2026-12-09'))
+  })
+
+  it('moves a UTC start-of-day value to the India start of the same day', () => {
+    expect(legacyUtcEdgeToIst(new Date('2026-12-09T00:00:00.000Z'), 'start')).toEqual(istDayStart('2026-12-09'))
+  })
+
+  it('leaves values that are not UTC day edges alone, so running the fix twice is safe', () => {
+    expect(legacyUtcEdgeToIst(new Date('2026-12-09T10:00:00Z'), 'end')).toBeNull()
+    expect(legacyUtcEdgeToIst(istDayEnd('2026-12-09'), 'end')).toBeNull()
+    expect(legacyUtcEdgeToIst(undefined, 'end')).toBeNull()
   })
 })
