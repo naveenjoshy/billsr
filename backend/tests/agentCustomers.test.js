@@ -1,4 +1,4 @@
-import { describe, it, afterEach } from 'node:test'
+import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
 import { getAgentCustomersList } from '../controllers/agent.controller.js'
@@ -18,22 +18,22 @@ function createMockRes() {
 }
 
 describe('getAgentCustomersList stats', () => {
-  afterEach((t) => t.mock.restoreAll())
+  afterEach(() => jest.restoreAllMocks())
 
-  it('builds stats and latest balance from database summary rows, not from the full history', async (t) => {
+  it('builds stats and latest balance from database summary rows, not from the full history', async () => {
     const agentId = new mongoose.Types.ObjectId()
     const bankId = new mongoose.Types.ObjectId()
     const custId = new mongoose.Types.ObjectId()
     const schemeId = new mongoose.Types.ObjectId()
 
-    t.mock.method(Agent, 'findOne', () => chain({ _id: agentId, bank_id: bankId, user_id: 'u1' }))
-    t.mock.method(Customer, 'find', () => chain([{ _id: custId, name: 'Shop', shop_name: 'S', status: 'A' }]))
-    t.mock.method(Scheme, 'find', () => chain([]))
-    t.mock.method(CustomerScheme, 'find', () => ({
+    jest.spyOn(Agent, 'findOne').mockImplementation(() => chain({ _id: agentId, bank_id: bankId, user_id: 'u1' }))
+    jest.spyOn(Customer, 'find').mockImplementation(() => chain([{ _id: custId, name: 'Shop', shop_name: 'S', status: 'A' }]))
+    jest.spyOn(Scheme, 'find').mockImplementation(() => chain([]))
+    jest.spyOn(CustomerScheme, 'find').mockImplementation(() => ({
       populate: () => chain([{ customer_id: custId, scheme_id: { _id: schemeId, scheme_name: 'Daily' }, scheme_opening_amount: 0 }]),
     }))
-    const fullHistoryMock = t.mock.method(Transaction, 'find', () => chain([]))
-    const aggregateMock = t.mock.method(Transaction, 'aggregate', async (pipeline) => {
+    const fullHistoryMock = jest.spyOn(Transaction, 'find').mockImplementation(() => chain([]))
+    const aggregateMock = jest.spyOn(Transaction, 'aggregate').mockImplementation(async (pipeline) => {
       const isStats = pipeline.some((stage) => stage.$group && 'txCount' in stage.$group)
       return isStats
         ? [{ _id: custId, totalDeposits: 150, totalWithdrawals: 40, monthCollections: 100, monthTxCount: 2, txCount: 4, lastTxDate: new Date('2026-12-01') }]
@@ -44,8 +44,8 @@ describe('getAgentCustomersList stats', () => {
     await getAgentCustomersList({ auth: { sub: 'u1' } }, res)
 
     assert.equal(res.statusCode, 200)
-    assert.equal(fullHistoryMock.mock.callCount(), 0)
-    assert.equal(aggregateMock.mock.callCount(), 2)
+    assert.equal(fullHistoryMock.mock.calls.length, 0)
+    assert.equal(aggregateMock.mock.calls.length, 2)
     const [c] = res.body.customers
     assert.equal(c.totalBalance, 110.5)
     assert.deepEqual(c.stats, {

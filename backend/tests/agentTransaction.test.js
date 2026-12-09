@@ -1,5 +1,5 @@
+import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
-import { afterEach, describe, it } from 'node:test'
 import mongoose from 'mongoose'
 
 import { createAgentTransaction } from '../controllers/agent.controller.js'
@@ -16,15 +16,15 @@ function createMockRes() {
 }
 
 describe('createAgentTransaction approval guard', () => {
-  afterEach((t) => t.mock.restoreAll())
+  afterEach(() => jest.restoreAllMocks())
 
-  it('rejects a legacy customer with no status whose enrollment is not approved', async (t) => {
+  it('rejects a legacy customer with no status whose enrollment is not approved', async () => {
     const userId = new mongoose.Types.ObjectId().toString()
     const agentId = new mongoose.Types.ObjectId()
     const customerId = new mongoose.Types.ObjectId()
-    t.mock.method(Agent, 'findOne', async () => ({ _id: agentId }))
+    jest.spyOn(Agent, 'findOne').mockImplementation(async () => ({ _id: agentId }))
     // Old record: no status field, is_approved false. The bank screens treat this as pending.
-    t.mock.method(Customer, 'findOne', async () => ({ _id: customerId, name: 'Legacy Stores', is_approved: false }))
+    jest.spyOn(Customer, 'findOne').mockImplementation(async () => ({ _id: customerId, name: 'Legacy Stores', is_approved: false }))
 
     const res = createMockRes()
     await createAgentTransaction(

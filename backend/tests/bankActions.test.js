@@ -1,5 +1,5 @@
+import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
-import { afterEach, describe, it } from 'node:test'
 import mongoose from 'mongoose'
 
 import {
@@ -50,23 +50,22 @@ function makeChainableQuery(resolvedValue) {
   return query
 }
 
-function stubBankContext(t) {
+function stubBankContext() {
   const userId = new mongoose.Types.ObjectId().toString()
   const bankId = new mongoose.Types.ObjectId()
-  t.mock.method(Bank, 'findOne', () => makeChainableQuery({ _id: bankId, user_id: userId, bank_name: 'Test Bank' }))
-  t.mock.method(AuditLog, 'create', async (doc) => doc)
+  jest.spyOn(Bank, 'findOne').mockImplementation(() => makeChainableQuery({ _id: bankId, user_id: userId, bank_name: 'Test Bank' }))
+  jest.spyOn(AuditLog, 'create').mockImplementation(async (doc) => doc)
   return { userId, bankId }
 }
 
 describe('bank approval and reassign actions', () => {
-  afterEach((t) => t.mock.restoreAll())
+  afterEach(() => jest.restoreAllMocks())
 
-  it('approveTransaction approves a pending transaction and logs an audit entry', async (t) => {
-    const { userId } = stubBankContext(t)
+  it('approveTransaction approves a pending transaction and logs an audit entry', async () => {
+    const { userId } = stubBankContext()
     const txId = new mongoose.Types.ObjectId()
-    t.mock.method(Transaction, 'findOneAndUpdate', () =>
-      makeChainableQuery({ _id: txId, transaction_status: 'A' }),
-    )
+    jest.spyOn(Transaction, 'findOneAndUpdate').mockImplementation(() =>
+      makeChainableQuery({ _id: txId, transaction_status: 'A' }))
 
     const res = createMockRes()
     await approveTransaction({ auth: { sub: userId }, params: { id: txId.toString() } }, res)
@@ -75,10 +74,10 @@ describe('bank approval and reassign actions', () => {
     assert.deepEqual(res.body, { id: txId.toString(), status: 'A' })
   })
 
-  it('approveTransaction returns 409 when transaction is not pending or not found', async (t) => {
-    const { userId } = stubBankContext(t)
+  it('approveTransaction returns 409 when transaction is not pending or not found', async () => {
+    const { userId } = stubBankContext()
     const txId = new mongoose.Types.ObjectId()
-    t.mock.method(Transaction, 'findOneAndUpdate', () => makeChainableQuery(null))
+    jest.spyOn(Transaction, 'findOneAndUpdate').mockImplementation(() => makeChainableQuery(null))
 
     const res = createMockRes()
     await approveTransaction({ auth: { sub: userId }, params: { id: txId.toString() } }, res)
@@ -86,12 +85,11 @@ describe('bank approval and reassign actions', () => {
     assert.equal(res.statusCode, 409)
   })
 
-  it('rejectCancellation restores a pending transaction to Accepted (A)', async (t) => {
-    const { userId } = stubBankContext(t)
+  it('rejectCancellation restores a pending transaction to Accepted (A)', async () => {
+    const { userId } = stubBankContext()
     const txId = new mongoose.Types.ObjectId()
-    t.mock.method(Transaction, 'findOneAndUpdate', () =>
-      makeChainableQuery({ _id: txId, receipt_no: 'REC-100', transaction_status: 'A' }),
-    )
+    jest.spyOn(Transaction, 'findOneAndUpdate').mockImplementation(() =>
+      makeChainableQuery({ _id: txId, receipt_no: 'REC-100', transaction_status: 'A' }))
 
     const res = createMockRes()
     await rejectCancellation({ auth: { sub: userId }, params: { id: txId.toString() } }, res)
@@ -101,10 +99,10 @@ describe('bank approval and reassign actions', () => {
     assert.equal(res.body.receiptNo, 'REC-100')
   })
 
-  it('rejectCancellation returns 409 when transaction is not pending or already handed over', async (t) => {
-    const { userId } = stubBankContext(t)
+  it('rejectCancellation returns 409 when transaction is not pending or already handed over', async () => {
+    const { userId } = stubBankContext()
     const txId = new mongoose.Types.ObjectId()
-    t.mock.method(Transaction, 'findOneAndUpdate', () => makeChainableQuery(null))
+    jest.spyOn(Transaction, 'findOneAndUpdate').mockImplementation(() => makeChainableQuery(null))
 
     const res = createMockRes()
     await rejectCancellation({ auth: { sub: userId }, params: { id: txId.toString() } }, res)
@@ -112,8 +110,8 @@ describe('bank approval and reassign actions', () => {
     assert.equal(res.statusCode, 409)
   })
 
-  it('approveCustomerEnrollment activates a pending customer in the bank', async (t) => {
-    const { userId, bankId } = stubBankContext(t)
+  it('approveCustomerEnrollment activates a pending customer in the bank', async () => {
+    const { userId, bankId } = stubBankContext()
     const custId = new mongoose.Types.ObjectId()
     const customerDoc = {
       _id: custId,
@@ -126,7 +124,7 @@ describe('bank approval and reassign actions', () => {
       audit_trail: {},
       async save() {},
     }
-    t.mock.method(Customer, 'findOne', async () => customerDoc)
+    jest.spyOn(Customer, 'findOne').mockImplementation(async () => customerDoc)
 
     const res = createMockRes()
     await approveCustomerEnrollment({ auth: { sub: userId }, params: { id: custId.toString() } }, res)
@@ -137,10 +135,10 @@ describe('bank approval and reassign actions', () => {
     assert.equal(customerDoc.approval_status, 'APPROVED')
   })
 
-  it('approveCustomerEnrollment returns 404 when customer is not in the bank', async (t) => {
-    const { userId } = stubBankContext(t)
+  it('approveCustomerEnrollment returns 404 when customer is not in the bank', async () => {
+    const { userId } = stubBankContext()
     const custId = new mongoose.Types.ObjectId()
-    t.mock.method(Customer, 'findOne', async () => null)
+    jest.spyOn(Customer, 'findOne').mockImplementation(async () => null)
 
     const res = createMockRes()
     await approveCustomerEnrollment({ auth: { sub: userId }, params: { id: custId.toString() } }, res)
@@ -148,18 +146,18 @@ describe('bank approval and reassign actions', () => {
     assert.equal(res.statusCode, 404)
   })
 
-  it('reallocateAgentCustomers moves customers to an active destination agent', async (t) => {
-    const { userId, bankId } = stubBankContext(t)
+  it('reallocateAgentCustomers moves customers to an active destination agent', async () => {
+    const { userId, bankId } = stubBankContext()
     const sourceId = new mongoose.Types.ObjectId()
     const targetId = new mongoose.Types.ObjectId()
-    t.mock.method(Agent, 'findOne', (query) => {
+    jest.spyOn(Agent, 'findOne').mockImplementation((query) => {
       if (String(query._id) === String(sourceId)) {
         return makeChainableQuery({ _id: sourceId, bank_id: bankId, user_id: { name: 'Source', userID: 'A1', is_active: true } })
       }
       return makeChainableQuery({ _id: targetId, bank_id: bankId, user_id: { name: 'Target', userID: 'A2', is_active: true } })
     })
-    t.mock.method(Customer, 'updateMany', async () => ({ modifiedCount: 3 }))
-    t.mock.method(Customer, 'countDocuments', async () => 3)
+    jest.spyOn(Customer, 'updateMany').mockImplementation(async () => ({ modifiedCount: 3 }))
+    jest.spyOn(Customer, 'countDocuments').mockImplementation(async () => 3)
 
     const res = createMockRes()
     await reallocateAgentCustomers(
@@ -174,11 +172,11 @@ describe('bank approval and reassign actions', () => {
     assert.equal(res.body.reallocatedCount, 3)
   })
 
-  it('reallocateAgentCustomers refuses reallocation to a suspended agent with 400', async (t) => {
-    const { userId, bankId } = stubBankContext(t)
+  it('reallocateAgentCustomers refuses reallocation to a suspended agent with 400', async () => {
+    const { userId, bankId } = stubBankContext()
     const sourceId = new mongoose.Types.ObjectId()
     const targetId = new mongoose.Types.ObjectId()
-    t.mock.method(Agent, 'findOne', (query) => {
+    jest.spyOn(Agent, 'findOne').mockImplementation((query) => {
       if (String(query._id) === String(sourceId)) {
         return makeChainableQuery({ _id: sourceId, bank_id: bankId, user_id: { name: 'Source', userID: 'A1', is_active: true } })
       }
@@ -198,8 +196,8 @@ describe('bank approval and reassign actions', () => {
     assert.match(res.body.message, /suspended/i)
   })
 
-  it('reallocateSingleCustomer reassigns a customer to the target agent', async (t) => {
-    const { userId, bankId } = stubBankContext(t)
+  it('reallocateSingleCustomer reassigns a customer to the target agent', async () => {
+    const { userId, bankId } = stubBankContext()
     const custId = new mongoose.Types.ObjectId()
     const oldAgentId = new mongoose.Types.ObjectId()
     const targetAgentId = new mongoose.Types.ObjectId()
@@ -211,10 +209,9 @@ describe('bank approval and reassign actions', () => {
       audit_trail: {},
       async save() {},
     }
-    t.mock.method(Customer, 'findOne', () => makeChainableQuery(customerDoc))
-    t.mock.method(Agent, 'findOne', () =>
-      makeChainableQuery({ _id: targetAgentId, bank_id: bankId, user_id: { name: 'New Agent', userID: 'A2', is_active: true } }),
-    )
+    jest.spyOn(Customer, 'findOne').mockImplementation(() => makeChainableQuery(customerDoc))
+    jest.spyOn(Agent, 'findOne').mockImplementation(() =>
+      makeChainableQuery({ _id: targetAgentId, bank_id: bankId, user_id: { name: 'New Agent', userID: 'A2', is_active: true } }))
 
     const res = createMockRes()
     await reallocateSingleCustomer(
@@ -231,14 +228,13 @@ describe('bank approval and reassign actions', () => {
     assert.equal(res.body.customer.agentId, String(targetAgentId))
   })
 
-  it('reallocateSingleCustomer returns 404 when target agent is not in the bank', async (t) => {
-    const { userId, bankId } = stubBankContext(t)
+  it('reallocateSingleCustomer returns 404 when target agent is not in the bank', async () => {
+    const { userId, bankId } = stubBankContext()
     const custId = new mongoose.Types.ObjectId()
     const targetAgentId = new mongoose.Types.ObjectId()
-    t.mock.method(Customer, 'findOne', () =>
-      makeChainableQuery({ _id: custId, bank_id: bankId, name: 'Kiran Mart', audit_trail: {} }),
-    )
-    t.mock.method(Agent, 'findOne', () => makeChainableQuery(null))
+    jest.spyOn(Customer, 'findOne').mockImplementation(() =>
+      makeChainableQuery({ _id: custId, bank_id: bankId, name: 'Kiran Mart', audit_trail: {} }))
+    jest.spyOn(Agent, 'findOne').mockImplementation(() => makeChainableQuery(null))
 
     const res = createMockRes()
     await reallocateSingleCustomer(
@@ -255,15 +251,15 @@ describe('bank approval and reassign actions', () => {
 })
 
 describe('bank customer list paging', () => {
-  it('caps pageSize at 100 so one request cannot pull the whole customer table', async (t) => {
-    const { userId } = stubBankContext(t)
-    t.mock.method(Customer, 'aggregate', async () => [])
-    t.mock.method(Customer, 'countDocuments', async () => 0)
-    t.mock.method(Customer, 'find', () => makeChainableQuery([]))
-    t.mock.method(Customer, 'populate', async (rows) => rows)
-    t.mock.method(Agent, 'find', () => makeChainableQuery([]))
-    t.mock.method(Scheme, 'find', () => makeChainableQuery([]))
-    t.mock.method(CustomerScheme, 'find', () => makeChainableQuery([]))
+  it('caps pageSize at 100 so one request cannot pull the whole customer table', async () => {
+    const { userId } = stubBankContext()
+    jest.spyOn(Customer, 'aggregate').mockImplementation(async () => [])
+    jest.spyOn(Customer, 'countDocuments').mockImplementation(async () => 0)
+    jest.spyOn(Customer, 'find').mockImplementation(() => makeChainableQuery([]))
+    jest.spyOn(Customer, 'populate').mockImplementation(async (rows) => rows)
+    jest.spyOn(Agent, 'find').mockImplementation(() => makeChainableQuery([]))
+    jest.spyOn(Scheme, 'find').mockImplementation(() => makeChainableQuery([]))
+    jest.spyOn(CustomerScheme, 'find').mockImplementation(() => makeChainableQuery([]))
 
     const res = createMockRes()
     await listBankCustomers({ auth: { sub: userId }, query: { pageSize: '1000' } }, res)

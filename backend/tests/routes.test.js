@@ -1,4 +1,4 @@
-import { describe, it, afterEach } from 'node:test'
+import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
 import { setAgentRouteCustomers } from '../controllers/agent.controller.js'
@@ -16,7 +16,7 @@ function createMockRes() {
 }
 
 describe('setAgentRouteCustomers', () => {
-  afterEach((t) => t.mock.restoreAll())
+  afterEach(() => jest.restoreAllMocks())
 
   const agentId = new mongoose.Types.ObjectId()
   const routeId = new mongoose.Types.ObjectId()
@@ -28,12 +28,12 @@ describe('setAgentRouteCustomers', () => {
 
   const mockRoute = () => ({ _id: routeId, customer_ids: [], save: async function save() { return this } })
 
-  it('rejects customers that are not assigned to the agent and saves nothing', async (t) => {
-    t.mock.method(Agent, 'findOne', () => ({ lean: async () => ({ _id: agentId, bank_id: new mongoose.Types.ObjectId() }) }))
+  it('rejects customers that are not assigned to the agent and saves nothing', async () => {
+    jest.spyOn(Agent, 'findOne').mockImplementation(() => ({ lean: async () => ({ _id: agentId, bank_id: new mongoose.Types.ObjectId() }) }))
     const route = mockRoute()
-    t.mock.method(Route, 'findOne', async () => route)
-    t.mock.method(Customer, 'countDocuments', async () => 1) // only one of the two ids is this agent's
-    const pull = t.mock.method(Route, 'updateMany', async () => ({}))
+    jest.spyOn(Route, 'findOne').mockImplementation(async () => route)
+    jest.spyOn(Customer, 'countDocuments').mockImplementation(async () => 1) // only one of the two ids is this agent's
+    const pull = jest.spyOn(Route, 'updateMany').mockImplementation(async () => ({}))
 
     const res = createMockRes()
     const ours = new mongoose.Types.ObjectId().toString()
@@ -42,24 +42,24 @@ describe('setAgentRouteCustomers', () => {
 
     assert.equal(res.statusCode, 400)
     assert.deepEqual(route.customer_ids, [])
-    assert.equal(pull.mock.callCount(), 0)
+    assert.equal(pull.mock.calls.length, 0)
   })
 
-  it('returns 404 for a route that belongs to another agent', async (t) => {
-    t.mock.method(Agent, 'findOne', () => ({ lean: async () => ({ _id: agentId, bank_id: new mongoose.Types.ObjectId() }) }))
-    t.mock.method(Route, 'findOne', async () => null)
+  it('returns 404 for a route that belongs to another agent', async () => {
+    jest.spyOn(Agent, 'findOne').mockImplementation(() => ({ lean: async () => ({ _id: agentId, bank_id: new mongoose.Types.ObjectId() }) }))
+    jest.spyOn(Route, 'findOne').mockImplementation(async () => null)
 
     const res = createMockRes()
     await setAgentRouteCustomers(req([]), res)
     assert.equal(res.statusCode, 404)
   })
 
-  it('saves the new order and pulls those customers out of other routes', async (t) => {
-    t.mock.method(Agent, 'findOne', () => ({ lean: async () => ({ _id: agentId, bank_id: new mongoose.Types.ObjectId() }) }))
+  it('saves the new order and pulls those customers out of other routes', async () => {
+    jest.spyOn(Agent, 'findOne').mockImplementation(() => ({ lean: async () => ({ _id: agentId, bank_id: new mongoose.Types.ObjectId() }) }))
     const route = mockRoute()
-    t.mock.method(Route, 'findOne', async () => route)
-    t.mock.method(Customer, 'countDocuments', async () => 2)
-    const pull = t.mock.method(Route, 'updateMany', async () => ({}))
+    jest.spyOn(Route, 'findOne').mockImplementation(async () => route)
+    jest.spyOn(Customer, 'countDocuments').mockImplementation(async () => 2)
+    const pull = jest.spyOn(Route, 'updateMany').mockImplementation(async () => ({}))
 
     const a = new mongoose.Types.ObjectId().toString()
     const b = new mongoose.Types.ObjectId().toString()
@@ -68,7 +68,7 @@ describe('setAgentRouteCustomers', () => {
 
     assert.equal(res.statusCode, 200)
     assert.deepEqual(route.customer_ids.map(String), [b, a])
-    assert.equal(pull.mock.callCount(), 1)
+    assert.equal(pull.mock.calls.length, 1)
     assert.deepEqual(res.body.route.customerIds, [b, a])
   })
 })

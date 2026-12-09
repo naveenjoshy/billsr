@@ -1,4 +1,4 @@
-import { describe, it, afterEach } from 'node:test'
+import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
@@ -58,15 +58,15 @@ function makeChainableQuery(result) {
 }
 
 describe('session management', () => {
-  afterEach((t) => t.mock.restoreAll())
+  afterEach(() => jest.restoreAllMocks())
 
-  it('regenerates session ID on login and sets HttpOnly, Secure, SameSite=Strict cookies with 10m access and 7d refresh maxAge', async (t) => {
+  it('regenerates session ID on login and sets HttpOnly, Secure, SameSite=Strict cookies with 10m access and 7d refresh maxAge', async () => {
     const userId = new mongoose.Types.ObjectId()
     const oldSid = 'old_session_id_123'
     const oldToken = jwt.sign({ sub: String(userId), role: 'Agent', sid: oldSid }, process.env.JWT_SECRET)
     const passwordHash = await bcrypt.hash('ValidPass@1', 4)
 
-    t.mock.method(User, 'findOne', async () => ({
+    jest.spyOn(User, 'findOne').mockImplementation(async () => ({
       _id: userId,
       userID: 'agentuser',
       name: 'Agent One',
@@ -78,8 +78,8 @@ describe('session management', () => {
       async save() { },
     }))
 
-    const deleteMock = t.mock.method(Session, 'deleteOne', async () => ({ deletedCount: 1 }))
-    const createMock = t.mock.method(Session, 'create', async (doc) => doc)
+    const deleteMock = jest.spyOn(Session, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
+    const createMock = jest.spyOn(Session, 'create').mockImplementation(async (doc) => doc)
 
     const req = {
       cookies: { accessToken: oldToken },
@@ -90,11 +90,11 @@ describe('session management', () => {
     await login(req, res)
 
     assert.equal(res.statusCode, 200)
-    assert.equal(deleteMock.mock.callCount(), 1)
-    assert.deepEqual(deleteMock.mock.calls[0].arguments[0], { session_id: oldSid })
-    assert.equal(createMock.mock.callCount(), 1)
+    assert.equal(deleteMock.mock.calls.length, 1)
+    assert.deepEqual(deleteMock.mock.calls[0][0], { session_id: oldSid })
+    assert.equal(createMock.mock.calls.length, 1)
 
-    const createdSession = createMock.mock.calls[0].arguments[0]
+    const createdSession = createMock.mock.calls[0][0]
     assert.notEqual(createdSession.session_id, oldSid)
     assert.equal(
       createdSession.expires_at.getTime() - createdSession.last_activity_at.getTime(),
@@ -117,37 +117,36 @@ describe('session management', () => {
     assert.equal(decoded.sid, createdSession.session_id)
   })
 
-  it('rejects expired/destroyed sessions in requireAuth with 401 and slides active sessions', async (t) => {
+  it('rejects expired/destroyed sessions in requireAuth with 401 and slides active sessions', async () => {
     const userId = new mongoose.Types.ObjectId().toString()
     const sid = 'active_sid_abc'
     const token = jwt.sign({ sub: userId, role: 'Bank', sid }, process.env.JWT_SECRET, { expiresIn: '10m' })
 
-    t.mock.method(User, 'findById', () => makeChainableQuery({ _id: userId, is_active: true }))
+    jest.spyOn(User, 'findById').mockImplementation(() => makeChainableQuery({ _id: userId, is_active: true }))
 
     // 1. Active session slides expiry once its last write is over a minute old
     let calledNext = false
     const staleAt = new Date(Date.now() - 2 * 60 * 1000)
-    const findMock = t.mock.method(Session, 'findOne', () =>
-      makeChainableQuery({ session_id: sid, user_id: userId, last_activity_at: staleAt }),
-    )
-    const slideMock = t.mock.method(Session, 'updateOne', async () => ({ modifiedCount: 1 }))
+    const findMock = jest.spyOn(Session, 'findOne').mockImplementation(() =>
+      makeChainableQuery({ session_id: sid, user_id: userId, last_activity_at: staleAt }))
+    const slideMock = jest.spyOn(Session, 'updateOne').mockImplementation(async () => ({ modifiedCount: 1 }))
     const activeRes = createMockRes()
     await requireAuth({ cookies: { accessToken: token }, headers: {} }, activeRes, () => {
       calledNext = true
     })
     assert.equal(calledNext, true)
-    assert.equal(findMock.mock.callCount(), 1)
-    assert.equal(slideMock.mock.callCount(), 1)
+    assert.equal(findMock.mock.calls.length, 1)
+    assert.equal(slideMock.mock.calls.length, 1)
 
     // 1b. A session written a few seconds ago is not written again
-    findMock.mock.mockImplementation(() =>
+    findMock.mockImplementation(() =>
       makeChainableQuery({ session_id: sid, user_id: userId, last_activity_at: new Date() }),
     )
     await requireAuth({ cookies: { accessToken: token }, headers: {} }, createMockRes(), () => {})
-    assert.equal(slideMock.mock.callCount(), 1)
+    assert.equal(slideMock.mock.calls.length, 1)
 
     // 2. Expired / logged-out session returns 401 and clears cookies
-    findMock.mock.mockImplementation(() => makeChainableQuery(null))
+    findMock.mockImplementation(() => makeChainableQuery(null))
     const expiredRes = createMockRes()
     let calledNextExpired = false
     await requireAuth({ cookies: { accessToken: token }, headers: {} }, expiredRes, () => {
@@ -158,20 +157,20 @@ describe('session management', () => {
     assert.equal(expiredRes.cleared.length, 2)
   })
 
-  it('destroys server-side session and clears all cookies on logout', async (t) => {
+  it('destroys server-side session and clears all cookies on logout', async () => {
     const userId = new mongoose.Types.ObjectId().toString()
     const sid = 'logout_sid_xyz'
     const token = jwt.sign({ sub: userId, role: 'Agent', sid }, process.env.JWT_SECRET)
 
-    const deleteMock = t.mock.method(Session, 'deleteOne', async () => ({ deletedCount: 1 }))
+    const deleteMock = jest.spyOn(Session, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
     const req = { cookies: { accessToken: token } }
     const res = createMockRes()
 
     await logout(req, res)
 
     assert.equal(res.statusCode, 204)
-    assert.equal(deleteMock.mock.callCount(), 1)
-    assert.deepEqual(deleteMock.mock.calls[0].arguments[0], { session_id: sid })
+    assert.equal(deleteMock.mock.calls.length, 1)
+    assert.deepEqual(deleteMock.mock.calls[0][0], { session_id: sid })
     assert.deepEqual(
       res.cleared.map((c) => c.name),
       ['accessToken', 'refreshToken'],
@@ -183,7 +182,7 @@ describe('session management', () => {
     }
   })
 
-  it('sends an email OTP for password reset and requires a valid OTP to set the new password', async (t) => {
+  it('sends an email OTP for password reset and requires a valid OTP to set the new password', async () => {
     const userId = new mongoose.Types.ObjectId()
     const email = 'user@example.com'
     let savedPasswordHash = null
@@ -200,27 +199,27 @@ describe('session management', () => {
       },
     }
 
-    t.mock.method(User, 'findOne', async () => userDoc)
-    t.mock.method(User, 'findOneAndUpdate', async (_filter) => {
+    jest.spyOn(User, 'findOne').mockImplementation(async () => userDoc)
+    jest.spyOn(User, 'findOneAndUpdate').mockImplementation(async (_filter) => {
       return userDoc
     })
-    t.mock.method(User, 'updateOne', async (_filter, update) => {
+    jest.spyOn(User, 'updateOne').mockImplementation(async (_filter, update) => {
       if (update?.$set) Object.assign(userDoc, update.$set)
       return { modifiedCount: 1 }
     })
-    t.mock.method(OtpChallenge, 'findOne', () => ({
+    jest.spyOn(OtpChallenge, 'findOne').mockImplementation(() => ({
       sort() { return this },
       lean: async () => null,
     }))
-    t.mock.method(OtpChallenge, 'deleteMany', async () => ({ deletedCount: 0 }))
-    const createChallengeMock = t.mock.method(OtpChallenge, 'create', async (doc) => doc)
+    jest.spyOn(OtpChallenge, 'deleteMany').mockImplementation(async () => ({ deletedCount: 0 }))
+    const createChallengeMock = jest.spyOn(OtpChallenge, 'create').mockImplementation(async (doc) => doc)
 
     const verifyRes = createMockRes()
     await sendPasswordResetOtp({ body: { email } }, verifyRes)
 
     assert.equal(verifyRes.statusCode, 200)
-    assert.equal(createChallengeMock.mock.callCount(), 1)
-    assert.equal(createChallengeMock.mock.calls[0].arguments[0].purpose, 'password_reset')
+    assert.equal(createChallengeMock.mock.calls.length, 1)
+    assert.equal(createChallengeMock.mock.calls[0][0].purpose, 'password_reset')
 
     // Now test resetPassword with wrong OTP vs valid OTP
     const validCode = '123456'
@@ -233,11 +232,11 @@ describe('session management', () => {
       async save() { },
     }
 
-    OtpChallenge.findOne.mock.mockImplementation(() => ({
+    OtpChallenge.findOne.mockImplementation(() => ({
       sort: async () => challengeDoc,
     }))
-    const deleteChallengeMock = t.mock.method(OtpChallenge, 'deleteOne', async () => ({ deletedCount: 1 }))
-    const deleteSessionsMock = t.mock.method(Session, 'deleteMany', async () => ({ deletedCount: 1 }))
+    const deleteChallengeMock = jest.spyOn(OtpChallenge, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
+    const deleteSessionsMock = jest.spyOn(Session, 'deleteMany').mockImplementation(async () => ({ deletedCount: 1 }))
 
     const badResetRes = createMockRes()
     await resetPassword(
@@ -246,7 +245,7 @@ describe('session management', () => {
     )
     assert.equal(badResetRes.statusCode, 400)
     assert.equal(userDoc.password_hash, 'old_hash')
-    assert.equal(deleteChallengeMock.mock.callCount(), 0)
+    assert.equal(deleteChallengeMock.mock.calls.length, 0)
 
     const okResetRes = createMockRes()
     await resetPassword(
@@ -256,8 +255,8 @@ describe('session management', () => {
     assert.equal(okResetRes.statusCode, 200)
     assert.equal(userSaved, true)
     assert.equal(await bcrypt.compare('NewPass@123', savedPasswordHash), true)
-    assert.equal(deleteChallengeMock.mock.callCount(), 1)
-    assert.equal(deleteSessionsMock.mock.callCount(), 1)
+    assert.equal(deleteChallengeMock.mock.calls.length, 1)
+    assert.equal(deleteSessionsMock.mock.calls.length, 1)
   })
 
   it('rate limits login attempts after 10 requests with 429', async () => {
@@ -291,19 +290,19 @@ describe('session management', () => {
     assert.match(blocked.body.message, /Too many login attempts/i)
   })
 
-  it('deletes the OtpChallenge when sendPasswordResetOtp fails to send the email', async (t) => {
+  it('deletes the OtpChallenge when sendPasswordResetOtp fails to send the email', async () => {
     const userId = new mongoose.Types.ObjectId()
     const challengeId = new mongoose.Types.ObjectId()
     const email = 'retry@example.com'
 
-    t.mock.method(User, 'findOne', async () => ({ _id: userId, email, is_active: true }))
-    t.mock.method(OtpChallenge, 'findOne', () => ({
+    jest.spyOn(User, 'findOne').mockImplementation(async () => ({ _id: userId, email, is_active: true }))
+    jest.spyOn(OtpChallenge, 'findOne').mockImplementation(() => ({
       sort() { return this },
       lean: async () => null,
     }))
-    t.mock.method(OtpChallenge, 'deleteMany', async () => ({ deletedCount: 0 }))
-    t.mock.method(OtpChallenge, 'create', async (doc) => ({ _id: challengeId, ...doc }))
-    const deleteOneMock = t.mock.method(OtpChallenge, 'deleteOne', async () => ({ deletedCount: 1 }))
+    jest.spyOn(OtpChallenge, 'deleteMany').mockImplementation(async () => ({ deletedCount: 0 }))
+    jest.spyOn(OtpChallenge, 'create').mockImplementation(async (doc) => ({ _id: challengeId, ...doc }))
+    const deleteOneMock = jest.spyOn(OtpChallenge, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
 
     const prevDevLog = process.env.OTP_DEV_LOG
     process.env.OTP_DEV_LOG = 'false'
@@ -313,14 +312,14 @@ describe('session management', () => {
 
       assert.equal(res.statusCode, 200)
       await new Promise((resolve) => setTimeout(resolve, 10))
-      assert.equal(deleteOneMock.mock.callCount(), 1)
-      assert.deepEqual(deleteOneMock.mock.calls[0].arguments[0], { _id: challengeId })
+      assert.equal(deleteOneMock.mock.calls.length, 1)
+      assert.deepEqual(deleteOneMock.mock.calls[0][0], { _id: challengeId })
     } finally {
       process.env.OTP_DEV_LOG = prevDevLog
     }
   })
 
-  it('locks one IP and email after 5 wrong reset codes without blocking the real user from another IP', async (t) => {
+  it('locks one IP and email after 5 wrong reset codes without blocking the real user from another IP', async () => {
     const email = 'brute-reset@example.com'
     const userDoc = {
       _id: new mongoose.Types.ObjectId(),
@@ -338,10 +337,10 @@ describe('session management', () => {
       code_hash: hashOtpCode({ code: '654321', target: email, purpose: 'password_reset' }),
       async save() {},
     }
-    t.mock.method(User, 'findOne', async () => userDoc)
-    t.mock.method(OtpChallenge, 'findOne', () => ({ sort: async () => challenge }))
-    const deleteChallengeMock = t.mock.method(OtpChallenge, 'deleteOne', async () => ({ deletedCount: 1 }))
-    t.mock.method(Session, 'deleteMany', async () => ({ deletedCount: 1 }))
+    jest.spyOn(User, 'findOne').mockImplementation(async () => userDoc)
+    jest.spyOn(OtpChallenge, 'findOne').mockImplementation(() => ({ sort: async () => challenge }))
+    const deleteChallengeMock = jest.spyOn(OtpChallenge, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
+    jest.spyOn(Session, 'deleteMany').mockImplementation(async () => ({ deletedCount: 1 }))
 
     const attacker = { ip: '203.0.113.50', body: { email, otp: '000000', newPassword: 'NewPass@123', confirmPassword: 'NewPass@123' } }
     for (let i = 0; i < 5; i += 1) {
@@ -354,16 +353,16 @@ describe('session management', () => {
     const blockedRes = createMockRes()
     await resetPassword({ ...attacker, body: { ...attacker.body, otp: '654321' } }, blockedRes)
     assert.equal(blockedRes.statusCode, 429)
-    assert.equal(deleteChallengeMock.mock.callCount(), 0)
+    assert.equal(deleteChallengeMock.mock.calls.length, 0)
 
     // The real user from another IP can still reset with the code they were sent.
     const okRes = createMockRes()
     await resetPassword({ ip: '198.51.100.20', body: { ...attacker.body, otp: '654321' } }, okRes)
     assert.equal(okRes.statusCode, 200)
-    assert.equal(deleteChallengeMock.mock.callCount(), 1)
+    assert.equal(deleteChallengeMock.mock.calls.length, 1)
   })
 
-  it('locks one IP and user after 5 failed logins without locking the user for other IPs', async (t) => {
+  it('locks one IP and user after 5 failed logins without locking the user for other IPs', async () => {
     const passwordHash = await bcrypt.hash('ValidPass@1', 4)
     const userDoc = {
       _id: new mongoose.Types.ObjectId(),
@@ -376,7 +375,7 @@ describe('session management', () => {
       password_hash: passwordHash,
       async save() {},
     }
-    t.mock.method(User, 'findOne', async () => userDoc)
+    jest.spyOn(User, 'findOne').mockImplementation(async () => userDoc)
 
     // Attacker from one IP: the 5th wrong password is refused with 429.
     const attacker = { cookies: {}, ip: '203.0.113.7', body: { username: 'lockeduser', password: 'WrongPassword' } }

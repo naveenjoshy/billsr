@@ -1,4 +1,4 @@
-import { describe, it, beforeEach, afterEach } from 'node:test'
+import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
 import {
@@ -22,17 +22,17 @@ import { TxLock } from '../models/TxLock.js'
 
 const originalReadyStateDescriptor = Object.getOwnPropertyDescriptor(mongoose.connection, 'readyState')
 
-function stubDistributedTxLock(t) {
+function stubDistributedTxLock() {
   Object.defineProperty(mongoose.connection, 'readyState', {
     get: () => 1,
     configurable: true,
   })
-  t.mock.method(TxLock, 'findOneAndUpdate', async () => ({}))
-  t.mock.method(TxLock, 'deleteOne', async () => ({ deletedCount: 1 }))
+  jest.spyOn(TxLock, 'findOneAndUpdate').mockImplementation(async () => ({}))
+  jest.spyOn(TxLock, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
 }
 
-function restoreDistributedTxLock(t) {
-  t.mock.restoreAll()
+function restoreDistributedTxLock() {
+  jest.restoreAllMocks()
   if (originalReadyStateDescriptor) {
     Object.defineProperty(mongoose.connection, 'readyState', originalReadyStateDescriptor)
   }
@@ -98,8 +98,8 @@ describe('summarizeHandoverTransactions', () => {
 })
 
 describe('createAgentTransaction withdrawal limit check', () => {
-  beforeEach((t) => stubDistributedTxLock(t))
-  afterEach((t) => restoreDistributedTxLock(t))
+  beforeEach(() => stubDistributedTxLock())
+  afterEach(() => restoreDistributedTxLock())
 
   const ids = {
     userId: new mongoose.Types.ObjectId().toString(),
@@ -109,44 +109,41 @@ describe('createAgentTransaction withdrawal limit check', () => {
     schemeId: new mongoose.Types.ObjectId().toString(),
   }
 
-  function stubActiveContext(t, { permittedOperation = 'B', lastBalance = 500, lastCollectDate } = {}) {
-    t.mock.method(Agent, 'findOne', async () => ({
+  function stubActiveContext({ permittedOperation = 'B', lastBalance = 500, lastCollectDate } = {}) {
+    jest.spyOn(Agent, 'findOne').mockImplementation(async () => ({
       _id: ids.agentId,
       bank_id: ids.bankId,
       user_id: ids.userId,
     }))
-    t.mock.method(Customer, 'findOne', async () => ({
+    jest.spyOn(Customer, 'findOne').mockImplementation(async () => ({
       _id: ids.customerId,
       name: 'Test Customer',
       status: 'A',
       is_approved: true,
     }))
-    t.mock.method(CustomerScheme, 'find', () =>
+    jest.spyOn(CustomerScheme, 'find').mockImplementation(() =>
       makeChainableQuery([
         {
           scheme_id: { _id: ids.schemeId, scheme_name: 'Daily', permitted_operation: permittedOperation },
           scheme_opening_amount: 0,
         },
-      ]),
-    )
-    t.mock.method(Scheme, 'findOne', () =>
+      ]))
+    jest.spyOn(Scheme, 'findOne').mockImplementation(() =>
       makeChainableQuery({
         _id: ids.schemeId,
         scheme_name: 'Daily',
         permitted_operation: permittedOperation,
         receipt_config: null,
-      }),
-    )
-    t.mock.method(Transaction, 'findOne', () =>
+      }))
+    jest.spyOn(Transaction, 'findOne').mockImplementation(() =>
       makeChainableQuery(
         lastBalance == null ? null : { balance_snapshot: { new_balance: lastBalance }, collect_date: lastCollectDate },
-      ),
-    )
+      ))
   }
 
-  it('rejects a withdrawal that exceeds the available ledger balance', async (t) => {
-    stubActiveContext(t, { lastBalance: 500 })
-    const createMock = t.mock.method(Transaction, 'create', async () => {
+  it('rejects a withdrawal that exceeds the available ledger balance', async () => {
+    stubActiveContext({ lastBalance: 500 })
+    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async () => {
       throw new Error('Transaction.create should not be called')
     })
 
@@ -160,12 +157,12 @@ describe('createAgentTransaction withdrawal limit check', () => {
 
     assert.equal(res.statusCode, 400)
     assert.match(res.body.message, /exceeds available ledger balance/i)
-    assert.equal(createMock.mock.callCount(), 0)
+    assert.equal(createMock.mock.calls.length, 0)
   })
 
-  it('rejects a withdrawal on a deposit-only scheme', async (t) => {
-    stubActiveContext(t, { permittedOperation: 'S', lastBalance: 1000 })
-    const createMock = t.mock.method(Transaction, 'create', async () => {
+  it('rejects a withdrawal on a deposit-only scheme', async () => {
+    stubActiveContext({ permittedOperation: 'S', lastBalance: 1000 })
+    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async () => {
       throw new Error('Transaction.create should not be called')
     })
 
@@ -179,17 +176,17 @@ describe('createAgentTransaction withdrawal limit check', () => {
 
     assert.equal(res.statusCode, 400)
     assert.match(res.body.message, /Withdrawals are not permitted/i)
-    assert.equal(createMock.mock.callCount(), 0)
+    assert.equal(createMock.mock.calls.length, 0)
   })
 
-  it('allows a withdrawal within balance and records the reduced balance', async (t) => {
-    stubActiveContext(t, { lastBalance: 500 })
+  it('allows a withdrawal within balance and records the reduced balance', async () => {
+    stubActiveContext({ lastBalance: 500 })
     const txId = new mongoose.Types.ObjectId()
-    const createMock = t.mock.method(Transaction, 'create', async (payload) => ({
+    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async (payload) => ({
       _id: txId,
       ...payload,
     }))
-    t.mock.method(Transaction, 'findById', () =>
+    jest.spyOn(Transaction, 'findById').mockImplementation(() =>
       makeChainableQuery({
         _id: txId,
         receipt_no: 'REC-2026-ABCD1234',
@@ -200,8 +197,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
         transact_mode: 'C',
         transaction_status: 'A',
         collect_date: new Date(),
-      }),
-    )
+      }))
 
     const req = {
       auth: { sub: ids.userId },
@@ -212,14 +208,14 @@ describe('createAgentTransaction withdrawal limit check', () => {
     await createAgentTransaction(req, res)
 
     assert.equal(res.statusCode, 201)
-    assert.equal(createMock.mock.callCount(), 1)
-    const createdPayload = createMock.mock.calls[0].arguments[0]
+    assert.equal(createMock.mock.calls.length, 1)
+    const createdPayload = createMock.mock.calls[0][0]
     assert.deepEqual(createdPayload.balance_snapshot, { opening_bal: 500, new_balance: 300 })
     assert.equal(res.body.transaction.newBalance, 300)
   })
 
-  it('rejects future transaction dates and backdates older than 1 day', async (t) => {
-    stubActiveContext(t, { lastBalance: 500 })
+  it('rejects future transaction dates and backdates older than 1 day', async () => {
+    stubActiveContext({ lastBalance: 500 })
 
     const futureReq = {
       auth: { sub: ids.userId },
@@ -254,15 +250,15 @@ describe('createAgentTransaction withdrawal limit check', () => {
     assert.match(tooOldRes.body.message, /1 day/i)
   })
 
-  it('allows a backdated transaction within 1 day', async (t) => {
-    stubActiveContext(t, { lastBalance: 500 })
+  it('allows a backdated transaction within 1 day', async () => {
+    stubActiveContext({ lastBalance: 500 })
     const txId = new mongoose.Types.ObjectId()
     const backdated = new Date(Date.now() - 12 * 60 * 60 * 1000)
-    const createMock = t.mock.method(Transaction, 'create', async (payload) => ({
+    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async (payload) => ({
       _id: txId,
       ...payload,
     }))
-    t.mock.method(Transaction, 'findById', () =>
+    jest.spyOn(Transaction, 'findById').mockImplementation(() =>
       makeChainableQuery({
         _id: txId,
         receipt_no: 'REC-2026-ABCD1234',
@@ -273,8 +269,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
         transact_mode: 'C',
         transaction_status: 'A',
         collect_date: backdated,
-      }),
-    )
+      }))
 
     const req = {
       auth: { sub: ids.userId },
@@ -291,14 +286,14 @@ describe('createAgentTransaction withdrawal limit check', () => {
     await createAgentTransaction(req, res)
 
     assert.equal(res.statusCode, 201)
-    assert.equal(createMock.mock.callCount(), 1)
-    assert.equal(createMock.mock.calls[0].arguments[0].collect_date.getTime(), backdated.getTime())
+    assert.equal(createMock.mock.calls.length, 1)
+    assert.equal(createMock.mock.calls[0][0].collect_date.getTime(), backdated.getTime())
   })
 
-  it('rejects a backdated entry older than the latest entry so the running balance stays correct', async (t) => {
+  it('rejects a backdated entry older than the latest entry so the running balance stays correct', async () => {
     const latestAt = new Date(Date.now() - 60 * 60 * 1000)
-    stubActiveContext(t, { lastBalance: 500, lastCollectDate: latestAt })
-    const createMock = t.mock.method(Transaction, 'create', async () => {
+    stubActiveContext({ lastBalance: 500, lastCollectDate: latestAt })
+    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async () => {
       throw new Error('Transaction.create should not be called')
     })
 
@@ -318,13 +313,13 @@ describe('createAgentTransaction withdrawal limit check', () => {
 
     assert.equal(res.statusCode, 400)
     assert.match(res.body.message, /earlier than the latest entry/i)
-    assert.equal(createMock.mock.callCount(), 0)
+    assert.equal(createMock.mock.calls.length, 0)
   })
 
-  it('returns existing transaction idempotently when clientTxId was already recorded', async (t) => {
-    stubActiveContext(t, { lastBalance: 500 })
+  it('returns existing transaction idempotently when clientTxId was already recorded', async () => {
+    stubActiveContext({ lastBalance: 500 })
     const existingId = new mongoose.Types.ObjectId()
-    t.mock.method(Transaction, 'findOne', (query) => {
+    jest.spyOn(Transaction, 'findOne').mockImplementation((query) => {
       if (query?.client_tx_id === 'offline-tx-123') {
         return makeChainableQuery({
           _id: existingId,
@@ -342,7 +337,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
       }
       return makeChainableQuery(null)
     })
-    const createMock = t.mock.method(Transaction, 'create', async () => {
+    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async () => {
       throw new Error('Transaction.create should not be called on idempotent replay')
     })
 
@@ -364,12 +359,12 @@ describe('createAgentTransaction withdrawal limit check', () => {
     assert.equal(res.body.idempotent, true)
     assert.equal(res.body.transaction.receiptNo, 'REC-2026-IDEM0001')
     assert.equal(res.body.transaction.newBalance, 500)
-    assert.equal(createMock.mock.callCount(), 0)
+    assert.equal(createMock.mock.calls.length, 0)
   })
 
-  it('rejects a reused clientTxId that was recorded with a different amount', async (t) => {
-    stubActiveContext(t, { lastBalance: 500 })
-    t.mock.method(Transaction, 'findOne', (query) =>
+  it('rejects a reused clientTxId that was recorded with a different amount', async () => {
+    stubActiveContext({ lastBalance: 500 })
+    jest.spyOn(Transaction, 'findOne').mockImplementation((query) =>
       makeChainableQuery(query?.client_tx_id === 'offline-tx-456'
         ? {
           _id: new mongoose.Types.ObjectId(),
@@ -377,9 +372,8 @@ describe('createAgentTransaction withdrawal limit check', () => {
           transact_amt: 200,
           transact_type: 'D',
         }
-        : null),
-    )
-    const createMock = t.mock.method(Transaction, 'create', async () => {
+        : null))
+    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async () => {
       throw new Error('Transaction.create should not be called on a conflicting replay')
     })
 
@@ -390,13 +384,13 @@ describe('createAgentTransaction withdrawal limit check', () => {
     }, res)
 
     assert.equal(res.statusCode, 409)
-    assert.equal(createMock.mock.callCount(), 0)
+    assert.equal(createMock.mock.calls.length, 0)
   })
 
-  it('rejects a duplicate-key race whose existing transaction has a different amount', async (t) => {
-    stubActiveContext(t, { lastBalance: 500 })
+  it('rejects a duplicate-key race whose existing transaction has a different amount', async () => {
+    stubActiveContext({ lastBalance: 500 })
     let clientLookups = 0
-    t.mock.method(Transaction, 'findOne', (query) => {
+    jest.spyOn(Transaction, 'findOne').mockImplementation((query) => {
       if (!query?.client_tx_id) return makeChainableQuery(null)
       clientLookups += 1
       // First lookup (early replay check) finds nothing; the lookup after the duplicate-key error finds the other request's row.
@@ -407,7 +401,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
         transact_type: 'D',
       })
     })
-    const createMock = t.mock.method(Transaction, 'create', async () => {
+    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async () => {
       const err = new Error('E11000 duplicate key error collection: transactions index: client_tx_id')
       err.code = 11000
       err.keyPattern = { client_tx_id: 1 }
@@ -421,30 +415,29 @@ describe('createAgentTransaction withdrawal limit check', () => {
     }, res)
 
     assert.equal(res.statusCode, 409)
-    assert.equal(createMock.mock.callCount(), 1)
+    assert.equal(createMock.mock.calls.length, 1)
     assert.equal(res.body.transaction, undefined)
   })
 
-  it('allows a live transaction later today even when a handover for today set last_handover_date to end of day', async (t) => {
+  it('allows a live transaction later today even when a handover for today set last_handover_date to end of day', async () => {
     const endOfToday = new Date()
     endOfToday.setHours(23, 59, 59, 999)
     const earlierToday = new Date(Date.now() - 10 * 60 * 1000)
 
-    stubActiveContext(t, { lastBalance: 500 })
-    t.mock.method(Agent, 'findOne', async () => ({
+    stubActiveContext({ lastBalance: 500 })
+    jest.spyOn(Agent, 'findOne').mockImplementation(async () => ({
       _id: ids.agentId,
       bank_id: ids.bankId,
       last_handover_date: endOfToday,
     }))
-    t.mock.method(Handover, 'findOne', () =>
-      makeChainableQuery({ confirmed_at: earlierToday }),
-    )
+    jest.spyOn(Handover, 'findOne').mockImplementation(() =>
+      makeChainableQuery({ confirmed_at: earlierToday }))
     const txId = new mongoose.Types.ObjectId()
-    const createMock = t.mock.method(Transaction, 'create', async (payload) => ({
+    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async (payload) => ({
       _id: txId,
       ...payload,
     }))
-    t.mock.method(Transaction, 'findById', () =>
+    jest.spyOn(Transaction, 'findById').mockImplementation(() =>
       makeChainableQuery({
         _id: txId,
         receipt_no: 'REC-2026-TODAY001',
@@ -455,8 +448,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
         transact_mode: 'C',
         transaction_status: 'A',
         collect_date: new Date(),
-      }),
-    )
+      }))
 
     const req = {
       auth: { sub: ids.userId },
@@ -473,15 +465,15 @@ describe('createAgentTransaction withdrawal limit check', () => {
     await createAgentTransaction(req, res)
 
     assert.equal(res.statusCode, 201)
-    assert.equal(createMock.mock.callCount(), 1)
+    assert.equal(createMock.mock.calls.length, 1)
   })
 })
 
 describe('confirmHandover idempotent re-run', () => {
-  beforeEach((t) => stubDistributedTxLock(t))
-  afterEach((t) => restoreDistributedTxLock(t))
+  beforeEach(() => stubDistributedTxLock())
+  afterEach(() => restoreDistributedTxLock())
 
-  it('creates a new handover for un-handed-over cash even when an earlier handover overlaps the window', async (t) => {
+  it('creates a new handover for un-handed-over cash even when an earlier handover overlaps the window', async () => {
     const userId = new mongoose.Types.ObjectId().toString()
     const agentId = new mongoose.Types.ObjectId()
     const pendingAt = new Date('2026-01-05T10:00:00.000Z')
@@ -494,17 +486,15 @@ describe('confirmHandover idempotent re-run', () => {
       async save() {},
     }
 
-    t.mock.method(Agent, 'findOne', async () => agentDoc)
-    t.mock.method(Handover, 'findOne', () =>
-      makeChainableQuery({ _id: new mongoose.Types.ObjectId(), agent_id: agentId, to_date: new Date('2026-01-04T18:29:59.999Z'), requested_to_date: new Date('2026-01-04T23:59:59.999Z'), confirmed_at: new Date('2026-01-04T20:00:00.000Z') }),
-    )
-    t.mock.method(Transaction, 'updateMany', async () => ({ modifiedCount: 0 }))
-    t.mock.method(Transaction, 'find', (filter) =>
+    jest.spyOn(Agent, 'findOne').mockImplementation(async () => agentDoc)
+    jest.spyOn(Handover, 'findOne').mockImplementation(() =>
+      makeChainableQuery({ _id: new mongoose.Types.ObjectId(), agent_id: agentId, to_date: new Date('2026-01-04T18:29:59.999Z'), requested_to_date: new Date('2026-01-04T23:59:59.999Z'), confirmed_at: new Date('2026-01-04T20:00:00.000Z') }))
+    jest.spyOn(Transaction, 'updateMany').mockImplementation(async () => ({ modifiedCount: 0 }))
+    jest.spyOn(Transaction, 'find').mockImplementation((filter) =>
       makeChainableQuery(filter.transaction_status === 'P'
         ? []
-        : [{ transact_type: 'D', transact_mode: 'C', transact_amt: 500, collect_date: pendingAt }]),
-    )
-    const createHandoverMock = t.mock.method(Handover, 'create', async ([doc]) => [{ _id: new mongoose.Types.ObjectId(), ...doc }])
+        : [{ transact_type: 'D', transact_mode: 'C', transact_amt: 500, collect_date: pendingAt }]))
+    const createHandoverMock = jest.spyOn(Handover, 'create').mockImplementation(async ([doc]) => [{ _id: new mongoose.Types.ObjectId(), ...doc }])
 
     const req = { auth: { sub: userId }, body: { fromDate: '2026-01-02', toDate: '2026-01-06' } }
     const res = createMockRes()
@@ -513,11 +503,11 @@ describe('confirmHandover idempotent re-run', () => {
 
     assert.equal(res.statusCode, 200)
     assert.equal(res.body.message, 'Handover confirmed.')
-    assert.equal(createHandoverMock.mock.callCount(), 1)
-    assert.equal(createHandoverMock.mock.calls[0].arguments[0][0].transaction_count, 1)
+    assert.equal(createHandoverMock.mock.calls.length, 1)
+    assert.equal(createHandoverMock.mock.calls[0][0][0].transaction_count, 1)
   })
 
-  it('re-runs transaction marking and updates agent pointer when partial-window handover already exists', async (t) => {
+  it('re-runs transaction marking and updates agent pointer when partial-window handover already exists', async () => {
     const userId = new mongoose.Types.ObjectId().toString()
     const agentId = new mongoose.Types.ObjectId()
     const handoverId = new mongoose.Types.ObjectId()
@@ -537,22 +527,21 @@ describe('confirmHandover idempotent re-run', () => {
       },
     }
 
-    t.mock.method(Agent, 'findOne', async () => agentDoc)
-    const findHandoverMock = t.mock.method(Handover, 'findOne', () =>
+    jest.spyOn(Agent, 'findOne').mockImplementation(async () => agentDoc)
+    const findHandoverMock = jest.spyOn(Handover, 'findOne').mockImplementation(() =>
       makeChainableQuery({
         _id: handoverId,
         agent_id: agentId,
         to_date: existingToDate,
         requested_to_date: requestedToDate,
         confirmed_at: confirmedAt,
-      }),
-    )
-    const createHandoverMock = t.mock.method(Handover, 'create', async () => {
+      }))
+    const createHandoverMock = jest.spyOn(Handover, 'create').mockImplementation(async () => {
       throw new Error('Handover.create should not be called on re-run')
     })
-    const updateManyMock = t.mock.method(Transaction, 'updateMany', async () => ({ modifiedCount: 2 }))
+    const updateManyMock = jest.spyOn(Transaction, 'updateMany').mockImplementation(async () => ({ modifiedCount: 2 }))
     // No un-handed-over cash after the earlier confirm, so the existing record is returned.
-    t.mock.method(Transaction, 'find', () => makeChainableQuery([]))
+    jest.spyOn(Transaction, 'find').mockImplementation(() => makeChainableQuery([]))
 
     const req = {
       auth: { sub: userId },
@@ -564,11 +553,11 @@ describe('confirmHandover idempotent re-run', () => {
 
     assert.equal(res.statusCode, 200)
     assert.equal(res.body.message, 'Handover already confirmed.')
-    assert.equal(createHandoverMock.mock.callCount(), 0)
-    assert.equal(findHandoverMock.mock.calls[0].arguments[0].$or.length, 2)
-    assert.equal(updateManyMock.mock.callCount(), 1)
+    assert.equal(createHandoverMock.mock.calls.length, 0)
+    assert.equal(findHandoverMock.mock.calls[0][0].$or.length, 2)
+    assert.equal(updateManyMock.mock.calls.length, 1)
 
-    const [filter, update] = updateManyMock.mock.calls[0].arguments
+    const [filter, update] = updateManyMock.mock.calls[0]
     assert.deepEqual(filter.agent_id, agentId)
     assert.deepEqual(filter.handover_status, { $ne: 'handed_over' })
     assert.deepEqual(filter.collect_date, { $lte: existingToDate })
@@ -580,7 +569,7 @@ describe('confirmHandover idempotent re-run', () => {
     assert.deepEqual(res.body.lastHandoverDate, requestedToDate)
   })
 
-  it('blocks a handover while transactions are pending cancellation from the bank', async (t) => {
+  it('blocks a handover while transactions are pending cancellation from the bank', async () => {
     const userId = new mongoose.Types.ObjectId().toString()
     const agentId = new mongoose.Types.ObjectId()
     const agentDoc = {
@@ -592,16 +581,15 @@ describe('confirmHandover idempotent re-run', () => {
       async save() {},
     }
 
-    t.mock.method(Agent, 'findOne', async () => agentDoc)
-    const findMock = t.mock.method(Transaction, 'find', (filter) =>
+    jest.spyOn(Agent, 'findOne').mockImplementation(async () => agentDoc)
+    const findMock = jest.spyOn(Transaction, 'find').mockImplementation((filter) =>
       makeChainableQuery(filter.transaction_status === 'P'
         ? [{ _id: new mongoose.Types.ObjectId() }, { _id: new mongoose.Types.ObjectId() }]
-        : []),
-    )
-    const createHandoverMock = t.mock.method(Handover, 'create', async () => {
+        : []))
+    const createHandoverMock = jest.spyOn(Handover, 'create').mockImplementation(async () => {
       throw new Error('Handover.create should not be called while cancellations are pending')
     })
-    const updateManyMock = t.mock.method(Transaction, 'updateMany', async () => {
+    const updateManyMock = jest.spyOn(Transaction, 'updateMany').mockImplementation(async () => {
       throw new Error('Transaction.updateMany should not be called while cancellations are pending')
     })
 
@@ -612,32 +600,30 @@ describe('confirmHandover idempotent re-run', () => {
 
     assert.equal(res.statusCode, 400)
     assert.match(res.body.message, /pending cancellation approval from the bank/)
-    assert.equal(findMock.mock.calls[0].arguments[0].transaction_status, 'P')
-    assert.equal(createHandoverMock.mock.callCount(), 0)
-    assert.equal(updateManyMock.mock.callCount(), 0)
+    assert.equal(findMock.mock.calls[0][0].transaction_status, 'P')
+    assert.equal(createHandoverMock.mock.calls.length, 0)
+    assert.equal(updateManyMock.mock.calls.length, 0)
   })
 })
 
 describe('cancelTransaction handover guard', () => {
-  beforeEach((t) => stubDistributedTxLock(t))
-  afterEach((t) => restoreDistributedTxLock(t))
+  beforeEach(() => stubDistributedTxLock())
+  afterEach(() => restoreDistributedTxLock())
 
-  it('returns 409 when cancelling a handed-over row and filters out handed_over status', async (t) => {
+  it('returns 409 when cancelling a handed-over row and filters out handed_over status', async () => {
     const userId = new mongoose.Types.ObjectId().toString()
     const bankId = new mongoose.Types.ObjectId()
     const txId = new mongoose.Types.ObjectId().toString()
 
-    t.mock.method(Bank, 'findOne', () => makeChainableQuery({ _id: bankId, user_id: userId }))
-    t.mock.method(Transaction, 'findOne', () =>
+    jest.spyOn(Bank, 'findOne').mockImplementation(() => makeChainableQuery({ _id: bankId, user_id: userId }))
+    jest.spyOn(Transaction, 'findOne').mockImplementation(() =>
       makeChainableQuery({
         _id: txId,
         customer_id: new mongoose.Types.ObjectId(),
         scheme_id: new mongoose.Types.ObjectId(),
-      }),
-    )
-    const findOneAndUpdateMock = t.mock.method(Transaction, 'findOneAndUpdate', () =>
-      makeChainableQuery(null),
-    )
+      }))
+    const findOneAndUpdateMock = jest.spyOn(Transaction, 'findOneAndUpdate').mockImplementation(() =>
+      makeChainableQuery(null))
 
     const req = {
       auth: { sub: userId },
@@ -649,13 +635,13 @@ describe('cancelTransaction handover guard', () => {
     await cancelTransaction(req, res)
 
     assert.equal(res.statusCode, 409)
-    assert.equal(findOneAndUpdateMock.mock.callCount(), 1)
-    const [filter] = findOneAndUpdateMock.mock.calls[0].arguments
+    assert.equal(findOneAndUpdateMock.mock.calls.length, 1)
+    const [filter] = findOneAndUpdateMock.mock.calls[0]
     assert.equal(filter.transaction_status, 'P')
     assert.deepEqual(filter.handover_status, { $ne: 'handed_over' })
   })
 
-  it('recalculates opening_bal and new_balance for later rows when an earlier transaction is cancelled', async (t) => {
+  it('recalculates opening_bal and new_balance for later rows when an earlier transaction is cancelled', async () => {
     const userId = new mongoose.Types.ObjectId().toString()
     const bankId = new mongoose.Types.ObjectId()
     const customerId = new mongoose.Types.ObjectId()
@@ -664,9 +650,9 @@ describe('cancelTransaction handover guard', () => {
     const t2Id = new mongoose.Types.ObjectId()
     const t1Date = new Date('2026-01-01T10:00:00Z')
 
-    t.mock.method(Bank, 'findOne', () => makeChainableQuery({ _id: bankId, user_id: userId }))
-    t.mock.method(Scheme, 'findById', () => makeChainableQuery({ reset_opening_monthly: false }))
-    t.mock.method(Transaction, 'findOneAndUpdate', () =>
+    jest.spyOn(Bank, 'findOne').mockImplementation(() => makeChainableQuery({ _id: bankId, user_id: userId }))
+    jest.spyOn(Scheme, 'findById').mockImplementation(() => makeChainableQuery({ reset_opening_monthly: false }))
+    jest.spyOn(Transaction, 'findOneAndUpdate').mockImplementation(() =>
       makeChainableQuery({
         _id: t1Id,
         receipt_no: 'REC-2026-0001',
@@ -675,23 +661,19 @@ describe('cancelTransaction handover guard', () => {
         collect_date: t1Date,
         transact_type: 'D',
         transact_amt: 100,
-      }),
-    )
-    t.mock.method(Transaction, 'find', () =>
+      }))
+    jest.spyOn(Transaction, 'find').mockImplementation(() =>
       makeChainableQuery([
         { _id: t2Id, transact_type: 'D', transact_amt: 50 },
-      ]),
-    )
-    t.mock.method(Transaction, 'findOne', (filter) =>
+      ]))
+    jest.spyOn(Transaction, 'findOne').mockImplementation((filter) =>
       makeChainableQuery(
         filter?._id ? { _id: t1Id, customer_id: customerId, scheme_id: schemeId } : null,
-      ),
-    )
-    t.mock.method(CustomerScheme, 'findOne', () =>
-      makeChainableQuery({ scheme_opening_amount: 0 }),
-    )
-    const bulkWriteMock = t.mock.method(Transaction, 'bulkWrite', async () => ({ modifiedCount: 1 }))
-    t.mock.method(AuditLog, 'create', async () => ({}))
+      ))
+    jest.spyOn(CustomerScheme, 'findOne').mockImplementation(() =>
+      makeChainableQuery({ scheme_opening_amount: 0 }))
+    const bulkWriteMock = jest.spyOn(Transaction, 'bulkWrite').mockImplementation(async () => ({ modifiedCount: 1 }))
+    jest.spyOn(AuditLog, 'create').mockImplementation(async () => ({}))
 
     const res = createMockRes()
     await cancelTransaction(
@@ -700,8 +682,8 @@ describe('cancelTransaction handover guard', () => {
     )
 
     assert.equal(res.statusCode, 200)
-    assert.equal(bulkWriteMock.mock.callCount(), 1)
-    const ops = bulkWriteMock.mock.calls[0].arguments[0]
+    assert.equal(bulkWriteMock.mock.calls.length, 1)
+    const ops = bulkWriteMock.mock.calls[0][0]
     assert.equal(ops.length, 1)
     assert.deepEqual(ops[0].updateOne.filter, { _id: t2Id })
     assert.deepEqual(ops[0].updateOne.update, {
@@ -710,20 +692,18 @@ describe('cancelTransaction handover guard', () => {
 
     // Subsequent deposit starts from T2's recalculated balance (50), not the stale pre-cancel balance (150).
     const t2UpdatedBalance = ops[0].updateOne.update.$set['balance_snapshot.new_balance']
-    t.mock.method(Agent, 'findOne', async () => ({ _id: new mongoose.Types.ObjectId(), bank_id: bankId, user_id: userId }))
-    t.mock.method(Customer, 'findOne', async () => ({ _id: customerId, name: 'Cust', status: 'A', is_approved: true }))
-    t.mock.method(CustomerScheme, 'find', () =>
-      makeChainableQuery([{ scheme_id: { _id: schemeId, scheme_name: 'Daily', permitted_operation: 'B' }, scheme_opening_amount: 0 }]),
-    )
-    t.mock.method(Scheme, 'findOne', () =>
-      makeChainableQuery({ _id: schemeId, scheme_name: 'Daily', permitted_operation: 'B', receipt_config: null }),
-    )
-    Transaction.findOne.mock.mockImplementation(() =>
+    jest.spyOn(Agent, 'findOne').mockImplementation(async () => ({ _id: new mongoose.Types.ObjectId(), bank_id: bankId, user_id: userId }))
+    jest.spyOn(Customer, 'findOne').mockImplementation(async () => ({ _id: customerId, name: 'Cust', status: 'A', is_approved: true }))
+    jest.spyOn(CustomerScheme, 'find').mockImplementation(() =>
+      makeChainableQuery([{ scheme_id: { _id: schemeId, scheme_name: 'Daily', permitted_operation: 'B' }, scheme_opening_amount: 0 }]))
+    jest.spyOn(Scheme, 'findOne').mockImplementation(() =>
+      makeChainableQuery({ _id: schemeId, scheme_name: 'Daily', permitted_operation: 'B', receipt_config: null }))
+    Transaction.findOne.mockImplementation(() =>
       makeChainableQuery({ balance_snapshot: { new_balance: t2UpdatedBalance } }),
     )
     const t3Id = new mongoose.Types.ObjectId()
-    const createTxMock = t.mock.method(Transaction, 'create', async (payload) => ({ _id: t3Id, ...payload }))
-    t.mock.method(Transaction, 'findById', () =>
+    const createTxMock = jest.spyOn(Transaction, 'create').mockImplementation(async (payload) => ({ _id: t3Id, ...payload }))
+    jest.spyOn(Transaction, 'findById').mockImplementation(() =>
       makeChainableQuery({
         _id: t3Id,
         receipt_no: 'REC-2026-0003',
@@ -734,8 +714,7 @@ describe('cancelTransaction handover guard', () => {
         transact_mode: 'C',
         transaction_status: 'A',
         collect_date: new Date(),
-      }),
-    )
+      }))
 
     const nextTxRes = createMockRes()
     await createAgentTransaction(
@@ -743,26 +722,25 @@ describe('cancelTransaction handover guard', () => {
       nextTxRes,
     )
     assert.equal(nextTxRes.statusCode, 201)
-    assert.deepEqual(createTxMock.mock.calls[0].arguments[0].balance_snapshot, { opening_bal: 50, new_balance: 75 })
+    assert.deepEqual(createTxMock.mock.calls[0][0].balance_snapshot, { opening_bal: 50, new_balance: 75 })
   })
 })
 
 describe('cancelTransaction rollback', () => {
-  beforeEach((t) => stubDistributedTxLock(t))
-  afterEach((t) => restoreDistributedTxLock(t))
+  beforeEach(() => stubDistributedTxLock())
+  afterEach(() => restoreDistributedTxLock())
 
-  it('puts the entry back to pending when balance recalculation fails', async (t) => {
+  it('puts the entry back to pending when balance recalculation fails', async () => {
     const userId = new mongoose.Types.ObjectId().toString()
     const bankId = new mongoose.Types.ObjectId()
     const customerId = new mongoose.Types.ObjectId()
     const schemeId = new mongoose.Types.ObjectId()
     const t1Id = new mongoose.Types.ObjectId()
 
-    t.mock.method(Bank, 'findOne', () => makeChainableQuery({ _id: bankId, user_id: userId }))
-    t.mock.method(Transaction, 'findOne', () =>
-      makeChainableQuery({ _id: t1Id, customer_id: customerId, scheme_id: schemeId }),
-    )
-    t.mock.method(Transaction, 'findOneAndUpdate', () =>
+    jest.spyOn(Bank, 'findOne').mockImplementation(() => makeChainableQuery({ _id: bankId, user_id: userId }))
+    jest.spyOn(Transaction, 'findOne').mockImplementation(() =>
+      makeChainableQuery({ _id: t1Id, customer_id: customerId, scheme_id: schemeId }))
+    jest.spyOn(Transaction, 'findOneAndUpdate').mockImplementation(() =>
       makeChainableQuery({
         _id: t1Id,
         receipt_no: 'REC-2026-0001',
@@ -771,42 +749,41 @@ describe('cancelTransaction rollback', () => {
         collect_date: new Date('2026-01-01T10:00:00Z'),
         transact_type: 'D',
         transact_amt: 100,
-      }),
-    )
-    t.mock.method(Transaction, 'find', () => makeChainableQuery([{ _id: new mongoose.Types.ObjectId(), transact_type: 'D', transact_amt: 50 }]))
-    t.mock.method(Scheme, 'findById', () => makeChainableQuery({ reset_opening_monthly: false }))
-    t.mock.method(CustomerScheme, 'findOne', () => makeChainableQuery({ scheme_opening_amount: 0 }))
-    t.mock.method(Transaction, 'bulkWrite', async () => {
+      }))
+    jest.spyOn(Transaction, 'find').mockImplementation(() => makeChainableQuery([{ _id: new mongoose.Types.ObjectId(), transact_type: 'D', transact_amt: 50 }]))
+    jest.spyOn(Scheme, 'findById').mockImplementation(() => makeChainableQuery({ reset_opening_monthly: false }))
+    jest.spyOn(CustomerScheme, 'findOne').mockImplementation(() => makeChainableQuery({ scheme_opening_amount: 0 }))
+    jest.spyOn(Transaction, 'bulkWrite').mockImplementation(async () => {
       throw new Error('db down')
     })
-    const revertMock = t.mock.method(Transaction, 'updateOne', async () => ({ modifiedCount: 1 }))
-    const auditMock = t.mock.method(AuditLog, 'create', async () => ({}))
+    const revertMock = jest.spyOn(Transaction, 'updateOne').mockImplementation(async () => ({ modifiedCount: 1 }))
+    const auditMock = jest.spyOn(AuditLog, 'create').mockImplementation(async () => ({}))
 
     const res = createMockRes()
     await cancelTransaction({ auth: { sub: userId }, params: { id: t1Id.toString() }, body: { reason: 'Wrong entry' } }, res)
 
     assert.equal(res.statusCode, 500)
-    assert.equal(revertMock.mock.callCount(), 1)
-    assert.deepEqual(revertMock.mock.calls[0].arguments[0], { _id: t1Id })
-    assert.deepEqual(revertMock.mock.calls[0].arguments[1], {
+    assert.equal(revertMock.mock.calls.length, 1)
+    assert.deepEqual(revertMock.mock.calls[0][0], { _id: t1Id })
+    assert.deepEqual(revertMock.mock.calls[0][1], {
       $set: { transaction_status: 'P', 'cancellation_info.reviewed_by': null },
     })
-    assert.equal(auditMock.mock.callCount(), 0)
+    assert.equal(auditMock.mock.calls.length, 0)
   })
 })
 
 describe('requestTransactionCancellation handover lock', () => {
-  beforeEach((t) => stubDistributedTxLock(t))
-  afterEach((t) => restoreDistributedTxLock(t))
+  beforeEach(() => stubDistributedTxLock())
+  afterEach(() => restoreDistributedTxLock())
 
-  it('checks and saves the cancellation under the same lock as handover confirm', async (t) => {
+  it('checks and saves the cancellation under the same lock as handover confirm', async () => {
     const userId = new mongoose.Types.ObjectId().toString()
     const agentId = new mongoose.Types.ObjectId()
     const transactionId = new mongoose.Types.ObjectId()
     let saved = false
 
-    t.mock.method(Agent, 'findOne', async () => ({ _id: agentId, bank_id: new mongoose.Types.ObjectId(), user_id: userId }))
-    t.mock.method(Transaction, 'findOne', async () => ({
+    jest.spyOn(Agent, 'findOne').mockImplementation(async () => ({ _id: agentId, bank_id: new mongoose.Types.ObjectId(), user_id: userId }))
+    jest.spyOn(Transaction, 'findOne').mockImplementation(async () => ({
       _id: transactionId,
       receipt_no: 'R1',
       transaction_status: 'A',
@@ -815,7 +792,7 @@ describe('requestTransactionCancellation handover lock', () => {
         saved = true
       },
     }))
-    t.mock.method(AuditLog, 'create', async () => ({}))
+    jest.spyOn(AuditLog, 'create').mockImplementation(async () => ({}))
 
     const req = { auth: { sub: userId }, params: { id: transactionId.toString() }, body: { reason: 'wrong amount' } }
     const res = createMockRes()
@@ -824,6 +801,6 @@ describe('requestTransactionCancellation handover lock', () => {
 
     assert.equal(res.statusCode, 200)
     assert.equal(saved, true)
-    assert.equal(TxLock.findOneAndUpdate.mock.calls[0].arguments[0]._id, `handover_${agentId}`)
+    assert.equal(TxLock.findOneAndUpdate.mock.calls[0][0]._id, `handover_${agentId}`)
   })
 })

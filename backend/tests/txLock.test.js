@@ -1,4 +1,4 @@
-import { describe, it, afterEach } from 'node:test'
+import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
 import { TxLock } from '../models/TxLock.js'
@@ -14,40 +14,40 @@ function setConnectionReadyState(val) {
 }
 
 describe('distributed withTxLock', () => {
-  afterEach((t) => {
-    t.mock.restoreAll()
+  afterEach(() => {
+    jest.restoreAllMocks()
     if (originalReadyStateDescriptor) {
       Object.defineProperty(mongoose.connection, 'readyState', originalReadyStateDescriptor)
     }
   })
 
-  it('acquires a MongoDB lease and deletes only its own owner on release', async (t) => {
+  it('acquires a MongoDB lease and deletes only its own owner on release', async () => {
     setConnectionReadyState(1)
 
     let capturedOwner = null
-    const findUpdateMock = t.mock.method(TxLock, 'findOneAndUpdate', async (filter, update) => {
+    const findUpdateMock = jest.spyOn(TxLock, 'findOneAndUpdate').mockImplementation(async (filter, update) => {
       capturedOwner = update.$set.owner
       assert.equal(filter._id, 'cust1_sch1')
       return { _id: 'cust1_sch1', owner: capturedOwner }
     })
-    const deleteMock = t.mock.method(TxLock, 'deleteOne', async () => ({ deletedCount: 1 }))
+    const deleteMock = jest.spyOn(TxLock, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
 
     const result = await withTxLock('cust1_sch1', async () => 'ok')
 
     assert.equal(result, 'ok')
-    assert.equal(findUpdateMock.mock.callCount(), 1)
-    assert.equal(deleteMock.mock.callCount(), 1)
-    assert.deepEqual(deleteMock.mock.calls[0].arguments[0], {
+    assert.equal(findUpdateMock.mock.calls.length, 1)
+    assert.equal(deleteMock.mock.calls.length, 1)
+    assert.deepEqual(deleteMock.mock.calls[0][0], {
       _id: 'cust1_sch1',
       owner: capturedOwner,
     })
   })
 
-  it('retries on E11000 contention and succeeds when the other process releases', async (t) => {
+  it('retries on E11000 contention and succeeds when the other process releases', async () => {
     setConnectionReadyState(1)
 
     let attempts = 0
-    t.mock.method(TxLock, 'findOneAndUpdate', async () => {
+    jest.spyOn(TxLock, 'findOneAndUpdate').mockImplementation(async () => {
       attempts += 1
       if (attempts < 3) {
         const err = new Error('E11000 duplicate key error')
@@ -56,7 +56,7 @@ describe('distributed withTxLock', () => {
       }
       return { _id: 'cust2_sch2' }
     })
-    const deleteMock = t.mock.method(TxLock, 'deleteOne', async () => ({ deletedCount: 1 }))
+    const deleteMock = jest.spyOn(TxLock, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
 
     const result = await withTxLock('cust2_sch2', async () => 42, {
       retryDelayMs: 5,
@@ -65,24 +65,24 @@ describe('distributed withTxLock', () => {
 
     assert.equal(result, 42)
     assert.equal(attempts, 3)
-    assert.equal(deleteMock.mock.callCount(), 1)
+    assert.equal(deleteMock.mock.calls.length, 1)
   })
 
-  it('throws a timeout error if the distributed lock stays held past waitTimeoutMs', async (t) => {
+  it('throws a timeout error if the distributed lock stays held past waitTimeoutMs', async () => {
     setConnectionReadyState(1)
 
-    t.mock.method(TxLock, 'findOneAndUpdate', async () => {
+    jest.spyOn(TxLock, 'findOneAndUpdate').mockImplementation(async () => {
       const err = new Error('E11000 duplicate key error')
       err.code = 11000
       throw err
     })
-    const deleteMock = t.mock.method(TxLock, 'deleteOne', async () => ({ deletedCount: 0 }))
+    const deleteMock = jest.spyOn(TxLock, 'deleteOne').mockImplementation(async () => ({ deletedCount: 0 }))
 
     await assert.rejects(
       () => withTxLock('cust3_sch3', async () => 'never', { retryDelayMs: 5, waitTimeoutMs: 20 }),
       /Timed out waiting for transaction lock: cust3_sch3/,
     )
-    assert.equal(deleteMock.mock.callCount(), 0)
+    assert.equal(deleteMock.mock.calls.length, 0)
   })
 
   it('fails closed when MongoDB is not connected', async () => {
@@ -93,10 +93,10 @@ describe('distributed withTxLock', () => {
     )
   })
 
-  it('times out waiting on the in-process queue if an earlier holder hangs', async (t) => {
+  it('times out waiting on the in-process queue if an earlier holder hangs', async () => {
     setConnectionReadyState(1)
-    t.mock.method(TxLock, 'findOneAndUpdate', async () => ({ _id: 'cust5_sch5' }))
-    t.mock.method(TxLock, 'deleteOne', async () => ({ deletedCount: 1 }))
+    jest.spyOn(TxLock, 'findOneAndUpdate').mockImplementation(async () => ({ _id: 'cust5_sch5' }))
+    jest.spyOn(TxLock, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
 
     let releaseFirst
     const firstDone = new Promise((resolve) => {

@@ -1,4 +1,4 @@
-import { describe, it, afterEach } from 'node:test'
+import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
 import { verifyEmailOtpController } from '../controllers/otp.controller.js'
 import { OtpChallenge } from '../models/OtpChallenge.js'
@@ -17,9 +17,9 @@ function createMockRes() {
 }
 
 describe('verifyEmailOtpController attempt cap', () => {
-  afterEach((t) => t.mock.restoreAll())
+  afterEach(() => jest.restoreAllMocks())
 
-  it('lets at most OTP_MAX_ATTEMPTS wrong guesses through when they arrive in parallel', async (t) => {
+  it('lets at most OTP_MAX_ATTEMPTS wrong guesses through when they arrive in parallel', async () => {
     const email = 'user@example.com'
     // Stands in for the database row: the attempt counter only moves through findOneAndUpdate.
     const row = {
@@ -29,14 +29,14 @@ describe('verifyEmailOtpController attempt cap', () => {
     }
 
     // findOne returns a snapshot, like a real read that happens before a concurrent write.
-    t.mock.method(OtpChallenge, 'findOne', () => ({ sort: async () => ({ ...row, async save() {} }) }))
-    t.mock.method(OtpChallenge, 'findOneAndUpdate', async () => {
+    jest.spyOn(OtpChallenge, 'findOne').mockImplementation(() => ({ sort: async () => ({ ...row, async save() {} }) }))
+    jest.spyOn(OtpChallenge, 'findOneAndUpdate').mockImplementation(async () => {
       if (row.attempts >= OTP_MAX_ATTEMPTS) return null
       row.attempts += 1
       return { ...row }
     })
-    t.mock.method(OtpChallenge, 'deleteOne', async () => ({ deletedCount: 1 }))
-    t.mock.method(OtpChallenge, 'deleteMany', async () => ({ deletedCount: 0 }))
+    jest.spyOn(OtpChallenge, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
+    jest.spyOn(OtpChallenge, 'deleteMany').mockImplementation(async () => ({ deletedCount: 0 }))
 
     const responses = await Promise.all(
       Array.from({ length: 20 }, () => {

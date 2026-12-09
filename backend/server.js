@@ -4,6 +4,7 @@ import cors from 'cors';
 import morgan from 'morgan';
 import mongoose from 'mongoose';
 import cookieParser from 'cookie-parser'
+import swaggerUi from 'swagger-ui-express'
 import authRoutes from './routes/auth.routes.js'
 import adminRoutes from './routes/admin.routes.js'
 import bankRoutes from './routes/bank.routes.js'
@@ -57,6 +58,12 @@ app.use('/api/bank', bankRoutes);
 app.use('/api/agent', agentRoutes);
 app.use('/api/uploads', uploadRoutes);
 app.use('/api/otp', otpRoutes);
+
+// API documentation (Swagger UI). Disabled in production so the route map is not public.
+if (process.env.NODE_ENV !== 'production') {
+  const openapiSpec = JSON.parse(fs.readFileSync(new URL('./docs/openapi.json', import.meta.url), 'utf8'));
+  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openapiSpec, { customSiteTitle: 'Billsr API' }));
+}
 
 // ==========================================
 // ROUTE REGISTRATION POINT

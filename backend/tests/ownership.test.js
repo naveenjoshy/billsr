@@ -1,4 +1,4 @@
-import { describe, it, afterEach } from 'node:test'
+import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
 import {
@@ -58,9 +58,9 @@ function makeChainableQuery(result) {
 }
 
 describe('cross-user ownership isolation', () => {
-  afterEach((t) => t.mock.restoreAll())
+  afterEach(() => jest.restoreAllMocks())
 
-  it('user A creates a scheme and customer; user B gets 404 on read, update, and delete', async (t) => {
+  it('user A creates a scheme and customer; user B gets 404 on read, update, and delete', async () => {
     const userAId = new mongoose.Types.ObjectId().toString()
     const userBId = new mongoose.Types.ObjectId().toString()
     const bankAId = new mongoose.Types.ObjectId()
@@ -72,35 +72,35 @@ describe('cross-user ownership isolation', () => {
       { _id: customerAId, bank_id: bankAId, agent_id: new mongoose.Types.ObjectId(), name: 'Customer A' },
     ]
 
-    t.mock.method(Bank, 'findOne', (filter) => {
+    jest.spyOn(Bank, 'findOne').mockImplementation((filter) => {
       if (String(filter.user_id) === userAId) return makeChainableQuery({ _id: bankAId, user_id: userAId, bank_name: 'Bank A' })
       if (String(filter.user_id) === userBId) return makeChainableQuery({ _id: bankBId, user_id: userBId, bank_name: 'Bank B' })
       return makeChainableQuery(null)
     })
 
-    t.mock.method(Scheme, 'create', async (doc) => {
+    jest.spyOn(Scheme, 'create').mockImplementation(async (doc) => {
       const saved = { _id: new mongoose.Types.ObjectId(), ...doc }
       schemesStore.push(saved)
       return { ...saved, toObject: () => saved }
     })
 
-    t.mock.method(Scheme, 'findOne', (filter) => {
+    jest.spyOn(Scheme, 'findOne').mockImplementation((filter) => {
       const match = schemesStore.find(
         (s) => String(s._id) === String(filter._id) && String(s.bank_id) === String(filter.bank_id),
       ) || null
       return makeChainableQuery(match)
     })
 
-    const deleteOneMock = t.mock.method(Scheme, 'deleteOne', async () => ({ deletedCount: 0 }))
+    const deleteOneMock = jest.spyOn(Scheme, 'deleteOne').mockImplementation(async () => ({ deletedCount: 0 }))
 
-    t.mock.method(Customer, 'findOne', (filter) => {
+    jest.spyOn(Customer, 'findOne').mockImplementation((filter) => {
       const match = customersStore.find(
         (c) => String(c._id) === String(filter._id) && String(c.bank_id) === String(filter.bank_id),
       ) || null
       return makeChainableQuery(match)
     })
 
-    t.mock.method(AuditLog, 'create', async () => ({}))
+    jest.spyOn(AuditLog, 'create').mockImplementation(async () => ({}))
 
     // 1. User A creates a scheme
     const createRes = createMockRes()
@@ -134,10 +134,10 @@ describe('cross-user ownership isolation', () => {
       deleteRes,
     )
     assert.equal(deleteRes.statusCode, 404)
-    assert.equal(deleteOneMock.mock.callCount(), 0)
+    assert.equal(deleteOneMock.mock.calls.length, 0)
   })
 
-  it('agent B gets 404 when trying to read or update agent A customer', async (t) => {
+  it('agent B gets 404 when trying to read or update agent A customer', async () => {
     const agentAUserId = new mongoose.Types.ObjectId().toString()
     const agentBUserId = new mongoose.Types.ObjectId().toString()
     const agentAId = new mongoose.Types.ObjectId()
@@ -147,15 +147,15 @@ describe('cross-user ownership isolation', () => {
 
     const customersStore = [{ _id: customerAId, agent_id: agentAId, bank_id: bankId, name: 'Cust A' }]
 
-    t.mock.method(Agent, 'findOne', (filter) => {
+    jest.spyOn(Agent, 'findOne').mockImplementation((filter) => {
       if (String(filter.user_id) === agentAUserId) return makeChainableQuery({ _id: agentAId, user_id: agentAUserId, bank_id: bankId })
       if (String(filter.user_id) === agentBUserId) return makeChainableQuery({ _id: agentBId, user_id: agentBUserId, bank_id: bankId })
       return makeChainableQuery(null)
     })
-    t.mock.method(User, 'findById', () => makeChainableQuery({ userID: 'AGT-B', name: 'Agent B' }))
-    t.mock.method(Bank, 'findById', () => makeChainableQuery({ bank_name: 'Test Bank' }))
+    jest.spyOn(User, 'findById').mockImplementation(() => makeChainableQuery({ userID: 'AGT-B', name: 'Agent B' }))
+    jest.spyOn(Bank, 'findById').mockImplementation(() => makeChainableQuery({ bank_name: 'Test Bank' }))
 
-    t.mock.method(Customer, 'findOne', (filter) => {
+    jest.spyOn(Customer, 'findOne').mockImplementation((filter) => {
       const match = customersStore.find(
         (c) => String(c._id) === String(filter._id) && String(c.agent_id) === String(filter.agent_id),
       ) || null
@@ -193,7 +193,7 @@ describe('cross-user ownership isolation', () => {
     assert.equal(res.statusCode, 403)
   })
 
-  it('excludes other banks audit events in getAuditEvents', async (t) => {
+  it('excludes other banks audit events in getAuditEvents', async () => {
     const bankAUserId = new mongoose.Types.ObjectId().toString()
     const bankAId = new mongoose.Types.ObjectId()
     const bankBId = new mongoose.Types.ObjectId()
@@ -223,10 +223,10 @@ describe('cross-user ownership isolation', () => {
       },
     ]
 
-    t.mock.method(Bank, 'findOne', () => makeChainableQuery({ _id: bankAId, user_id: bankAUserId }))
-    t.mock.method(Transaction, 'find', () => makeChainableQuery([]))
+    jest.spyOn(Bank, 'findOne').mockImplementation(() => makeChainableQuery({ _id: bankAId, user_id: bankAUserId }))
+    jest.spyOn(Transaction, 'find').mockImplementation(() => makeChainableQuery([]))
 
-    t.mock.method(AuditLog, 'find', (filter) => {
+    jest.spyOn(AuditLog, 'find').mockImplementation((filter) => {
       const matched = allAuditLogs.filter(
         (log) =>
           String(log.bank_id) === String(filter.bank_id) &&
@@ -244,7 +244,7 @@ describe('cross-user ownership isolation', () => {
     assert.equal(res.body.events.some((e) => e.description.includes('Bank B')), false)
   })
 
-  it('excludes other banks audit events in listAgents', async (t) => {
+  it('excludes other banks audit events in listAgents', async () => {
     const bankAUserId = new mongoose.Types.ObjectId().toString()
     const bankAId = new mongoose.Types.ObjectId()
     const bankBId = new mongoose.Types.ObjectId()
@@ -270,17 +270,16 @@ describe('cross-user ownership isolation', () => {
       },
     ]
 
-    t.mock.method(Bank, 'findOne', () =>
+    jest.spyOn(Bank, 'findOne').mockImplementation(() =>
       makeChainableQuery({
         _id: bankAId,
         user_id: bankAUserId,
         bank_name: 'Bank A',
         license_expiry: new Date(Date.now() + 30 * 86400000),
-      }),
-    )
-    t.mock.method(Agent, 'find', () => makeChainableQuery([]))
-    t.mock.method(Transaction, 'find', () => makeChainableQuery([]))
-    t.mock.method(AuditLog, 'find', (filter) => {
+      }))
+    jest.spyOn(Agent, 'find').mockImplementation(() => makeChainableQuery([]))
+    jest.spyOn(Transaction, 'find').mockImplementation(() => makeChainableQuery([]))
+    jest.spyOn(AuditLog, 'find').mockImplementation((filter) => {
       const matched = allAuditLogs.filter(
         (log) =>
           String(log.bank_id) === String(filter.bank_id) &&
