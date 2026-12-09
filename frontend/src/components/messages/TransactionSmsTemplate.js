@@ -1,8 +1,4 @@
-const defaultMoney = (val) =>
-  `₹${Number(val || 0).toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
+import { money as defaultMoney } from '../../utils/money'
 
 /**
  * SMS e-Slip message template for transactions (fresh & duplicate).

@@ -50,7 +50,7 @@ import { buildTransactionSmsMessage } from '../components/messages/TransactionSm
 const formatTime = (dateStr) => {
   if (!dateStr) return '—'
   const d = new Date(dateStr)
-  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })
+  return d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true })
 }
 
 export default function AgentHomePage({ user, onLoggedOut }) {

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { istDayEnd, istDayKey, istDayStart } from './dateFormat.js'
+import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY, istDayEnd, istDayKey, istDayStart } from './dateFormat.js'
 
 describe('IST day keys', () => {
   it('gives the India day, not the UTC day, just after IST midnight', () => {
@@ -21,5 +21,19 @@ describe('IST day keys', () => {
 
   it('gives an empty key for an invalid date instead of throwing', () => {
     assert.equal(istDayKey('not a date'), '')
+  })
+})
+
+describe('displayed dates', () => {
+  // 00:30 IST on 9 December, which is 8 December in UTC.
+  const value = new Date('2026-12-08T19:00:00Z')
+
+  it('shows the India day by default, whatever the device zone', () => {
+    assert.equal(formatDateDDMMYYYY(value), '09/12/2026')
+    assert.match(formatDateTimeDDMMYYYY(value), /^09\/12\/2026, /)
+  })
+
+  it('keeps the UTC day when a caller asks for it', () => {
+    assert.equal(formatDateDDMMYYYY(value, { utc: true }), '08/12/2026')
   })
 })

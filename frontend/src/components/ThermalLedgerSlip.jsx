@@ -1,10 +1,5 @@
+import { money as defaultMoney } from '../utils/money'
 import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
-
-const defaultMoney = (val) =>
-  `₹${Number(val || 0).toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
 
 /**
  * 58mm Thermal Daily Transaction Ledger Slip.

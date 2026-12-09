@@ -1,10 +1,5 @@
+import { money as defaultMoney } from '../../utils/money'
 import { formatDateDDMMYYYY } from '../../utils/dateFormat'
-
-const defaultMoney = (val) =>
-  `₹${Number(val || 0).toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
 
 /**
  * Bank-side Customer Transaction Statement WhatsApp message template.

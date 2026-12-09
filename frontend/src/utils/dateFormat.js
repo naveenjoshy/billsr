@@ -18,10 +18,11 @@ export function formatDateDDMMYYYY(value, { utc = false } = {}) {
   }
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return '—'
-  const day = String(utc ? date.getUTCDate() : date.getDate()).padStart(2, '0')
-  const month = String((utc ? date.getUTCMonth() : date.getMonth()) + 1).padStart(2, '0')
-  const year = utc ? date.getUTCFullYear() : date.getFullYear()
-  return `${day}/${month}/${year}`
+  // Default is the India day; utc: true keeps the UTC day for callers that ask for it.
+  const [year, month, day] = utc
+    ? [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()]
+    : istDayKey(date).split('-').map(Number)
+  return `${pad2(day)}/${pad2(month)}/${year}`
 }
 
 export function formatDateTimeDDMMYYYY(value) {
@@ -30,6 +31,7 @@ export function formatDateTimeDDMMYYYY(value) {
   if (Number.isNaN(date.getTime())) return '—'
   const datePart = formatDateDDMMYYYY(date)
   const timePart = date.toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
     hour: '2-digit',
     minute: '2-digit',
     hour12: true,
