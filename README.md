@@ -72,7 +72,7 @@ Billsr is a financial operations platform engineered for banks, co-operative cre
 
 - **Node.js**: v18.0.0 or higher
 - **npm**: v9.0.0 or higher
-- **MongoDB**: A running local MongoDB instance or MongoDB Atlas connection URI
+- **MongoDB**: MongoDB 5.2 or later (the agent list uses `$topN`). A running local MongoDB instance or MongoDB Atlas connection URI
 
 ### 1. Installation
 
@@ -220,7 +220,7 @@ npm run test:coverage # run with a coverage report in backend/coverage
 
 - Unit tests mock the Mongoose models, so no database is needed.
 - `tests/api.supertest.test.js` builds the app with `createApp()` from `backend/app.js` and calls it with Supertest. It needs no running server or database.
-- Swagger UI for the API is at `/api/docs` when `NODE_ENV` is not `production`.
+- Swagger UI for the API is at `/api/docs` only when `NODE_ENV=development`.
 
 ## License
 

@@ -8,7 +8,7 @@ let app
 beforeAll(async () => {
   process.env.JWT_SECRET ??= 'test-jwt-secret'
   process.env.OTP_SECRET ??= 'test-otp-secret'
-  process.env.NODE_ENV = 'test'
+  process.env.NODE_ENV = 'development'
   ;({ createApp } = await import('../app.js'))
   app = createApp()
 })
@@ -19,6 +19,17 @@ describe('health and docs', () => {
     expect(res.status).toBe(200)
     expect(res.body.status).toBe('healthy')
     expect(res.body.database).toBe('disconnected')
+  })
+
+  it('keeps the Swagger UI off when NODE_ENV is not set to development', async () => {
+    const saved = process.env.NODE_ENV
+    delete process.env.NODE_ENV
+    try {
+      const res = await request(createApp()).get('/api/docs/')
+      expect(res.status).toBe(404)
+    } finally {
+      process.env.NODE_ENV = saved
+    }
   })
 
   it('GET /api/docs serves the Swagger UI page', async () => {

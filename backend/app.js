@@ -26,7 +26,7 @@ export function createApp() {
   }));
 
   // HTTP Request logging logger for development transparency
-  if (process.env.NODE_ENV === 'development' || !process.env.NODE_ENV) {
+  if (process.env.NODE_ENV === 'development') {
     app.use(morgan('dev'));
   }
 
@@ -42,8 +42,8 @@ export function createApp() {
   app.use('/api/uploads', uploadRoutes);
   app.use('/api/otp', otpRoutes);
 
-  // API documentation (Swagger UI). Disabled in production so the route map is not public.
-  if (process.env.NODE_ENV !== 'production') {
+  // API documentation (Swagger UI). Only on when explicitly in development, so a missing NODE_ENV never exposes the route map.
+  if (process.env.NODE_ENV === 'development') {
     const openapiSpec = JSON.parse(fs.readFileSync(new URL('./docs/openapi.json', import.meta.url), 'utf8'));
     app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openapiSpec, { customSiteTitle: 'Billsr API' }));
   }

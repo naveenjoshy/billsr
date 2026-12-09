@@ -17,35 +17,44 @@ export async function netCashByAgent(bankId, agents, now = Date.now()) {
   const holdingMs = (agent) => Math.max(agent.cash_holding_days || 1, 1) * DAY_MS
   const result = new Map()
   if (agents.length === 0) return result
+  for (const agent of agents) result.set(String(agent._id), { rawHeld: 0, oldestMs: Infinity })
 
-  const sinceByAgent = new Map()
-  let maxMs = 0
-  for (const agent of agents) {
-    const key = String(agent._id)
-    sinceByAgent.set(key, now - holdingMs(agent))
-    result.set(key, { rawHeld: 0, oldestMs: Infinity })
-    maxMs = Math.max(maxMs, holdingMs(agent))
-  }
+  // Each agent has its own holding window, so match per agent and let the database do the sums.
+  const groups = await Transaction.aggregate([
+    {
+      $match: {
+        bank_id: bankId,
+        transact_mode: 'C',
+        transaction_status: { $ne: 'C' },
+        handover_status: { $ne: 'handed_over' },
+        $or: agents.map((agent) => ({
+          agent_id: agent._id,
+          collect_date: { $gte: new Date(now - holdingMs(agent)) },
+        })),
+      },
+    },
+    {
+      $group: {
+        _id: '$agent_id',
+        rawHeld: {
+          $sum: {
+            $cond: [
+              { $eq: ['$transact_type', 'D'] },
+              { $toDouble: '$transact_amt' },
+              { $multiply: [{ $toDouble: '$transact_amt' }, -1] },
+            ],
+          },
+        },
+        oldest: { $min: '$collect_date' },
+      },
+    },
+  ])
 
-  const rows = await Transaction.find({
-    bank_id: bankId,
-    transact_mode: 'C',
-    transaction_status: { $ne: 'C' },
-    handover_status: { $ne: 'handed_over' },
-    collect_date: { $gte: new Date(now - maxMs) },
-  })
-    .select('agent_id transact_type transact_amt collect_date')
-    .lean()
-
-  for (const row of rows) {
-    const key = String(row.agent_id)
-    const since = sinceByAgent.get(key)
-    const txMs = new Date(row.collect_date).getTime()
-    if (since === undefined || txMs < since) continue
-    const entry = result.get(key)
-    const amt = num(row.transact_amt)
-    entry.rawHeld += row.transact_type === 'D' ? amt : -amt
-    entry.oldestMs = Math.min(entry.oldestMs, txMs)
+  for (const group of groups) {
+    const entry = result.get(String(group._id))
+    if (!entry) continue
+    entry.rawHeld = group.rawHeld
+    entry.oldestMs = new Date(group.oldest).getTime()
   }
   return result
 }

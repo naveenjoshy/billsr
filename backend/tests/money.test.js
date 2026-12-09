@@ -1,12 +1,9 @@
 import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
-import {
-  summarizeHandoverTransactions,
-  createAgentTransaction,
-  confirmHandover,
-  requestTransactionCancellation,
-} from '../controllers/agent.controller.js'
+import { createAgentTransaction } from '../controllers/agent.controller.js'
+import { requestTransactionCancellation } from '../controllers/agent.cancellation.controller.js'
+import { summarizeHandoverTransactions, confirmHandover } from '../controllers/agent.handover.controller.js'
 import {
   cancelTransaction,
 } from '../controllers/bank.transactions.controller.js'

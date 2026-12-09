@@ -98,8 +98,10 @@ export async function withTxLock(
       // The lease is counted from before the request was sent, so it never looks longer than it is.
       let leaseUntil = leaseStart + leaseMs
       let leaseLost = false
-      // fn checks this before each write: false once another process could hold the key.
-      const holdsLease = () => !leaseLost && Date.now() < leaseUntil
+      // fn checks this before each write. It needs a margin of time left, so a lease about to expire counts as lost.
+      // shortcut: a stall longer than the margin inside one write can still overlap; closing that needs a DB transaction (replica set).
+      const marginMs = Math.floor(leaseMs / 5)
+      const holdsLease = () => !leaseLost && Date.now() + marginMs < leaseUntil
       const renewEveryMs = Math.max(Math.floor(leaseMs / 2), 1000)
       renewTimer = setInterval(() => {
         const sentAt = Date.now()
