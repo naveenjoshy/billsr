@@ -121,7 +121,11 @@ export async function getAgentHome(req, res) {
           { $set: { agent_id: agent._id } },
         ),
       ])
-      assignedCustomers = unassignedCustomers
+      // Re-read: another agent may have claimed some of these customers first.
+      assignedCustomers = await Customer.find({ _id: { $in: ids }, agent_id: agent._id })
+        .select('name shop_name account_no address phone location status is_approved approval_status pending_update')
+        .sort({ name: 1 })
+        .lean()
     }
   }
 
@@ -277,7 +281,7 @@ export async function getAgentHome(req, res) {
     },
     today: { collected, payouts, net: collected - payouts },
     queue: {
-      customers: Math.max(customerCount, assignedCustomers.length),
+      customers: assignedCustomers.length,
       visited: visited.size,
       items: completedTxItems,
     },
@@ -1995,13 +1999,6 @@ export async function getHandoverSummary(req, res) {
         .select('from_date to_date collected payouts cash_in_hand transaction_count confirmed_at')
         .lean(),
     ])
-
-    if (result.created) {
-      emitToBank(agent.bank_id, 'handover:submitted', {
-        handoverId: result.handover._id,
-        agentId: String(agent._id),
-      })
-    }
 
     return res.status(HTTP_STATUS.OK).json({
       fromDate,

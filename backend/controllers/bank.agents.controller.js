@@ -9,7 +9,7 @@ import { User } from '../models/User.js'
 import { toLatLng } from '../utils/geo.js'
 import { deletePhotoIfReplaced, getPhotoUrl } from '../utils/s3.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
-import { APPROACH_THRESHOLD, DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, money, num } from './bank.common.js'
+import { APPROACH_THRESHOLD, DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, money, netCashByAgent, num } from './bank.common.js'
 import { emitToAgent, emitToUser } from '../realtime/socket.js'
 
 export async function listAgents(req, res) {
@@ -58,20 +58,9 @@ export async function listAgents(req, res) {
     if (agents.length > 0) {
       const now = Date.now()
       const agentIds = agents.map((a) => a._id)
-      const maxDays = agents.reduce((max, a) => Math.max(max, Math.max(a.cash_holding_days || 1, 1)), 1)
-      const minSince = new Date(now - maxDays * DAY_MS)
 
-      const [cashRows, todayAgg, totalAgg, customerAgg, recentGroups] = await Promise.all([
-        Transaction.find({
-          bank_id: bank._id,
-          agent_id: { $in: agentIds },
-          transact_mode: 'C',
-          transaction_status: { $ne: 'C' },
-          handover_status: { $ne: 'handed_over' },
-          collect_date: { $gte: minSince },
-        })
-          .select('agent_id transact_type transact_amt collect_date')
-          .lean(),
+      const [netByAgent, todayAgg, totalAgg, customerAgg, recentGroups] = await Promise.all([
+        netCashByAgent(bank._id, agents, now),
         Transaction.aggregate([
           {
             $match: {
@@ -93,37 +82,28 @@ export async function listAgents(req, res) {
         ]),
         Transaction.aggregate([
           { $match: { bank_id: bank._id, agent_id: { $in: agentIds } } },
-          { $sort: { collect_date: -1, _id: -1 } },
           {
             $group: {
               _id: '$agent_id',
               txs: {
-                $push: {
-                  _id: '$_id',
-                  receipt_no: '$receipt_no',
-                  transact_type: '$transact_type',
-                  transaction_status: '$transaction_status',
-                  transact_amt: '$transact_amt',
-                  customer_id: '$customer_id',
-                  collect_date: '$collect_date',
+                $topN: {
+                  n: 4,
+                  sortBy: { collect_date: -1, _id: -1 },
+                  output: {
+                    _id: '$_id',
+                    receipt_no: '$receipt_no',
+                    transact_type: '$transact_type',
+                    transaction_status: '$transaction_status',
+                    transact_amt: '$transact_amt',
+                    customer_id: '$customer_id',
+                    collect_date: '$collect_date',
+                  },
                 },
               },
             },
           },
-          { $project: { txs: { $slice: ['$txs', 4] } } },
         ]),
       ])
-
-      const cashByAgent = new Map()
-      for (const row of cashRows) {
-        const key = String(row.agent_id)
-        let list = cashByAgent.get(key)
-        if (!list) {
-          list = []
-          cashByAgent.set(key, list)
-        }
-        list.push(row)
-      }
 
       const todayByAgent = new Map()
       for (const row of todayAgg) {
@@ -150,17 +130,7 @@ export async function listAgents(req, res) {
       rows = await Promise.all(
         agents.map(async (agent) => {
           const agentKey = String(agent._id)
-          const sinceMs = now - Math.max(agent.cash_holding_days || 1, 1) * DAY_MS
-          let rawHeld = 0
-          let oldestMs = Infinity
-          for (const row of cashByAgent.get(agentKey) || []) {
-            const txMs = new Date(row.collect_date).getTime()
-            if (txMs < sinceMs) continue
-            const amt = num(row.transact_amt)
-            rawHeld += row.transact_type === 'D' ? amt : -amt
-            if (txMs < oldestMs) oldestMs = txMs
-          }
-
+          const { rawHeld, oldestMs } = netByAgent.get(agentKey)
           const limit = num(agent.cash_holding_limit)
           const held = Math.max(rawHeld, 0)
           const durationDays =

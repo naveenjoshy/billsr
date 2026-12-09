@@ -1,5 +1,6 @@
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Bank } from '../models/Bank.js'
+import { Transaction } from '../models/Transaction.js'
 
 export const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -10,6 +11,44 @@ export const APPROACH_THRESHOLD = 0.85
 export const num = (value) => (value == null ? 0 : Number(value.toString()))
 
 export const money = (val) => '₹' + Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+// Per agent: cash held in the agent's holding window (deposits minus withdrawals) and the oldest row in that window.
+export async function netCashByAgent(bankId, agents, now = Date.now()) {
+  const holdingMs = (agent) => Math.max(agent.cash_holding_days || 1, 1) * DAY_MS
+  const result = new Map()
+  if (agents.length === 0) return result
+
+  const sinceByAgent = new Map()
+  let maxMs = 0
+  for (const agent of agents) {
+    const key = String(agent._id)
+    sinceByAgent.set(key, now - holdingMs(agent))
+    result.set(key, { rawHeld: 0, oldestMs: Infinity })
+    maxMs = Math.max(maxMs, holdingMs(agent))
+  }
+
+  const rows = await Transaction.find({
+    bank_id: bankId,
+    transact_mode: 'C',
+    transaction_status: { $ne: 'C' },
+    handover_status: { $ne: 'handed_over' },
+    collect_date: { $gte: new Date(now - maxMs) },
+  })
+    .select('agent_id transact_type transact_amt collect_date')
+    .lean()
+
+  for (const row of rows) {
+    const key = String(row.agent_id)
+    const since = sinceByAgent.get(key)
+    const txMs = new Date(row.collect_date).getTime()
+    if (since === undefined || txMs < since) continue
+    const entry = result.get(key)
+    const amt = num(row.transact_amt)
+    entry.rawHeld += row.transact_type === 'D' ? amt : -amt
+    entry.oldestMs = Math.min(entry.oldestMs, txMs)
+  }
+  return result
+}
 
 export function parseDateBounds(dateStr) {
   let targetDate

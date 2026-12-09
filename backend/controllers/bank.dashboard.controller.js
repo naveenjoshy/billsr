@@ -6,51 +6,18 @@ import { Handover } from '../models/Handover.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { getPhotoUrl } from '../utils/s3.js'
-import { DAY_MS, RISK_THRESHOLD, findOwnBank, licenseState, num, parseDateBounds } from './bank.common.js'
+import { RISK_THRESHOLD, findOwnBank, licenseState, netCashByAgent, num, parseDateBounds } from './bank.common.js'
 import { emitToAgent } from '../realtime/socket.js'
 
 // Signed cash an agent still holds: cash deposits minus withdrawals within the holding window.
 async function agentHoldings(bankId) {
   const agents = await Agent.find({ bank_id: bankId }).populate('user_id', 'userID name').lean()
-  if (agents.length === 0) return []
-
-  const now = Date.now()
-  const maxDays = agents.reduce((max, a) => Math.max(max, Math.max(a.cash_holding_days || 1, 1)), 1)
-  const minSince = new Date(now - maxDays * DAY_MS)
-
-  const cashRows = await Transaction.find({
-    bank_id: bankId,
-    transact_mode: 'C',
-    transaction_status: { $ne: 'C' },
-    handover_status: { $ne: 'handed_over' },
-    collect_date: { $gte: minSince },
-  })
-    .select('agent_id transact_type transact_amt collect_date')
-    .lean()
-
-  const rowsByAgent = new Map()
-  for (const row of cashRows) {
-    const key = String(row.agent_id)
-    let list = rowsByAgent.get(key)
-    if (!list) {
-      list = []
-      rowsByAgent.set(key, list)
-    }
-    list.push(row)
-  }
+  const netByAgent = await netCashByAgent(bankId, agents)
 
   return Promise.all(
     agents.map(async (agent) => {
-      const sinceMs = now - Math.max(agent.cash_holding_days || 1, 1) * DAY_MS
-      const agentRows = rowsByAgent.get(String(agent._id)) || []
-      let rawHeld = 0
-      for (const row of agentRows) {
-        if (new Date(row.collect_date).getTime() < sinceMs) continue
-        const amt = num(row.transact_amt)
-        rawHeld += row.transact_type === 'D' ? amt : -amt
-      }
       const limit = num(agent.cash_holding_limit)
-      const held = Math.max(rawHeld, 0)
+      const held = Math.max(netByAgent.get(String(agent._id))?.rawHeld ?? 0, 0)
       return {
         _id: String(agent._id),
         agentCode: agent.user_id?.userID ?? String(agent._id).slice(-6).toUpperCase(),
@@ -149,11 +116,6 @@ export async function getDashboard(req, res) {
     const cashWithdrawals = byMode.C?.totalWithdrawals ?? 0
     const transferDeposits = byMode.T?.totalDeposits ?? 0
     const transferWithdrawals = byMode.T?.totalWithdrawals ?? 0
-
-    emitToAgent(handover.agent_id, 'handover:verified', {
-      handoverId: String(handover._id),
-      bankVerified: true,
-    })
 
     res.json({
       user: { name: owner?.name ?? '', designation: bank.designation ?? null },

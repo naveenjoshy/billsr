@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { HTTP_STATUS } from '../constants/httpConstants'
+import { connectSocket } from './socketClient'
 
 export const api = axios.create({
   withCredentials: true,
@@ -45,6 +46,8 @@ api.interceptors.response.use(
         try {
           await axios.post('/api/auth/refresh', {}, { withCredentials: true })
           isRefreshing = false
+          // A refresh replaces the session, so the live connection must reconnect with the new cookie.
+          connectSocket()
           onRefreshed()
           return api(originalRequest)
         } catch (refreshErr) {

@@ -775,8 +775,7 @@ export async function updateBankCustomer(req, res) {
     if (agentId && mongoose.isValidObjectId(agentId) && String(agentId) !== String(customer.agent_id)) {
       const targetAgent = await Agent.findOne({ _id: agentId, bank_id: bank._id }).lean()
       if (targetAgent) {
-        const previousAgentId = customer.agent_id?._id || customer.agent_id
-    customer.agent_id = targetAgent._id
+        customer.agent_id = targetAgent._id
       }
     }
 
