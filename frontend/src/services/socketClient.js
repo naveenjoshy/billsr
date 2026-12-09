@@ -33,15 +33,36 @@ export function getSocket() {
   return socket
 }
 
+// The login token lasts 10 minutes, so an open page renews it and reconnects before then.
+const LOGIN_RENEW_MS = 5 * 60 * 1000
+let renewTimer = null
+
+async function renewLogin() {
+  try {
+    await axios.post('/api/auth/refresh', {}, { withCredentials: true })
+    socket.disconnect()
+    socket.connect()
+  } catch {
+    stopRenewing()
+  }
+}
+
+function stopRenewing() {
+  clearInterval(renewTimer)
+  renewTimer = null
+}
+
 export function connectSocket() {
   const s = getSocket()
   if (!s.connected) {
     s.connect()
   }
+  renewTimer ??= setInterval(renewLogin, LOGIN_RENEW_MS)
   return s
 }
 
 export function disconnectSocket() {
+  stopRenewing()
   if (!socket) return
   if (socket.connected || socket.active) {
     socket.disconnect()
