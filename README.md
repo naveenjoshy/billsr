@@ -51,7 +51,7 @@ Billsr is a financial operations platform engineered for banks, co-operative cre
 ├── docs/                   # Engineering specifications, PRD, TRD, and schemas
 │   ├── Bank_Collection_PRD_v3.md
 │   ├── technical_requirements_document_trd.md
-│   ├── api_documentation.md
+│   ├── (API reference: backend/docs/openapi.json, shown at /api/docs in development)
 │   ├── mongodb_er_schema_design.md
 │   └── er-diagram.md
 ├── frontend/
@@ -185,7 +185,7 @@ npm start
 | `POST` | `/api/bank/transactions/:id/cancel` | Bank Admin | Approves or submits transaction cancellation |
 | `GET` | `/api/agent/home` | Agent | Agent field dashboard and collection summary |
 
-For exhaustive schema definitions and request/response contracts, consult the [API Documentation](docs/api_documentation.md).
+For exhaustive schema definitions and request/response contracts, consult the OpenAPI spec at [backend/docs/openapi.json](backend/docs/openapi.json) (Swagger UI at `/api/docs` in development).
 
 ---
 
@@ -194,7 +194,7 @@ For exhaustive schema definitions and request/response contracts, consult the [A
 For comprehensive product specifications and engineering diagrams, explore the `docs/` directory:
 - [Product Requirements Document (PRD)](docs/Bank_Collection_PRD_v3.md)
 - [Technical Requirements Document (TRD)](docs/technical_requirements_document_trd.md)
-- [API Documentation](docs/api_documentation.md)
+- [OpenAPI spec](backend/docs/openapi.json)
 - [MongoDB ER & Schema Design](docs/mongodb_er_schema_design.md)
 - [Entity-Relationship Diagram](docs/er-diagram.md)
 
@@ -205,7 +205,13 @@ For comprehensive product specifications and engineering diagrams, explore the `
 - **Single Backend Process Required:** Run **only one** Node.js backend process (e.g., `pm2 start server.js --name billsr-api` in `fork` mode with `instances: 1`; do **not** use PM2 `cluster` mode or multiple horizontal backend replicas).
 - **Why:** The login and OTP rate limiters (`backend/routes/auth.routes.js`, `backend/routes/otp.routes.js`) keep their counts in memory, so each process would count separately.
 - **Live updates:** Socket.IO connections and their rooms (`backend/realtime/socket.js`) are also kept in memory. An event sent by one process never reaches a client connected to another, so the same rule applies.
-- **Transaction lock:** `withTxLock` in `backend/utils/txLock.js` serializes withdrawals, handover confirmations and cancellation requests. It is stored in the database (`TxLock` collection) and works across processes. A small in-process queue sits in front of it to reduce database polling.
+- **Transaction lock:** `withTxLock` in `backend/utils/txLock.js` serializes agent entries (per agent handover and per customer and scheme), handover confirmations and cancellation requests. It is stored in the database (`TxLock` collection) and works across processes. A small in-process queue sits in front of it to reduce database polling.
+- **Index before deploy:** This release adds an index on `transactions` (`customer_id`, `scheme_id`, `collect_date`, `_id`). On a large database, build it by hand before starting the new code, so startup does not wait for it:
+
+  ```javascript
+  db.transactions.createIndex({ customer_id: 1, scheme_id: 1, collect_date: -1, _id: -1 })
+  ```
+
 - **Future Horizontal Scaling:** Before running multiple backend instances, move the rate limiters to a shared store (for example Redis). The transaction lock needs no change.
 
 ---

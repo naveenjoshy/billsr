@@ -8,7 +8,7 @@ This TRD describes the technical design of Billsr as it is built today, and reco
 
 Companion documents:
 * [Bank_Collection_PRD.md](Bank_Collection_PRD.md): product requirements (v7.0).
-* [api_documentation.md](api_documentation.md): endpoint reference (v2.0).
+* [../backend/docs/openapi.json](../backend/docs/openapi.json): endpoint reference (OpenAPI, the single source).
 * [schema.dbml](schema.dbml) and [mongodb_er_schema_design.md](mongodb_er_schema_design.md): database design.
 * [billsr_api.postman_collection.json](billsr_api.postman_collection.json): Postman collection for all 66 endpoints.
 
@@ -68,7 +68,9 @@ Key design points:
 * Balance changes are serialized by `tx_locks`, a MongoDB lease with an owner token and a 15-second TTL, renewed while work runs. An in-process queue sits in front of it.
 * MongoDB does not enforce foreign keys. References are maintained by the application.
 
-Maintenance scripts in `backend/scripts/`: `backfillAccountNumbers.js`, `backfillAuditBankId.js`, `backfillHandoverStatus.js`.
+Scripts in `backend/scripts/`:
+* `backfillAccountNumbers.js`, `backfillAuditBankId.js`, `backfillHandoverStatus.js`: one-time data fixes. Delete them once every environment is confirmed to have run them.
+* `listCancelledTransaction.js`: read-only report. It prints every cancelled transaction (receipt, customer, scheme, amount, reason) to the console.
 
 ---
 
@@ -105,7 +107,7 @@ The server refuses to start without `JWT_SECRET` and `OTP_SECRET`. Environment v
 
 ### 6. API
 
-All endpoints are under `/api`. There is no `/v1` prefix and no GraphQL. The complete list (66 endpoints, with bodies, responses, and error messages) is in [api_documentation.md](api_documentation.md). A health check is at `GET /health`.
+All endpoints are under `/api`. There is no `/v1` prefix and no GraphQL. The complete list (bodies, responses, and error messages) is in [openapi.json](../backend/docs/openapi.json). A health check is at `GET /health`.
 
 | Area | Prefix | Endpoints |
 | :--- | :--- | :---: |

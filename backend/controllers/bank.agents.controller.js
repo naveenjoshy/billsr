@@ -71,6 +71,7 @@ async function loadAgentActivity(bank, agentIds, activeStart, activeEnd) {
       { $group: { _id: '$agent_id', count: { $sum: 1 } } },
     ]),
     // Newest four entries per agent, each read through the agent_id and collect_date index.
+    // shortcut: one query per agent, fine for a bank with tens of agents; batch it if a bank grows past a few hundred agents.
     Promise.all(agentIds.map(async (agentId) => ({
       _id: agentId,
       txs: await Transaction.find({ bank_id: bank._id, agent_id: agentId })

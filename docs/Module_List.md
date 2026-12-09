@@ -1,6 +1,6 @@
 # Module List: Billsr Daily Collection Management System
 
-This list describes the modules each user type can use, based on the current frontend screens and backend endpoints. Endpoints are in [api_documentation.md](api_documentation.md). Screens are in `frontend/src/pages/` and `frontend/src/components/`.
+This list describes the modules each user type can use, based on the current frontend screens and backend endpoints. Endpoints are in [openapi.json](../backend/docs/openapi.json). Screens are in `frontend/src/pages/` and `frontend/src/components/`.
 
 ## Overview
 

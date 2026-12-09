@@ -2,7 +2,8 @@ import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 
-export const roundMoney = (value) => Math.round(Number(value) * 100) / 100
+// The small offset keeps half-paise values such as 1.005 from rounding down (1.005 * 100 is 100.4999...).
+export const roundMoney = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 100
 
 /** Month an entry belongs to, in local time, e.g. "2026-12". */
 const monthKey = (date) => {

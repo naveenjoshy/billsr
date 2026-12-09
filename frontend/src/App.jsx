@@ -43,7 +43,10 @@ function App() {
   )
 
   useEffect(() => {
-    dispatch(checkSession())
+    // Only a server "not signed in" answer clears the offline copy. A network error leaves it alone.
+    dispatch(checkSession()).then((action) => {
+      if (checkSession.fulfilled.match(action) && !action.payload) clearAgentSnapshots()
+    })
   }, [dispatch])
 
   const handleLoggedOut = useCallback(() => {

@@ -603,7 +603,8 @@ export async function createAgentTransaction(req, res) {
   const rawTime = req.body?.transactTime ?? req.body?.transactionTime ?? req.body?.time
   const result = await withTxLock(`handover_${agent._id}`, async () => {
     const fresh = await Agent.findById(agent._id).select('last_handover_date').lean()
-    const checked = await resolveTransactionTime({ ...agent, ...fresh }, rawTime, new Date())
+    if (!fresh) return { errorStatus: HTTP_STATUS.NOT_FOUND, errorMessage: MESSAGES.AGENT.NO_PROFILE }
+    const checked = await resolveTransactionTime(fresh, rawTime, new Date())
     if (checked.error) return { errorStatus: HTTP_STATUS.BAD_REQUEST, errorMessage: checked.error }
     return withTxLock(`${customerId}_${finalSchemeId}`, (session) => postLedgerEntry(session, {
       agent,

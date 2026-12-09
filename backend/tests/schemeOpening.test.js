@@ -1,5 +1,18 @@
 import assert from 'node:assert/strict'
-import { replayBalance, startsNewCycle } from '../utils/schemeOpening.js'
+import { replayBalance, roundMoney, startsNewCycle } from '../utils/schemeOpening.js'
+
+describe('roundMoney', () => {
+  it('rounds half-paise amounts up instead of down', () => {
+    assert.equal(roundMoney(1.005), 1.01)
+    assert.equal(roundMoney(10.005), 10.01)
+    assert.equal(roundMoney(2.675), 2.68)
+  })
+
+  it('keeps values that already have two decimals unchanged', () => {
+    assert.equal(roundMoney(0.1 + 0.2), 0.3)
+    assert.equal(roundMoney(99.99), 99.99)
+  })
+})
 
 describe('monthly opening reset', () => {
   it('starts a new cycle only when a reset scheme moves to a later month', () => {
