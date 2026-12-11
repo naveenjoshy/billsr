@@ -49,18 +49,18 @@ Billsr is a financial operations platform engineered for banks, co-operative cre
 │   ├── server.js           # Express app definition, server bootstrap, and graceful shutdown
 │   └── .env.example        # Environment variables template
 ├── docs/                   # Engineering specifications, PRD, TRD, and schemas
-│   ├── Bank_Collection_PRD_v3.md
+│   ├── Bank_Collection_PRD.md
 │   ├── technical_requirements_document_trd.md
-│   ├── (API reference: backend/docs/openapi.json, shown at /api/docs in development)
 │   ├── mongodb_er_schema_design.md
+│   ├── schema.dbml
 │   └── er-diagram.md
 ├── frontend/
 │   ├── public/             # Static assets & SVG icons
 │   ├── src/                # React pages, components, services, and styles
 │   ├── index.html          # Vite HTML entry point
+│   ├── vite.config.js      # Vite config with API proxy
 │   └── package.json
 ├── eslint.config.js        # Workspace linter configuration
-├── vite.config.js          # Vite config with API proxy
 └── package.json            # Monorepo workspaces & concurrent scripts
 ```
 
@@ -184,6 +184,8 @@ npm start
 | `GET` | `/api/bank/transactions` | Bank Admin | Transaction forensic ledger and history |
 | `POST` | `/api/bank/transactions/:id/cancel` | Bank Admin | Approves or submits transaction cancellation |
 | `GET` | `/api/agent/home` | Agent | Agent field dashboard and collection summary |
+| `POST` | `/api/agent/transact` | Agent | Records a customer deposit or withdrawal |
+| `GET` | `/api/agent/ledger` | Agent | Agent's transaction ledger |
 
 For exhaustive schema definitions and request/response contracts, consult the OpenAPI spec at [backend/docs/openapi.json](backend/docs/openapi.json) (Swagger UI at `/api/docs` in development).
 
@@ -192,7 +194,7 @@ For exhaustive schema definitions and request/response contracts, consult the Op
 ## Architecture & Specifications
 
 For comprehensive product specifications and engineering diagrams, explore the `docs/` directory:
-- [Product Requirements Document (PRD)](docs/Bank_Collection_PRD_v3.md)
+- [Product Requirements Document (PRD)](docs/Bank_Collection_PRD.md)
 - [Technical Requirements Document (TRD)](docs/technical_requirements_document_trd.md)
 - [OpenAPI spec](backend/docs/openapi.json)
 - [MongoDB ER & Schema Design](docs/mongodb_er_schema_design.md)
