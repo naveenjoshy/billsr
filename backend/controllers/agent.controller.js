@@ -187,7 +187,7 @@ export async function getAgentHome(req, res) {
   const [
     user,
     bank,
-    windowRows,
+    windowAgg,
     todayRows,
     todayDocs,
     latestOverallTxDoc,
@@ -197,15 +197,26 @@ export async function getAgentHome(req, res) {
   ] = await Promise.all([
     User.findById(req.auth.sub).select('userID name').lean(),
     Bank.findById(agent.bank_id).select('bank_name').lean(),
-    Transaction.find({
-      agent_id: agent._id,
-      transact_mode: 'C',
-      transaction_status: { $ne: 'C' },
-      handover_status: { $ne: 'handed_over' },
-      collect_date: { $gte: since },
-    })
-      .select('transact_type transact_amt collect_date')
-      .lean(),
+    Transaction.aggregate([
+      {
+        $match: {
+          agent_id: agent._id,
+          transact_mode: 'C',
+          transaction_status: { $ne: 'C' },
+          handover_status: { $ne: 'handed_over' },
+          collect_date: { $gte: since },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          deposits: { $sum: { $cond: [{ $eq: ['$transact_type', 'D'] }, '$transact_amt', 0] } },
+          withdrawals: { $sum: { $cond: [{ $eq: ['$transact_type', 'W'] }, '$transact_amt', 0] } },
+          count: { $sum: 1 },
+          oldest: { $min: '$collect_date' },
+        },
+      },
+    ]),
     Transaction.find({
       agent_id: agent._id,
       transaction_status: { $ne: 'C' },
@@ -235,10 +246,11 @@ export async function getAgentHome(req, res) {
   ])
 
 
-  const held = Math.max(sumBy(windowRows, 'D') - sumBy(windowRows, 'W'), 0)
+  const windowTotals = windowAgg[0] ?? { deposits: 0, withdrawals: 0, count: 0, oldest: null }
+  const held = Math.max(num(windowTotals.deposits) - num(windowTotals.withdrawals), 0)
   const limit = num(agent.cash_holding_limit)
-  const oldest = windowRows.reduce((min, row) => Math.min(min, new Date(row.collect_date).getTime()), now)
-  const dayNumber = windowRows.length ? Math.min(Math.floor((now - oldest) / DAY_MS) + 1, holdingDays) : 1
+  const oldest = windowTotals.oldest ? Math.min(new Date(windowTotals.oldest).getTime(), now) : now
+  const dayNumber = windowTotals.count ? Math.min(Math.floor((now - oldest) / DAY_MS) + 1, holdingDays) : 1
 
   const collected = sumBy(todayRows, 'D')
   const payouts = sumBy(todayRows, 'W')
