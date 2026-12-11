@@ -1301,9 +1301,6 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                                 <span className={`agent-mode-badge ${item.mode === 'T' ? 'mode-transfer' : 'mode-cash'}`}>
                                   {item.mode === 'T' ? 'Transfer' : 'Cash'}
                                 </span>
-                                <span className="agent-vendor-meta">
-                                  {item.receiptNo ? `Slip #${item.receiptNo}` : '—'}
-                                </span>
                               </div>
                             </div>
                           </div>
