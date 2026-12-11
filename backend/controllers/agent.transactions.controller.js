@@ -210,7 +210,7 @@ async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enro
       return { transaction: replay, openingBal, newBalance, idempotentHit: true }
     }
   }
-  const transaction = await Transaction.create({ ...txPayload, receipt_no: makeReceiptNo() }, { session })
+  const [transaction] = await Transaction.create([{ ...txPayload, receipt_no: makeReceiptNo() }], { session })
 
   return { transaction, openingBal, newBalance, idempotentHit: false }
 }

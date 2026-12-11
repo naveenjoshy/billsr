@@ -168,10 +168,10 @@ describe('createAgentTransaction withdrawal limit check', () => {
   it('allows a withdrawal within balance and records the reduced balance', async () => {
     stubActiveContext({ lastBalance: 500 })
     const txId = new mongoose.Types.ObjectId()
-    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async (payload) => ({
+    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async ([payload]) => [{
       _id: txId,
       ...payload,
-    }))
+    }])
     jest.spyOn(Transaction, 'findById').mockImplementation(() =>
       makeChainableQuery({
         _id: txId,
@@ -195,7 +195,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
 
     assert.equal(res.statusCode, 201)
     assert.equal(createMock.mock.calls.length, 1)
-    const createdPayload = createMock.mock.calls[0][0]
+    const createdPayload = createMock.mock.calls[0][0][0]
     assert.deepEqual(createdPayload.balance_snapshot, { opening_bal: 500, new_balance: 300 })
     assert.equal(res.body.transaction.newBalance, 300)
   })
@@ -240,10 +240,10 @@ describe('createAgentTransaction withdrawal limit check', () => {
     stubActiveContext({ lastBalance: 500 })
     const txId = new mongoose.Types.ObjectId()
     const backdated = new Date(Date.now() - 12 * 60 * 60 * 1000)
-    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async (payload) => ({
+    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async ([payload]) => [{
       _id: txId,
       ...payload,
-    }))
+    }])
     jest.spyOn(Transaction, 'findById').mockImplementation(() =>
       makeChainableQuery({
         _id: txId,
@@ -273,7 +273,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
 
     assert.equal(res.statusCode, 201)
     assert.equal(createMock.mock.calls.length, 1)
-    assert.equal(createMock.mock.calls[0][0].collect_date.getTime(), backdated.getTime())
+    assert.equal(createMock.mock.calls[0][0][0].collect_date.getTime(), backdated.getTime())
   })
 
   it('rejects a backdated entry older than the latest entry so the running balance stays correct', async () => {
@@ -483,10 +483,10 @@ describe('createAgentTransaction withdrawal limit check', () => {
     jest.spyOn(Handover, 'findOne').mockImplementation(() =>
       makeChainableQuery({ confirmed_at: earlierToday }))
     const txId = new mongoose.Types.ObjectId()
-    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async (payload) => ({
+    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async ([payload]) => [{
       _id: txId,
       ...payload,
-    }))
+    }])
     jest.spyOn(Transaction, 'findById').mockImplementation(() =>
       makeChainableQuery({
         _id: txId,
@@ -753,7 +753,7 @@ describe('cancelTransaction handover guard', () => {
       makeChainableQuery({ balance_snapshot: { new_balance: t2UpdatedBalance } }),
     )
     const t3Id = new mongoose.Types.ObjectId()
-    const createTxMock = jest.spyOn(Transaction, 'create').mockImplementation(async (payload) => ({ _id: t3Id, ...payload }))
+    const createTxMock = jest.spyOn(Transaction, 'create').mockImplementation(async ([payload]) => [{ _id: t3Id, ...payload }])
     jest.spyOn(Transaction, 'findById').mockImplementation(() =>
       makeChainableQuery({
         _id: t3Id,
@@ -773,7 +773,7 @@ describe('cancelTransaction handover guard', () => {
       nextTxRes,
     )
     assert.equal(nextTxRes.statusCode, 201)
-    assert.deepEqual(createTxMock.mock.calls[0][0].balance_snapshot, { opening_bal: 50, new_balance: 75 })
+    assert.deepEqual(createTxMock.mock.calls[0][0][0].balance_snapshot, { opening_bal: 50, new_balance: 75 })
   })
 })
 
