@@ -206,13 +206,15 @@ export async function approveCustomerUpdate(req, res) {
           }
         }
 
+        // One query for all dropped schemes, instead of one per scheme.
+        const droppedSchemeIds = currentSchemes.map((cs) => String(cs.scheme_id)).filter((sId) => !targetSchemeIdSet.has(sId))
+        const droppedWithTx = new Set(
+          (await Transaction.distinct('scheme_id', { customer_id: customer._id, scheme_id: { $in: droppedSchemeIds } })).map(String),
+        )
         for (const cs of currentSchemes) {
           const sId = String(cs.scheme_id)
-          if (!targetSchemeIdSet.has(sId)) {
-            const hasTx = await Transaction.exists({ customer_id: customer._id, scheme_id: sId })
-            if (!hasTx) {
-              await CustomerScheme.deleteOne({ _id: cs._id })
-            }
+          if (!targetSchemeIdSet.has(sId) && !droppedWithTx.has(sId)) {
+            await CustomerScheme.deleteOne({ _id: cs._id })
           }
         }
       }
