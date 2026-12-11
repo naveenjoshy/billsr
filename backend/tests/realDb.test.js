@@ -29,7 +29,7 @@ describe('against a real MongoDB replica set', () => {
       { ...base, agent_id: a1, transact_type: 'D', transact_amt: 900, collect_date: new Date(now - 600e3), handover_status: 'handed_over' },
       { ...base, agent_id: a1, transact_type: 'D', transact_amt: 900, collect_date: new Date(now - 600e3), transact_mode: 'T' },
       { ...base, agent_id: a2, transact_type: 'D', transact_amt: 50, collect_date: new Date(now - 2 * DAY_MS) },
-    ])
+    ].map((row, i) => ({ ...row, receipt_no: `TEST-${bankId}-${i}` })))
 
     const net = await netCashByAgent(bankId, [
       { _id: a1, cash_holding_days: 1 },
