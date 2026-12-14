@@ -20,6 +20,8 @@ const getClient = () => {
   if (!client) {
     client = new S3Client({
       region: process.env.AWS_REGION,
+      // Set AWS_ENDPOINT for S3-compatible storage such as Cloudflare R2; unset means AWS.
+      endpoint: process.env.AWS_ENDPOINT || undefined,
       credentials: {
         accessKeyId: process.env.AWS_ACCESS_KEY_ID,
         secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
