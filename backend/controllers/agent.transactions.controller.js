@@ -1,4 +1,3 @@
-import crypto from 'crypto'
 import mongoose from 'mongoose'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
@@ -10,18 +9,24 @@ import { Transaction } from '../models/Transaction.js'
 import { roundMoney, startsNewCycle } from '../utils/schemeOpening.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { emitToBank, emitToAgent } from '../realtime/socket.js'
-import { DAY_MS, num } from './bank.common.js'
-import { istDayKey } from '../utils/istDay.js'
+import { DAY_MS, effectiveStatus, num } from './bank.common.js'
+import { buildReceiptNo, nextReceiptSequence } from '../utils/receipt.js'
 
 // The customer's own monthly target for the scheme, falling back to the scheme default.
+// Receipt-only data: a failed read is logged and leaves the target off the receipt, without failing the saved transaction.
 async function findMonthlyTarget(populated) {
-  const customerId = populated.customer_id?._id
-  const schemeId = populated.scheme_id?._id
-  const cs = customerId && schemeId
-    ? await CustomerScheme.findOne({ customer_id: customerId, scheme_id: schemeId }).select('monthly_target').lean()
-    : null
-  const raw = cs?.monthly_target ?? populated.scheme_id?.default_monthly_target
-  return raw != null ? num(raw) : null
+  try {
+    const customerId = populated.customer_id?._id
+    const schemeId = populated.scheme_id?._id
+    const cs = customerId && schemeId
+      ? await CustomerScheme.findOne({ customer_id: customerId, scheme_id: schemeId }).select('monthly_target').lean()
+      : null
+    const raw = cs?.monthly_target ?? populated.scheme_id?.default_monthly_target
+    return raw != null ? num(raw) : null
+  } catch (err) {
+    console.error('Monthly target lookup failed:', err)
+    return null
+  }
 }
 
 function formatAgentTransactionResponse(populated, overrides = {}) {
@@ -105,7 +110,7 @@ async function resolveTransactionTime(agent, rawClientTime, now) {
 // Bank approval status. Old records may have no status, so read it the way the bank screens do.
 // Returns the message to show when the customer cannot take entries, or null.
 function customerBlockMessage(customer) {
-  const status = customer.status ?? (customer.is_approved !== false ? 'A' : 'P')
+  const status = effectiveStatus(customer)
   if (status === 'A') return null
   if (status === 'P' || customer.is_approved === false) {
     return `Customer "${customer.name}" enrollment is pending bank approval. Transactions are enabled once approved by the bank.`
@@ -196,7 +201,9 @@ async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enro
     type === 'D'
       ? roundMoney(openingBal + transactAmount)
       : Math.max(roundMoney(openingBal - transactAmount), 0)
-  const makeReceiptNo = () => `REC-${istDayKey(txTime).slice(0, 4)}-${crypto.randomBytes(8).toString('hex').toUpperCase()}`
+  if (!agent.receipt_code) {
+    throw new Error(`Agent ${agent._id} has no receipt code. Run scripts/backfillAgentReceiptCodes.js.`)
+  }
   const txPayload = {
     bank_id: agent.bank_id,
     customer_id: customerId,
@@ -224,7 +231,8 @@ async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enro
       return { transaction: replay, openingBal, newBalance, idempotentHit: true }
     }
   }
-  const [transaction] = await Transaction.create([{ ...txPayload, receipt_no: makeReceiptNo() }], { session })
+  const receiptNo = buildReceiptNo({ txTime, agentCode: agent.receipt_code, seq: await nextReceiptSequence(session) })
+  const [transaction] = await Transaction.create([{ ...txPayload, receipt_no: receiptNo }], { session })
 
   return { transaction, openingBal, newBalance, idempotentHit: false }
 }

@@ -7,7 +7,7 @@ import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
 import { deletePhotoIfReplaced, isPhotoKeyOrEmpty } from '../utils/s3.js'
-import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
+import { sendIfLockBusy, withLeases, withTxLock } from '../utils/txLock.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { DEFAULT_MONTHLY_TARGET, findOwnBank } from './bank.common.js'
 
@@ -21,8 +21,11 @@ export async function updateBankCustomer(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.BANK.INVALID_ID })
     }
 
-    return await withTxLock(`pending_${id}`, async () => {
-      const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
+    // Hold each enrolled scheme's posting lock, so no agent can post to a scheme while we check and drop it.
+    const schemeKeys = (await CustomerScheme.find({ customer_id: id }).select('scheme_id').lean())
+      .map((cs) => `${id}_${cs.scheme_id}`)
+    const afterCommit = await withLeases(schemeKeys, () => withTxLock(`pending_${id}`, async (session) => {
+      const customer = await Customer.findOne({ _id: id, bank_id: bank._id }).session(session)
       if (!customer) {
         return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
       }
@@ -107,7 +110,7 @@ export async function updateBankCustomer(req, res) {
 
       // Agent Reallocation if agentId is passed
       if (agentId && mongoose.isValidObjectId(agentId) && String(agentId) !== String(customer.agent_id)) {
-        const targetAgent = await Agent.findOne({ _id: agentId, bank_id: bank._id }).lean()
+        const targetAgent = await Agent.findOne({ _id: agentId, bank_id: bank._id }).session(session).lean()
         if (targetAgent) {
           customer.agent_id = targetAgent._id
         }
@@ -115,7 +118,7 @@ export async function updateBankCustomer(req, res) {
 
       // Sync Customer Schemes with individual monthly targets
       if (Array.isArray(enrolledSchemeIds) && enrolledSchemeIds.length > 0) {
-        const currentSchemes = await CustomerScheme.find({ customer_id: customer._id })
+        const currentSchemes = await CustomerScheme.find({ customer_id: customer._id }).session(session)
         const currentSchemeMap = new Map(currentSchemes.map((cs) => [String(cs.scheme_id), cs]))
         const targetSchemeIdSet = new Set(enrolledSchemeIds.map(String))
         const targetsMap = schemeTargets || {}
@@ -126,7 +129,7 @@ export async function updateBankCustomer(req, res) {
             : DEFAULT_MONTHLY_TARGET
 
           if (!currentSchemeMap.has(targetId) && mongoose.isValidObjectId(targetId)) {
-            await CustomerScheme.create({
+            await CustomerScheme.create([{
               customer_id: customer._id,
               scheme_id: targetId,
               scheme_opening_amount: 0,
@@ -136,7 +139,7 @@ export async function updateBankCustomer(req, res) {
                 created_by: req.auth.sub,
                 modified_by: req.auth.sub,
               },
-            })
+            }], { session })
           } else if (currentSchemeMap.has(targetId)) {
             const existingCs = currentSchemeMap.get(targetId)
             if (targetsMap[targetId] != null && !isNaN(Number(targetsMap[targetId]))) {
@@ -144,7 +147,7 @@ export async function updateBankCustomer(req, res) {
               if (!existingCs.audit_trail) existingCs.audit_trail = {}
               existingCs.audit_trail.modified_at = new Date()
               existingCs.audit_trail.modified_by = req.auth.sub
-              await existingCs.save()
+              await existingCs.save({ session })
             }
           }
         }
@@ -152,12 +155,12 @@ export async function updateBankCustomer(req, res) {
         // One query for all dropped schemes, instead of one per scheme.
         const droppedSchemeIds = currentSchemes.map((cs) => String(cs.scheme_id)).filter((sId) => !targetSchemeIdSet.has(sId))
         const droppedWithTx = new Set(
-          (await Transaction.distinct('scheme_id', { customer_id: customer._id, scheme_id: { $in: droppedSchemeIds } })).map(String),
+          (await Transaction.distinct('scheme_id', { customer_id: customer._id, scheme_id: { $in: droppedSchemeIds } }).session(session)).map(String),
         )
         for (const cs of currentSchemes) {
           const sId = String(cs.scheme_id)
           if (!targetSchemeIdSet.has(sId) && !droppedWithTx.has(sId)) {
-            await CustomerScheme.deleteOne({ _id: cs._id })
+            await CustomerScheme.deleteOne({ _id: cs._id }, { session })
           }
         }
       }
@@ -168,9 +171,9 @@ export async function updateBankCustomer(req, res) {
       customer.approval_status = 'APPROVED'
       customer.audit_trail.modified_at = new Date()
       customer.audit_trail.modified_by = req.auth.sub
-      await customer.save()
+      await customer.save({ session })
 
-      await AuditLog.create({
+      await AuditLog.create([{
         bank_id: bank._id,
         collection_name: 'customers',
         document_id: customer._id,
@@ -189,17 +192,20 @@ export async function updateBankCustomer(req, res) {
           enrolledSchemeIds,
         },
         updated_by: req.auth.sub,
-      })
+      }], { session })
 
-      void Promise.all([
-        deletePhotoIfReplaced('customer_photo', oldDetails.customer_photo_url, customer.customer_photo_url),
-        deletePhotoIfReplaced('shop_photo', oldDetails.shop_photo_url, customer.shop_photo_url),
-        deletePhotoIfReplaced('customer_photo', pendingBeforeDirect?.customer_photo_url, customer.customer_photo_url),
-        deletePhotoIfReplaced('shop_photo', pendingBeforeDirect?.shop_photo_url, customer.shop_photo_url),
-      ])
-
-      res.json({ message: 'Customer details updated successfully.', customer })
-    })
+      // Reply and delete old photos only after the transaction commits.
+      return () => {
+        void Promise.all([
+          deletePhotoIfReplaced('customer_photo', oldDetails.customer_photo_url, customer.customer_photo_url),
+          deletePhotoIfReplaced('shop_photo', oldDetails.shop_photo_url, customer.shop_photo_url),
+          deletePhotoIfReplaced('customer_photo', pendingBeforeDirect?.customer_photo_url, customer.customer_photo_url),
+          deletePhotoIfReplaced('shop_photo', pendingBeforeDirect?.shop_photo_url, customer.shop_photo_url),
+        ])
+        res.json({ message: 'Customer details updated successfully.', customer })
+      }
+    }))
+    if (typeof afterCommit === 'function') afterCommit()
   } catch (error) {
     if (sendIfLockBusy(error, res)) return
     if (sendIfDuplicateAccount(error, res)) return

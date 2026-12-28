@@ -97,6 +97,20 @@ describe('agent edits wait for bank approval', () => {
     assert.equal(customer.pending_update.name, 'Waiting Name')
   })
 
+  it('refuses an edit while the customer enrollment is still pending bank approval', async () => {
+    const customer = setupCustomer(null)
+    customer.status = 'P'
+    customer.approval_status = 'PENDING_ENROLLMENT'
+    const res = createMockRes()
+
+    await updateAgentCustomer({ auth: { sub: 'agent-user' }, params: { id: String(customer._id) }, body: { name: 'Early Edit' } }, res)
+
+    assert.equal(res.statusCode, 409)
+    assert.match(res.body.message, /waiting for bank approval/)
+    assert.equal(customer.save.mock.calls.length, 0)
+    assert.equal(customer.pending_update, null)
+  })
+
   it('accepts an edit once the bank has approved the earlier one', async () => {
     const customer = setupCustomer(null)
     const res = createMockRes()
@@ -106,5 +120,29 @@ describe('agent edits wait for bank approval', () => {
     assert.equal(res.statusCode, 200)
     assert.equal(customer.save.mock.calls.length, 1)
     assert.equal(customer.pending_update.name, 'Second Name')
+  })
+})
+
+describe('getAgentCustomersList approval flag', () => {
+  afterEach(() => jest.restoreAllMocks())
+
+  it('marks a legacy customer with no status or is_approved as approved, and a pending one as not', async () => {
+    const agentId = new mongoose.Types.ObjectId()
+    const bankId = new mongoose.Types.ObjectId()
+    jest.spyOn(Agent, 'findOne').mockImplementation(() => chain({ _id: agentId, bank_id: bankId, user_id: 'u1' }))
+    jest.spyOn(Customer, 'find').mockImplementation(() => chain([
+      { _id: new mongoose.Types.ObjectId(), name: 'Legacy' },
+      { _id: new mongoose.Types.ObjectId(), name: 'Pending', status: 'P' },
+    ]))
+    jest.spyOn(Scheme, 'find').mockImplementation(() => chain([]))
+    jest.spyOn(CustomerScheme, 'find').mockImplementation(() => ({ populate: () => chain([]) }))
+    jest.spyOn(Transaction, 'find').mockImplementation(() => chain([]))
+    jest.spyOn(Transaction, 'aggregate').mockImplementation(async () => [])
+
+    const res = createMockRes()
+    await getAgentCustomersList({ auth: { sub: 'u1' } }, res)
+
+    const approval = Object.fromEntries(res.body.customers.map((c) => [c.name, c.isApproved]))
+    assert.deepEqual(approval, { Legacy: true, Pending: false })
   })
 })

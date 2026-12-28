@@ -8,7 +8,7 @@ import { Transaction } from '../models/Transaction.js'
 import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl } from '../utils/s3.js'
 import { escapeRegex } from '../utils/regex.js'
-import { DEFAULT_MONTHLY_TARGET, findOwnBank } from './bank.common.js'
+import { DEFAULT_MONTHLY_TARGET, effectiveStatus, findOwnBank } from './bank.common.js'
 
 export async function getPendingCustomerApprovalsCount(req, res) {
   try {
@@ -216,7 +216,7 @@ async function buildCustomerDirectoryRow(c, { schemeGroup, schemeBalMap, txStats
   const stats = txStatsMap.get(cid) || { totalDeposits: 0, totalWithdrawals: 0, txCount: 0, lastTxDate: null }
 
   // Formulate effective status and approval status
-  const effStatus = c.status || (c.is_approved !== false ? 'A' : 'P')
+  const effStatus = effectiveStatus(c)
   const effApproval = c.pending_update != null
     ? 'PENDING_UPDATE'
     : effStatus === 'A'
@@ -243,7 +243,7 @@ async function buildCustomerDirectoryRow(c, { schemeGroup, schemeBalMap, txStats
     type: c.type ?? null,
     status: effStatus,
     approvalStatus: effApproval,
-    isApproved: effStatus === 'A' || (c.is_approved === true && effStatus !== 'P' && effStatus !== 'I' && effStatus !== 'R'),
+    isApproved: effStatus === 'A',
     pendingUpdate: c.pending_update || null,
     customerPhotoUrl: await getPhotoUrl('customer_photo', c.customer_photo_url),
     shopPhotoUrl: await getPhotoUrl('shop_photo', c.shop_photo_url),

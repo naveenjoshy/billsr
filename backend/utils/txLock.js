@@ -68,6 +68,17 @@ async function runInLeaseTransaction(key, owner, leaseMs, fn) {
   }
 }
 
+// Keeps the given leases alive: renews every key from getKeys() on a timer. Returns a function that stops it.
+function renewLeases(getKeys, owner, leaseMs) {
+  const timer = setInterval(() => {
+    for (const key of getKeys()) {
+      TxLock.updateOne({ _id: key, owner }, { $set: { expires_at: new Date(Date.now() + leaseMs) } }).catch(() => null)
+    }
+  }, Math.max(Math.floor(leaseMs / 2), 1000))
+  if (typeof timer.unref === 'function') timer.unref()
+  return () => clearInterval(timer)
+}
+
 /**
  * Serializes balance read-check-write across backend processes using an atomic MongoDB lease
  * (with TTL crash recovery) plus an in-process queue. fn runs inside a MongoDB transaction and
@@ -115,7 +126,7 @@ export async function withTxLock(
     const remainingWaitMs = Math.max(deadline - Date.now(), 0)
     const owner = crypto.randomBytes(16).toString('hex')
     let acquired = false
-    let renewTimer = null
+    let stopRenewal = null
 
     try {
       await acquireDistributedLock(key, owner, {
@@ -124,17 +135,10 @@ export async function withTxLock(
         retryDelayMs,
       })
       acquired = true
-      const renewEveryMs = Math.max(Math.floor(leaseMs / 2), 1000)
-      renewTimer = setInterval(() => {
-        TxLock.updateOne(
-          { _id: key, owner },
-          { $set: { expires_at: new Date(Date.now() + leaseMs) } },
-        ).catch(() => null)
-      }, renewEveryMs)
-      if (typeof renewTimer.unref === 'function') renewTimer.unref()
+      stopRenewal = renewLeases(() => [key], owner, leaseMs)
       return await runInLeaseTransaction(key, owner, leaseMs, fn)
     } finally {
-      if (renewTimer) clearInterval(renewTimer)
+      if (stopRenewal) stopRenewal()
       if (acquired) {
         await TxLock.deleteOne({ _id: key, owner }).catch(() => null)
       }
@@ -144,6 +148,34 @@ export async function withTxLock(
     if (localLocks.get(key) === queued) {
       localLocks.delete(key)
     }
+  }
+}
+
+// Holds the distributed leases for several keys (no transaction) while fn runs, so other writers
+// on those keys wait. Keys are taken in sorted order so two callers cannot wait on each other.
+// Held leases are renewed while later keys are awaited and while fn runs, and all waits share one deadline.
+// Before fn runs, every lease is confirmed still ours; if one was lost, this throws LOCK_TIMEOUT.
+// shortcut: the lease is checked only before fn, not at commit; a database stall over leaseMs during fn can let a posting run, upgrade to a commit-time check if stalls get that long.
+export async function withLeases(keys, fn, { leaseMs = DEFAULT_LEASE_MS, waitTimeoutMs = DEFAULT_WAIT_TIMEOUT_MS, retryDelayMs = DEFAULT_RETRY_DELAY_MS } = {}) {
+  const owner = crypto.randomBytes(16).toString('hex')
+  const deadline = Date.now() + waitTimeoutMs
+  const held = []
+  const stopRenewal = renewLeases(() => held, owner, leaseMs)
+  try {
+    for (const key of [...new Set(keys)].sort()) {
+      await acquireDistributedLock(key, owner, { leaseMs, waitTimeoutMs: Math.max(deadline - Date.now(), 0), retryDelayMs })
+      held.push(key)
+    }
+    const confirmed = await Promise.all(held.map((key) => TxLock.updateOne({ _id: key, owner }, { $set: { expires_at: new Date(Date.now() + leaseMs) } })))
+    if (confirmed.some((r) => r.matchedCount === 0)) {
+      const err = new Error('Transaction lock was lost before the work ran')
+      err.code = LOCK_TIMEOUT
+      throw err
+    }
+    return await fn()
+  } finally {
+    stopRenewal()
+    await Promise.all(held.map((key) => TxLock.deleteOne({ _id: key, owner }).catch(() => null)))
   }
 }
 

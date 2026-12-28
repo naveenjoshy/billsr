@@ -25,6 +25,8 @@ const passwordResetLimiter = rateLimit({
 export const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
+  // Count only failed logins, so many agents behind one office or carrier address can still log in.
+  skipSuccessfulRequests: true,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { message: 'Too many login attempts. Please try again later.' },

@@ -10,7 +10,7 @@ import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl } from '../utils/s3.js'
-import { DAY_MS, num, sumBy } from './bank.common.js'
+import { DAY_MS, effectiveStatus, num, sumBy } from './bank.common.js'
 import { toRouteView } from './agent.route.controller.js'
 import { istDayBounds, istDayKey, istDayStart } from '../utils/istDay.js'
 
@@ -171,7 +171,7 @@ function buildCustomerView(c, { custSchemeGroup, custSchemeBalanceMap, custBalan
     enrolledSchemes: enrolledSchemes.length > 0 ? enrolledSchemes : (primaryScheme ? [primaryScheme] : []),
     status: c.status || 'A',
     approvalStatus: c.pending_update != null ? 'PENDING_UPDATE' : (c.approval_status || 'APPROVED'),
-    isApproved: c.status === 'A' || (c.is_approved === true && c.status !== 'P' && c.status !== 'I' && c.status !== 'R'),
+    isApproved: effectiveStatus(c) === 'A',
   }
 }
 
@@ -196,7 +196,7 @@ export async function getAgentHome(req, res) {
     agentRoutes,
   ] = await Promise.all([
     User.findById(req.auth.sub).select('userID name').lean(),
-    Bank.findById(agent.bank_id).select('bank_name').lean(),
+    Bank.findById(agent.bank_id).select('bank_name phone').lean(),
     Transaction.aggregate([
       {
         $match: {
@@ -300,6 +300,7 @@ export async function getAgentHome(req, res) {
       phone: agent.phone_no ?? '',
       photoUrl: await getPhotoUrl('agent_photo', agent.agent_photo_url),
       bankName: bank?.bank_name ?? '',
+      bankPhone: bank?.phone ?? '',
       last_handover_date: agent.last_handover_date ?? null,
     },
     cashHold: {

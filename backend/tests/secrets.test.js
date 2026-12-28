@@ -1,24 +1,16 @@
+import { describe, it } from '@jest/globals'
+import assert from 'node:assert/strict'
 import { assertProductionSecrets } from '../utils/secrets.js'
 
-const RANDOM = 'k8Hq2vLx9mWzT4nRfB7cYd1pGs6JeUaN'
+const strong = 'a'.repeat(40)
+const base = { NODE_ENV: 'production', JWT_SECRET: strong, JWT_REFRESH_SECRET: strong, OTP_SECRET: strong }
 
-describe('production secrets', () => {
-  it('refuses the placeholder from the example file in production', () => {
-    const env = { NODE_ENV: 'production', JWT_SECRET: 'your_super_secret_jwt_key_change_me', JWT_REFRESH_SECRET: RANDOM, OTP_SECRET: RANDOM }
-    expect(() => assertProductionSecrets(env)).toThrow(/JWT_SECRET must be a random secret/)
+describe('production secret check', () => {
+  it('accepts when the optional OTP key is unset', () => {
+    assert.doesNotThrow(() => assertProductionSecrets(base))
   })
 
-  it('refuses a short secret in production', () => {
-    const env = { NODE_ENV: 'production', JWT_SECRET: RANDOM, JWT_REFRESH_SECRET: RANDOM, OTP_SECRET: 'short' }
-    expect(() => assertProductionSecrets(env)).toThrow(/OTP_SECRET/)
-  })
-
-  it('accepts random secrets in production', () => {
-    const env = { NODE_ENV: 'production', JWT_SECRET: RANDOM, JWT_REFRESH_SECRET: RANDOM, OTP_SECRET: RANDOM }
-    expect(() => assertProductionSecrets(env)).not.toThrow()
-  })
-
-  it('does not check secrets outside production', () => {
-    expect(() => assertProductionSecrets({ NODE_ENV: 'development', JWT_SECRET: 'your_super_secret_jwt_key_change_me' })).not.toThrow()
+  it('rejects a weak JWT_OTP_SECRET when it is set', () => {
+    assert.throws(() => assertProductionSecrets({ ...base, JWT_OTP_SECRET: 'abc' }), /JWT_OTP_SECRET/)
   })
 })

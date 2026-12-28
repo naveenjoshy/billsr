@@ -16,6 +16,7 @@ import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../u
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
 import { emitToBank } from '../realtime/socket.js'
 import { istDayKey, istDayStart } from '../utils/istDay.js'
+import { effectiveStatus } from './bank.common.js'
 
 export async function onboardCustomer(req, res) {
   const agent = await Agent.findOne({ user_id: req.auth.sub })
@@ -258,6 +259,10 @@ export async function updateAgentCustomer(req, res) {
       }
       if (customer.pending_update) {
         return res.status(HTTP_STATUS.CONFLICT).json({ message: 'A change to this customer is already waiting for bank approval.' })
+      }
+      // Same status rule as the posting gate: an enrollment the bank has not approved cannot be edited yet.
+      if (effectiveStatus(customer) === 'P') {
+        return res.status(HTTP_STATUS.CONFLICT).json({ message: 'This customer is waiting for bank approval. You can edit it once the bank approves.' })
       }
 
       const agentUser = await User.findById(req.auth.sub).select('name userID').lean()
@@ -512,7 +517,7 @@ export async function getAgentCustomersList(req, res) {
         schemeTargets: Object.fromEntries(enrolledSchemes.map((s) => [s.schemeId, s.monthlyTarget])),
         status: c.status || 'A',
         approvalStatus: c.pending_update != null ? 'PENDING_UPDATE' : (c.approval_status || 'APPROVED'),
-        isApproved: c.status === 'A' || (c.is_approved === true && c.status !== 'P' && c.status !== 'I' && c.status !== 'R'),
+        isApproved: effectiveStatus(c) === 'A',
         pendingUpdate: c.pending_update || null,
         customerPhotoUrl: await getPhotoUrl('customer_photo', c.customer_photo_url),
         shopPhotoUrl: await getPhotoUrl('shop_photo', c.shop_photo_url),

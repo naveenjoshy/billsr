@@ -102,3 +102,6 @@ export function licenseState(bank) {
 
 // Monthly target used when a customer's scheme has no individual target set.
 export const DEFAULT_MONTHLY_TARGET = 15000
+
+// Bank approval status of a customer. Old records may have no status, so fall back to is_approved.
+export const effectiveStatus = (customer) => customer.status || (customer.is_approved !== false ? 'A' : 'P')

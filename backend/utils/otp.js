@@ -10,6 +10,9 @@ export const OTP_PURPOSES = [
   'password_reset',
 ]
 export const OTP_MAX_ATTEMPTS = 5
+
+// Own key, so an email-verification token can never pass as a login token.
+const otpTokenSecret = () => process.env.JWT_OTP_SECRET || `${process.env.JWT_SECRET}_otp`
 export const OTP_RESEND_COOLDOWN_SECONDS = 30
 
 export function getOtpTtlSeconds() {
@@ -52,7 +55,7 @@ export function issueEmailVerificationToken({ email, purpose, requestedBy }) {
       purpose,
       sub: String(requestedBy),
     },
-    process.env.JWT_SECRET,
+    otpTokenSecret(),
     { expiresIn: '15m' },
   )
 }
@@ -60,7 +63,7 @@ export function issueEmailVerificationToken({ email, purpose, requestedBy }) {
 export function verifyEmailVerificationToken(token, { email, purpose, requestedBy }) {
   if (typeof token !== 'string' || !token.trim()) return false
   try {
-    const payload = jwt.verify(token, process.env.JWT_SECRET)
+    const payload = jwt.verify(token, otpTokenSecret())
     return (
       payload?.type === 'email_otp_verified' &&
       payload?.target === normalizeEmail(email) &&

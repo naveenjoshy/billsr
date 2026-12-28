@@ -378,6 +378,8 @@ export default function AgentTransactionPage({
       const offlineTx = {
         _id: `offline-${queued.clientTxId}`,
         receiptNo: `OFFLINE-${queued.clientTxId.slice(0, 8).toUpperCase()}`,
+        agentPhone: agentData?.agent?.phone || '',
+        bankPhone: agentData?.agent?.bankPhone || '',
         clientTxId: queued.clientTxId,
         customer: currentCustomer.name || currentCustomer.shopName || null,
         shopName: currentCustomer.shopName || '',

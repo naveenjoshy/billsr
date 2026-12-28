@@ -7,6 +7,7 @@ import { Customer } from '../models/Customer.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { toLatLng } from '../utils/geo.js'
+import { isAgentCodeClash, randomAgentCode } from '../utils/receipt.js'
 import { deletePhotoIfReplaced, getPhotoUrl } from '../utils/s3.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
 import { APPROACH_THRESHOLD, DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, money, netCashByAgent, num } from './bank.common.js'
@@ -754,13 +755,22 @@ export async function createAgent(req, res) {
       role: 'Agent',
     })
 
-    const agent = await Agent.create({
-      ...agentInput,
-      user_id: user._id,
-      bank_id: bank._id,
-      password_reset_flag: true,
-      audit_trail: { created_by: actor, modified_by: actor },
-    })
+    // The receipt code must be unique within the bank; on a clash with another agent, draw again.
+    let agent
+    for (let attempt = 1; !agent; attempt++) {
+      try {
+        agent = await Agent.create({
+          ...agentInput,
+          user_id: user._id,
+          bank_id: bank._id,
+          receipt_code: randomAgentCode(),
+          password_reset_flag: true,
+          audit_trail: { created_by: actor, modified_by: actor },
+        })
+      } catch (err) {
+        if (!isAgentCodeClash(err) || attempt >= 10) throw err
+      }
+    }
 
     await AuditLog.create({
       bank_id: bank._id,

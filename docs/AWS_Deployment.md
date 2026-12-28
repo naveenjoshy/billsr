@@ -264,6 +264,8 @@ cd /var/www/billsr
 git pull
 npm --prefix frontend ci && npm --prefix frontend run build
 npm --prefix backend ci --omit=dev
+# One-time after the receipt-number change: gives existing agents a receipt code. Run it before the restart.
+node backend/scripts/backfillAgentReceiptCodes.js
 pm2 restart billsr-api
 ```
 

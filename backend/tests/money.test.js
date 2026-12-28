@@ -14,6 +14,7 @@ import { Customer } from '../models/Customer.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Handover } from '../models/Handover.js'
 import { Scheme } from '../models/Scheme.js'
+import { ReceiptCounter } from '../models/ReceiptCounter.js'
 import { Transaction } from '../models/Transaction.js'
 import { TxLock } from '../models/TxLock.js'
 
@@ -85,7 +86,10 @@ describe('summarizeHandoverTransactions', () => {
 
 describe('createAgentTransaction withdrawal limit check', () => {
   beforeEach(() => stubDistributedTxLock())
-  afterEach(() => restoreDistributedTxLock())
+  afterEach(() => {
+    restoreDistributedTxLock()
+    jest.restoreAllMocks()
+  })
 
   const ids = {
     userId: new mongoose.Types.ObjectId().toString(),
@@ -100,7 +104,9 @@ describe('createAgentTransaction withdrawal limit check', () => {
       _id: ids.agentId,
       bank_id: ids.bankId,
       user_id: ids.userId,
+      receipt_code: 'ABC',
     }))
+    jest.spyOn(ReceiptCounter, 'findOneAndUpdate').mockImplementation(() => makeChainableQuery({ seq: 1 }))
     jest.spyOn(Customer, 'findOne').mockImplementation(async () => ({
       _id: ids.customerId,
       name: 'Test Customer',
@@ -302,6 +308,19 @@ describe('createAgentTransaction withdrawal limit check', () => {
     assert.equal(createMock.mock.calls.length, 0)
   })
 
+  it('refuses to post for an agent with no receipt code, without writing a transaction', async () => {
+    stubActiveContext({ lastBalance: 500 })
+    jest.spyOn(Agent, 'findOne').mockImplementation(async () => ({ _id: ids.agentId, bank_id: ids.bankId, user_id: ids.userId }))
+    const createMock = jest.spyOn(Transaction, 'create')
+
+    const req = {
+      auth: { sub: ids.userId },
+      body: { customerId: ids.customerId, schemeId: ids.schemeId, amount: 200, type: 'D', mode: 'C' },
+    }
+    await assert.rejects(createAgentTransaction(req, createMockRes()), /has no receipt code/)
+    assert.equal(createMock.mock.calls.length, 0)
+  })
+
   it('returns existing transaction idempotently when clientTxId was already recorded', async () => {
     stubActiveContext({ lastBalance: 500 })
     const existingId = new mongoose.Types.ObjectId()
@@ -326,6 +345,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
     const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async () => {
       throw new Error('Transaction.create should not be called on idempotent replay')
     })
+    const counterMock = jest.spyOn(ReceiptCounter, 'findOneAndUpdate')
 
     const req = {
       auth: { sub: ids.userId },
@@ -345,7 +365,82 @@ describe('createAgentTransaction withdrawal limit check', () => {
     assert.equal(res.body.idempotent, true)
     assert.equal(res.body.transaction.receiptNo, 'REC-2026-IDEM0001')
     assert.equal(res.body.transaction.newBalance, 500)
+    assert.equal(counterMock.mock.calls.length, 0, 'a replayed post must not use up a receipt number')
     assert.equal(createMock.mock.calls.length, 0)
+  })
+
+  it('returns agent phone, bank phone and the customer monthly target with the transaction', async () => {
+    stubActiveContext({ lastBalance: 500 })
+    jest.spyOn(Transaction, 'findOne').mockImplementation((query) => {
+      if (query?.client_tx_id === 'offline-tx-phones') {
+        return makeChainableQuery({
+          _id: new mongoose.Types.ObjectId(),
+          receipt_no: 'REC-2026-PHONE0001',
+          client_tx_id: 'offline-tx-phones',
+          customer_id: { _id: ids.customerId, name: 'Test Customer', shop_name: '', account_no: 'ACC-1', phone: '' },
+          scheme_id: { _id: ids.schemeId, scheme_name: 'Daily', receipt_config: null, default_monthly_target: 15000 },
+          agent_id: { phone_no: '+91 98765 43210' },
+          bank_id: { phone: '+91 80000 12345' },
+          transact_amt: 200,
+          transact_type: 'D',
+          transact_mode: 'C',
+          transaction_status: 'A',
+          balance_snapshot: { opening_bal: 300, new_balance: 500 },
+          collect_date: new Date(),
+        })
+      }
+      return makeChainableQuery(null)
+    })
+    jest.spyOn(CustomerScheme, 'findOne').mockImplementation(() => makeChainableQuery({ monthly_target: 12000 }))
+
+    const res = createMockRes()
+    await createAgentTransaction({
+      auth: { sub: ids.userId },
+      body: { customerId: ids.customerId, schemeId: ids.schemeId, amount: 200, type: 'D', mode: 'C', clientTxId: 'offline-tx-phones' },
+    }, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.body.transaction.agentPhone, '+91 98765 43210')
+    assert.equal(res.body.transaction.bankPhone, '+91 80000 12345')
+    assert.equal(res.body.transaction.monthlyTarget, 12000)
+  })
+
+  it('still records the response when the monthly target lookup fails', async () => {
+    stubActiveContext({ lastBalance: 500 })
+    jest.spyOn(Transaction, 'findOne').mockImplementation((query) => {
+      if (query?.client_tx_id === 'offline-tx-lookup-fail') {
+        return makeChainableQuery({
+          _id: new mongoose.Types.ObjectId(),
+          receipt_no: 'REC-2026-LOOKUP0001',
+          client_tx_id: 'offline-tx-lookup-fail',
+          customer_id: { _id: ids.customerId, name: 'Test Customer', shop_name: '', account_no: 'ACC-1', phone: '' },
+          scheme_id: { _id: ids.schemeId, scheme_name: 'Daily', receipt_config: null, default_monthly_target: 15000 },
+          transact_amt: 200,
+          transact_type: 'D',
+          transact_mode: 'C',
+          transaction_status: 'A',
+          balance_snapshot: { opening_bal: 300, new_balance: 500 },
+          collect_date: new Date(),
+        })
+      }
+      return makeChainableQuery(null)
+    })
+    jest.spyOn(CustomerScheme, 'findOne').mockImplementation(() => {
+      throw new Error('database read failed')
+    })
+    const logSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = createMockRes()
+    await createAgentTransaction({
+      auth: { sub: ids.userId },
+      body: { customerId: ids.customerId, schemeId: ids.schemeId, amount: 200, type: 'D', mode: 'C', clientTxId: 'offline-tx-lookup-fail' },
+    }, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.body.transaction.receiptNo, 'REC-2026-LOOKUP0001')
+    assert.equal(res.body.transaction.monthlyTarget, null)
+    assert.equal(logSpy.mock.calls.length, 1)
+    assert.equal(logSpy.mock.calls[0][0], 'Monthly target lookup failed:')
   })
 
   it('returns a saved offline entry as a replay even when its date is now too old to accept', async () => {
@@ -450,7 +545,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
     const handoverConfirmedAt = new Date(Date.now() - 60 * 1000)
     const entryTime = new Date(Date.now() - 5 * 60 * 1000)
     stubActiveContext({ lastBalance: 500 })
-    jest.spyOn(Agent, 'findOne').mockImplementation(async () => ({ _id: ids.agentId, bank_id: ids.bankId }))
+    jest.spyOn(Agent, 'findOne').mockImplementation(async () => ({ _id: ids.agentId, bank_id: ids.bankId, receipt_code: 'ABC' }))
     jest.spyOn(Agent, 'findById').mockImplementation(() => ({
       select: () => ({ lean: async () => ({ last_handover_date: new Date(new Date().setHours(23, 59, 59, 999)) }) }),
     }))
@@ -478,6 +573,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
     jest.spyOn(Agent, 'findOne').mockImplementation(async () => ({
       _id: ids.agentId,
       bank_id: ids.bankId,
+      receipt_code: 'ABC',
       last_handover_date: endOfToday,
     }))
     jest.spyOn(Handover, 'findOne').mockImplementation(() =>
@@ -531,6 +627,7 @@ describe('confirmHandover idempotent re-run', () => {
       _id: agentId,
       bank_id: new mongoose.Types.ObjectId(),
       user_id: userId,
+      receipt_code: 'ABC',
       last_handover_date: new Date('2026-01-03T23:59:59.999Z'),
       audit_trail: {},
       $session() {},
@@ -571,6 +668,7 @@ describe('confirmHandover idempotent re-run', () => {
       _id: agentId,
       bank_id: new mongoose.Types.ObjectId(),
       user_id: userId,
+      receipt_code: 'ABC',
       last_handover_date: new Date('2026-01-01T23:59:59.999Z'),
       audit_trail: {},
       $session() {},
@@ -628,6 +726,7 @@ describe('confirmHandover idempotent re-run', () => {
       _id: agentId,
       bank_id: new mongoose.Types.ObjectId(),
       user_id: userId,
+      receipt_code: 'ABC',
       last_handover_date: null,
       audit_trail: {},
       $session() {},
@@ -743,7 +842,8 @@ describe('cancelTransaction handover guard', () => {
 
     // Subsequent deposit starts from T2's recalculated balance (50), not the stale pre-cancel balance (150).
     const t2UpdatedBalance = ops[0].updateOne.update.$set['balance_snapshot.new_balance']
-    jest.spyOn(Agent, 'findOne').mockImplementation(async () => ({ _id: new mongoose.Types.ObjectId(), bank_id: bankId, user_id: userId }))
+    jest.spyOn(Agent, 'findOne').mockImplementation(async () => ({ _id: new mongoose.Types.ObjectId(), bank_id: bankId, user_id: userId, receipt_code: 'ABC' }))
+    jest.spyOn(ReceiptCounter, 'findOneAndUpdate').mockImplementation(() => makeChainableQuery({ seq: 2 }))
     jest.spyOn(Customer, 'findOne').mockImplementation(async () => ({ _id: customerId, name: 'Cust', status: 'A', is_approved: true }))
     jest.spyOn(CustomerScheme, 'find').mockImplementation(() =>
       makeChainableQuery([{ scheme_id: { _id: schemeId, scheme_name: 'Daily', permitted_operation: 'B' }, scheme_opening_amount: 0 }]))

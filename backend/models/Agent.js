@@ -9,6 +9,8 @@ const AgentSchema = new mongoose.Schema({
   agent_id_url: { type: String },
   agent_id_number: { type: String },
   agent_id_type: { type: String },
+  // Three-letter code printed in receipt numbers. Unique within a bank; never shown elsewhere.
+  receipt_code: { type: String, match: /^[A-Z]{3}$/ },
   password_reset_flag: { type: Boolean, default: true },
   last_password_change_date: { type: Date },
   // Deprecated: User.is_active is the source of truth for suspension; drop Agent.status after migration.
@@ -34,5 +36,9 @@ const AgentSchema = new mongoose.Schema({
 });
 
 AgentSchema.index({ bank_id: 1, status: 1 });
+AgentSchema.index(
+  { bank_id: 1, receipt_code: 1 },
+  { unique: true, partialFilterExpression: { receipt_code: { $exists: true } } },
+);
 
 export const Agent = mongoose.model('Agent', AgentSchema);

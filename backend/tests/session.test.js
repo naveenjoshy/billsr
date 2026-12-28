@@ -231,11 +231,13 @@ describe('session management', () => {
     assert.equal(deleteSessionsMock.mock.calls.length, 1)
   })
 
-  it('rate limits login attempts after 10 requests with 429', async () => {
-    const runLimiter = () =>
+  it('rate limits failed login attempts after 10 with 429, and does not count successful logins', async () => {
+    // statusCode is the reply the login would send; the limiter reads it when the response finishes.
+    const runLimiter = (statusCode) =>
       new Promise((resolve) => {
+        const listeners = {}
         const req = {
-          ip: '203.0.113.99',
+          ip: '203.0.113.123',
           headers: {},
           app: { get: () => false },
         }
@@ -244,19 +246,30 @@ describe('session management', () => {
           headers: {},
           body: null,
           setHeader(k, v) { this.headers[k] = v },
+          on(event, cb) { listeners[event] = cb },
+          once(event, cb) { listeners[event] = cb },
           status(code) { this.statusCode = code; return this },
           json(payload) { this.body = payload; resolve({ statusCode: this.statusCode, nextCalled: false, body: payload }); return this },
           send(payload) { this.body = payload; resolve({ statusCode: this.statusCode, nextCalled: false, body: payload }); return this },
         }
-        loginLimiter(req, res, () => resolve({ statusCode: 200, nextCalled: true }))
+        loginLimiter(req, res, async () => {
+          res.statusCode = statusCode
+          listeners.finish?.()
+          await new Promise((done) => setImmediate(done))
+          resolve({ statusCode: 200, nextCalled: true })
+        })
       })
 
+    for (let i = 0; i < 11; i++) {
+      const r = await runLimiter(200)
+      assert.equal(r.nextCalled, true, `Successful login ${i + 1} should pass`)
+    }
     for (let i = 0; i < 10; i++) {
-      const r = await runLimiter()
-      assert.equal(r.nextCalled, true, `Request ${i + 1} should pass`)
+      const r = await runLimiter(401)
+      assert.equal(r.nextCalled, true, `Failed login ${i + 1} should pass`)
     }
 
-    const blocked = await runLimiter()
+    const blocked = await runLimiter(401)
     assert.equal(blocked.nextCalled, false)
     assert.equal(blocked.statusCode, 429)
     assert.match(blocked.body.message, /Too many login attempts/i)

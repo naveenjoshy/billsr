@@ -1,0 +1,92 @@
+import { jest, describe, it, beforeAll, afterAll, afterEach } from '@jest/globals'
+import assert from 'node:assert/strict'
+import mongoose from 'mongoose'
+import { updateBankCustomer } from '../controllers/bank.customer.edits.controller.js'
+import { AuditLog } from '../models/AuditLog.js'
+import { Customer } from '../models/Customer.js'
+import { CustomerScheme } from '../models/CustomerScheme.js'
+import { Transaction } from '../models/Transaction.js'
+import { createMockRes } from './helpers.js'
+import { startReplSet, stopReplSet } from './mongoReplSet.js'
+
+let replSet
+beforeAll(async () => {
+  replSet = await startReplSet()
+}, 120000)
+afterAll(async () => {
+  await stopReplSet(replSet)
+})
+afterEach(async () => {
+  jest.restoreAllMocks()
+  await Promise.all([Customer.deleteMany({}), CustomerScheme.deleteMany({}), Transaction.deleteMany({}), AuditLog.deleteMany({})])
+})
+
+// One bank admin, one customer enrolled in two schemes (S1 kept, S2 to be dropped).
+async function setup({ withTransactionOnS2 = false } = {}) {
+  const userId = new mongoose.Types.ObjectId()
+  const bankId = new mongoose.Types.ObjectId()
+  const agentId = new mongoose.Types.ObjectId()
+  const s1 = new mongoose.Types.ObjectId()
+  const s2 = new mongoose.Types.ObjectId()
+  await mongoose.connection.collection('banks').insertOne({
+    _id: bankId, user_id: userId, bank_name: 'Test Bank', address: 'Main St', phone: '100',
+    license_expiry: new Date(Date.now() + 86400e3),
+  })
+  const customer = await Customer.create({
+    agent_id: agentId, bank_id: bankId, account_no: `ACC-${Date.now()}`, name: 'Old Name', phone: '555', shop_name: 'Shop',
+  })
+  await CustomerScheme.create([
+    { customer_id: customer._id, scheme_id: s1, scheme_opening_amount: 0, remittance_periodicity: 'D' },
+    { customer_id: customer._id, scheme_id: s2, scheme_opening_amount: 0, remittance_periodicity: 'D' },
+  ])
+  if (withTransactionOnS2) {
+    await Transaction.collection.insertOne({
+      bank_id: bankId, customer_id: customer._id, agent_id: agentId, scheme_id: s2,
+      transact_amt: 100, transact_type: 'D', transact_mode: 'C', transaction_status: 'A',
+      collect_date: new Date(), receipt_no: `REC-${customer._id}`, balance_snapshot: { opening_bal: 0, new_balance: 100 },
+    })
+  }
+  const req = {
+    auth: { sub: String(userId) },
+    params: { id: String(customer._id) },
+    body: { name: 'New Name', enrolledSchemeIds: [String(s1)] },
+  }
+  return { req, customer, s2 }
+}
+
+describe('updateBankCustomer against a real MongoDB replica set', () => {
+  it('drops a scheme with no transactions and replies only after the write commits', async () => {
+    const { req, customer, s2 } = await setup()
+    const res = createMockRes()
+
+    await updateBankCustomer(req, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.body.customer.name, 'New Name')
+    assert.equal(await CustomerScheme.countDocuments({ customer_id: customer._id, scheme_id: s2 }), 0)
+  })
+
+  it('keeps a scheme that already has transactions', async () => {
+    const { req, customer, s2 } = await setup({ withTransactionOnS2: true })
+    const res = createMockRes()
+
+    await updateBankCustomer(req, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(await CustomerScheme.countDocuments({ customer_id: customer._id, scheme_id: s2 }), 1)
+  })
+
+  it('rolls back the scheme drop when the customer save fails, and sends an error', async () => {
+    const { req, customer, s2 } = await setup()
+    jest.spyOn(Customer.prototype, 'save').mockRejectedValueOnce(new Error('disk full'))
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    const res = createMockRes()
+
+    await updateBankCustomer(req, res)
+
+    assert.equal(res.statusCode, 500)
+    assert.equal(await CustomerScheme.countDocuments({ customer_id: customer._id, scheme_id: s2 }), 1)
+    const stored = await Customer.findById(customer._id).lean()
+    assert.equal(stored.name, 'Old Name')
+  })
+})
