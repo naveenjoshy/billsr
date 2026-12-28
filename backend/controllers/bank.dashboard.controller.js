@@ -200,12 +200,17 @@ export async function verifyHandover(req, res) {
       bank_comment: handover.bank_comment || '',
     }
 
-    handover.bank_verified = true
-    handover.bank_verified_by = req.auth.sub
-    handover.bank_verified_at = new Date()
-    handover.bank_comment = comment
+    // Only a handover that is not verified yet matches, so a second verify cannot overwrite the first.
+    const verifiedAt = new Date()
+    let matched = false
     await withAuditTransaction(async (session) => {
-      await handover.save({ session })
+      const result = await Handover.updateOne(
+        { _id: handover._id, bank_verified: { $ne: true } },
+        { $set: { bank_verified: true, bank_verified_by: req.auth.sub, bank_verified_at: verifiedAt, bank_comment: comment } },
+        { session },
+      )
+      if (result.matchedCount === 0) return
+      matched = true
       await AuditLog.create([{
         bank_id: bank._id,
         collection_name: 'handovers',
@@ -222,6 +227,9 @@ export async function verifyHandover(req, res) {
         updated_by: req.auth.sub,
       }], { session })
     })
+    if (!matched) {
+      return res.status(HTTP_STATUS.CONFLICT).json({ message: 'This handover is already verified.' })
+    }
 
     emitToAgent(handover.agent_id, 'handover:verified', {
       handoverId: String(handover._id),
@@ -233,8 +241,8 @@ export async function verifyHandover(req, res) {
       handover: {
         _id: String(handover._id),
         bankVerified: true,
-        bankVerifiedAt: handover.bank_verified_at,
-        bankComment: handover.bank_comment,
+        bankVerifiedAt: verifiedAt,
+        bankComment: comment,
       },
     })
   } catch (error) {

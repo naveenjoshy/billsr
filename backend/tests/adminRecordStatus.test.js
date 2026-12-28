@@ -192,5 +192,39 @@ describe('admin record status', () => {
     assert.equal(res.body.records[0].detail, 'U100')
     assert.ok(!res.body.records.some((r) => r.detail === 'U0'))
   })
+
+  it('changing a receipt inside a verified handover makes the bank verify the handover again', async () => {
+    const { bank, agent, first } = await seed()
+    const bankUser = new mongoose.Types.ObjectId()
+    const handover = await mongoose.connection.collection('handovers').insertOne({ agent_id: agent._id, bank_id: bank._id, from_date: new Date('2026-01-01'), to_date: new Date('2026-01-01'), confirmed_by: bankUser, bank_verified: true, bank_verified_by: bankUser, bank_verified_at: new Date(), bank_comment: 'Checked' })
+    await Transaction.updateOne({ _id: first._id }, { handover_status: 'handed_over', handover_id: handover.insertedId })
+
+    const res = await callUpdate('receipts', first._id, { status: 'C', reason: 'Wrong amount' })
+    assert.equal(res.statusCode, 200)
+    const reopened = await mongoose.connection.collection('handovers').findOne({ _id: handover.insertedId })
+    assert.equal(reopened.bank_verified, false)
+    assert.equal(reopened.bank_verified_by, null)
+    assert.equal(await AuditLog.countDocuments({ collection_name: 'handovers', document_id: handover.insertedId }), 1)
+  })
+
+  it('lists handovers and lets the admin set them to verified or pending', async () => {
+    const { bank, agent } = await seed()
+    const bankUser = new mongoose.Types.ObjectId()
+    const { insertedId } = await mongoose.connection.collection('handovers').insertOne({ agent_id: agent._id, bank_id: bank._id, from_date: new Date('2026-01-01T05:00:00Z'), to_date: new Date('2026-01-01T05:00:00Z'), confirmed_by: bankUser, confirmed_at: new Date('2026-01-01T06:00:00Z'), bank_verified: true, bank_verified_by: bankUser, bank_verified_at: new Date(), bank_comment: 'Checked' })
+
+    const listed = createMockRes()
+    await listAdminRecords({ query: { kind: 'handovers', status: 'Verified' } }, listed)
+    assert.equal(listed.statusCode, 200)
+    assert.deepEqual(listed.body.records.map((r) => [r.detail, r.status]), [['Agent One', 'Verified']])
+
+    const reopened = await callUpdate('handovers', insertedId, { status: 'Pending', reason: 'Recheck the cash' })
+    assert.equal(reopened.statusCode, 200)
+    assert.equal((await mongoose.connection.collection('handovers').findOne({ _id: insertedId })).bank_verified, false)
+
+    const verified = await callUpdate('handovers', insertedId, { status: 'Verified', reason: 'Recheck done' })
+    assert.equal(verified.statusCode, 200)
+    assert.equal((await mongoose.connection.collection('handovers').findOne({ _id: insertedId })).bank_verified, true)
+    assert.equal(await AuditLog.countDocuments({ collection_name: 'handovers', document_id: insertedId }), 2)
+  })
 })
 

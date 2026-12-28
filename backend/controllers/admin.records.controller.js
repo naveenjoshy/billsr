@@ -4,11 +4,13 @@ import { Agent } from '../models/Agent.js'
 import { Bank } from '../models/Bank.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Customer } from '../models/Customer.js'
+import { Handover } from '../models/Handover.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { emitToAgent, emitToBank, emitToUser } from '../realtime/socket.js'
+import { withAuditTransaction } from '../utils/auditTx.js'
 import { escapeRegex } from '../utils/regex.js'
-import { istDayEnd, istDayStart } from '../utils/istDay.js'
+import { istDayEnd, istDayKey, istDayStart } from '../utils/istDay.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { recalculateLaterBalances } from './bank.transactions.controller.js'
 
@@ -18,12 +20,33 @@ const STATUSES = {
   receipts: ['A', 'P', 'C'],
   customers: ['A', 'I'],
   agents: ['Active', 'Suspended'],
+  handovers: ['Verified', 'Pending'],
 }
 
 const searchRegex = (q) =>
   typeof q === 'string' && q.trim() ? new RegExp(escapeRegex(q.trim().slice(0, 100)), 'i') : null
 
 async function listRecords(kind, rx, status, range) {
+  if (kind === 'handovers') {
+    const filter = {}
+    if (status) filter.bank_verified = status === 'Verified'
+    if (range) filter.confirmed_at = range
+    const rows = await Handover.find(filter)
+      .sort({ confirmed_at: -1, _id: -1 })
+      .limit(LIST_LIMIT)
+      .select('from_date to_date agent_id bank_id bank_verified')
+      .populate({ path: 'agent_id', select: 'user_id', populate: { path: 'user_id', select: 'name userID' } })
+      .populate('bank_id', 'bank_name')
+      .lean()
+    return rows.map((h) => ({
+      id: String(h._id),
+      label: `${istDayKey(h.from_date)} to ${istDayKey(h.to_date)}`,
+      detail: h.agent_id?.user_id?.name || '',
+      bank: h.bank_id?.bank_name || '',
+      status: h.bank_verified ? 'Verified' : 'Pending',
+    }))
+  }
+
   if (kind === 'receipts') {
     const filter = {}
     if (status) filter.transaction_status = status
@@ -136,6 +159,28 @@ async function setReceiptStatus(id, status, note, actor) {
     tx.transaction_status = status
     await tx.save({ session })
     await recalculateLaterBalances(tx.toObject(), session)
+    // The handover was verified on the old figures, so a change to one of its receipts puts it back to unverified.
+    let reopenedHandoverId = null
+    if (tx.handover_id) {
+      const reopened = await Handover.updateOne(
+        { _id: tx.handover_id, bank_verified: true },
+        { $set: { bank_verified: false, bank_verified_by: null, bank_verified_at: null, bank_comment: '' } },
+        { session },
+      )
+      if (reopened.modifiedCount) {
+        reopenedHandoverId = tx.handover_id
+        await AuditLog.create([{
+          bank_id: tx.bank_id,
+          collection_name: 'handovers',
+          document_id: tx.handover_id,
+          description: `Receipt ${tx.receipt_no} in this handover was changed by the system administrator; the bank must verify it again`,
+          changed_field: 'bank_verified',
+          previous_value: true,
+          new_value: false,
+          updated_by: actor,
+        }], { session })
+      }
+    }
     await AuditLog.create([{
       bank_id: tx.bank_id,
       collection_name: 'transactions',
@@ -146,7 +191,7 @@ async function setReceiptStatus(id, status, note, actor) {
       new_value: status,
       updated_by: actor,
     }], { session })
-    return { id, status, unchanged: false, bankId: tx.bank_id, agentId: tx.agent_id, receiptNo: tx.receipt_no }
+    return { id, status, unchanged: false, bankId: tx.bank_id, agentId: tx.agent_id, receiptNo: tx.receipt_no, reopenedHandoverId }
   })
 }
 
@@ -212,10 +257,39 @@ async function setAgentStatus(id, status, note, actor) {
   })
 }
 
+// Bank verification of a handover. The update matches only a handover in the other state, so repeats change nothing.
+async function setHandoverStatus(id, status, note, actor) {
+  const handover = await Handover.findById(id).select('agent_id bank_id').lean()
+  if (!handover) return null
+  const verified = status === 'Verified'
+  return withAuditTransaction(async (session) => {
+    const result = await Handover.updateOne(
+      { _id: id, bank_verified: verified ? { $ne: true } : true },
+      { $set: verified
+        ? { bank_verified: true, bank_verified_by: actor, bank_verified_at: new Date() }
+        : { bank_verified: false, bank_verified_by: null, bank_verified_at: null } },
+      { session },
+    )
+    if (result.matchedCount === 0) return { id, status, unchanged: true }
+    await AuditLog.create([{
+      bank_id: handover.bank_id,
+      collection_name: 'handovers',
+      document_id: handover._id,
+      description: `System administrator set handover to ${status === 'Verified' ? 'verified' : 'pending verification'}: ${note}`,
+      changed_field: 'bank_verified',
+      previous_value: !verified,
+      new_value: verified,
+      updated_by: actor,
+    }], { session })
+    return { id, status, unchanged: false, agentId: handover.agent_id, bankId: handover.bank_id }
+  })
+}
+
 const SETTERS = {
   receipts: setReceiptStatus,
   customers: setCustomerStatus,
   agents: setAgentStatus,
+  handovers: setHandoverStatus,
 }
 
 export async function updateAdminRecordStatus(req, res) {
@@ -245,10 +319,15 @@ export async function updateAdminRecordStatus(req, res) {
         const payload = { transactionId: id, receiptNo: result.receiptNo, status: result.status }
         emitToAgent(result.agentId, 'transaction:status_updated', payload)
         emitToBank(result.bankId, 'transaction:cancellation_updated', payload)
+        if (result.reopenedHandoverId) emitToBank(result.bankId, 'handover:submitted', { handoverId: String(result.reopenedHandoverId) })
       } else if (kind === 'customers') {
         const payload = { customerId: id, status: result.status }
         emitToAgent(result.agentId, 'customer:updated', payload)
         emitToBank(result.bankId, 'customer:updated', payload)
+      } else if (kind === 'handovers') {
+        const payload = { handoverId: id, bankVerified: result.status === 'Verified' }
+        if (payload.bankVerified) emitToAgent(result.agentId, 'handover:verified', payload)
+        emitToBank(result.bankId, 'handover:submitted', { handoverId: id })
       } else {
         const payload = { agentId: String(result.agentId), isActive: result.status === 'Active', status: result.status.toLowerCase() }
         emitToAgent(result.agentId, 'agent:updated', payload)

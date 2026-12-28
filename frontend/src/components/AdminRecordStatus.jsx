@@ -9,6 +9,7 @@ const TYPES = [
   { key: 'receipts', label: 'Receipts' },
   { key: 'customers', label: 'Customers' },
   { key: 'agents', label: 'Agents' },
+  { key: 'handovers', label: 'Handovers' },
 ]
 
 const STATUS_OPTIONS = {
@@ -26,6 +27,10 @@ const STATUS_OPTIONS = {
   agents: [
     { value: 'Active', label: 'Active' },
     { value: 'Suspended', label: 'Suspended' },
+  ],
+  handovers: [
+    { value: 'Verified', label: 'Verified' },
+    { value: 'Pending', label: 'Pending verification' },
   ],
 }
 
@@ -61,6 +66,7 @@ export default function AdminRecordStatus() {
   const chooseType = (nextKind) => {
     setKind(nextKind)
     setStatusFilter('')
+    setSearch('')
     setRecords(null)
     setDrafts({})
   }
@@ -172,14 +178,16 @@ export default function AdminRecordStatus() {
         )}
         </div>
         <div className="admin-record-search">
-        <label className="admin-table-search">
-          <input
-            aria-label="Search"
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={kind === 'receipts' ? 'Receipt number' : kind === 'customers' ? 'Customer name or account' : 'Agent name or ID'}
-            value={search}
-          />
-        </label>
+        {kind !== 'handovers' && (
+          <label className="admin-table-search">
+            <input
+              aria-label="Search"
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={kind === 'receipts' ? 'Receipt number' : kind === 'customers' ? 'Customer name or account' : 'Agent name or ID'}
+              value={search}
+            />
+          </label>
+        )}
         <button className="admin-primary-button" disabled={isLoading} onClick={showDetails} type="button">
           {isLoading ? 'Loading...' : 'Show details'}
         </button>
