@@ -19,7 +19,7 @@ export async function reallocateSingleCustomer(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid customer ID and target agent ID are required' })
     }
 
-    return await withTxLock(`pending_${id}`, async () => {
+    return await withTxLock(`pending_${id}`, async (session) => {
       const [customer, targetAgent] = await Promise.all([
         Customer.findOne({ _id: id, bank_id: bank._id }).populate({ path: 'agent_id', populate: { path: 'user_id', select: 'name userID' } }),
         Agent.findOne({ _id: targetAgentId, bank_id: bank._id }).populate('user_id', 'name userID is_active status').lean(),
@@ -35,9 +35,9 @@ export async function reallocateSingleCustomer(req, res) {
       customer.agent_id = targetAgent._id
       customer.audit_trail.modified_at = new Date()
       customer.audit_trail.modified_by = req.auth.sub
-      await customer.save()
+      await customer.save({ session })
 
-      await AuditLog.create({
+      await AuditLog.create([{
         bank_id: bank._id,
         collection_name: 'customers',
         document_id: customer._id,
@@ -46,7 +46,7 @@ export async function reallocateSingleCustomer(req, res) {
         previous_value: String(previousAgentId || ''),
         new_value: String(targetAgent._id),
         updated_by: req.auth.sub,
-      })
+      }], { session })
 
       const reallocPayload = {
         customerId: String(customer._id),

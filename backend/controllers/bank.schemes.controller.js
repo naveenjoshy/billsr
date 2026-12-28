@@ -4,6 +4,7 @@ import { AuditLog } from '../models/AuditLog.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
+import { withAuditTransaction } from '../utils/auditTx.js'
 import { findOwnBank } from './bank.common.js'
 
 export async function listSchemes(req, res) {
@@ -60,27 +61,29 @@ export async function createScheme(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.SCHEME.NAME_REQUIRED })
     }
 
-    const scheme = await Scheme.create({
-      bank_id: bank._id,
-      scheme_name: scheme_name.trim(),
-      scheme_description: scheme_description?.trim() || '',
-      status: ['A', 'S'].includes(status) ? status : 'A',
-      permitted_operation: ['A', 'S'].includes(permitted_operation) ? permitted_operation : 'A',
-      reset_opening_monthly: reset_opening_monthly === true,
-      receipt_config: {
-        fields: Array.isArray(receipt_config?.fields) ? receipt_config.fields : [],
-      },
+    const scheme = await withAuditTransaction(async (session) => {
+      const [created] = await Scheme.create([{
+        bank_id: bank._id,
+        scheme_name: scheme_name.trim(),
+        scheme_description: scheme_description?.trim() || '',
+        status: ['A', 'S'].includes(status) ? status : 'A',
+        permitted_operation: ['A', 'S'].includes(permitted_operation) ? permitted_operation : 'A',
+        reset_opening_monthly: reset_opening_monthly === true,
+        receipt_config: {
+          fields: Array.isArray(receipt_config?.fields) ? receipt_config.fields : [],
+        },
+      }], { session })
+      await AuditLog.create([{
+        bank_id: bank._id,
+        collection_name: 'schemes',
+        document_id: created._id,
+        action: 'CREATE',
+        description: `New scheme "${created.scheme_name}" created by bank administrator`,
+        new_value: created.toObject(),
+        updated_by: req.auth.sub,
+      }], { session })
+      return created
     })
-
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'schemes',
-      document_id: scheme._id,
-      action: 'CREATE',
-      description: `New scheme "${scheme.scheme_name}" created by bank administrator`,
-      new_value: scheme.toObject(),
-      updated_by: req.auth.sub,
-    }).catch((err) => console.error('Audit log write failed:', err))
 
     res.status(HTTP_STATUS.CREATED).json({
       message: MESSAGES.SCHEME.CREATE_SUCCESS(scheme.scheme_name),
@@ -130,18 +133,19 @@ export async function updateScheme(req, res) {
       scheme.receipt_config = receipt_config
     }
 
-    await scheme.save()
-
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'schemes',
-      document_id: scheme._id,
-      action: 'UPDATE',
-      description: `Scheme "${scheme.scheme_name}" updated by bank administrator`,
-      previous_value: prev,
-      new_value: scheme.toObject(),
-      updated_by: req.auth.sub,
-    }).catch((err) => console.error('Audit log write failed:', err))
+    await withAuditTransaction(async (session) => {
+      await scheme.save({ session })
+      await AuditLog.create([{
+        bank_id: bank._id,
+        collection_name: 'schemes',
+        document_id: scheme._id,
+        action: 'UPDATE',
+        description: `Scheme "${scheme.scheme_name}" updated by bank administrator`,
+        previous_value: prev,
+        new_value: scheme.toObject(),
+        updated_by: req.auth.sub,
+      }], { session })
+    })
 
     res.json({
       message: MESSAGES.SCHEME.UPDATE_SUCCESS(scheme.scheme_name),
@@ -175,28 +179,30 @@ export async function deleteScheme(req, res) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.SCHEME.NOT_FOUND })
     }
 
-    const [enrolledCount, txCount] = await Promise.all([
-      CustomerScheme.countDocuments({ scheme_id: id }),
-      Transaction.countDocuments({ scheme_id: id }),
-    ])
-    if (enrolledCount > 0 || txCount > 0) {
+    const name = scheme.scheme_name
+    const inUse = await withAuditTransaction(async (session) => {
+      const [enrolledCount, txCount] = await Promise.all([
+        CustomerScheme.countDocuments({ scheme_id: id }).session(session),
+        Transaction.countDocuments({ scheme_id: id }).session(session),
+      ])
+      if (enrolledCount > 0 || txCount > 0) return true
+      await Scheme.deleteOne({ _id: id, bank_id: bank._id }, { session })
+      await AuditLog.create([{
+        bank_id: bank._id,
+        collection_name: 'schemes',
+        document_id: id,
+        action: 'DELETE',
+        description: `Scheme "${name}" deleted by bank administrator`,
+        previous_value: scheme.toObject(),
+        updated_by: req.auth.sub,
+      }], { session })
+      return false
+    })
+    if (inUse) {
       return res.status(HTTP_STATUS.CONFLICT).json({
         message: MESSAGES.SCHEME.IN_USE_CONFLICT(scheme.scheme_name),
       })
     }
-
-    const name = scheme.scheme_name
-    await Scheme.deleteOne({ _id: id, bank_id: bank._id })
-
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'schemes',
-      document_id: id,
-      action: 'DELETE',
-      description: `Scheme "${name}" deleted by bank administrator`,
-      previous_value: scheme.toObject(),
-      updated_by: req.auth.sub,
-    }).catch((err) => console.error('Audit log write failed:', err))
 
     res.json({ message: MESSAGES.SCHEME.DELETE_SUCCESS(name) })
   } catch (error) {

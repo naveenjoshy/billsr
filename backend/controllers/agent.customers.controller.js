@@ -253,7 +253,7 @@ export async function updateAgentCustomer(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid customer ID.' })
     }
 
-    return await withTxLock(`pending_${id}`, async () => {
+    return await withTxLock(`pending_${id}`, async (session) => {
       const customer = await Customer.findOne({ _id: id, agent_id: agent._id })
       if (!customer) {
         return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found or not assigned to you.' })
@@ -341,10 +341,10 @@ export async function updateAgentCustomer(req, res) {
       if (!customer.audit_trail) customer.audit_trail = {}
       customer.audit_trail.modified_at = new Date()
       customer.audit_trail.modified_by = req.auth.sub
-      await customer.save()
+      await customer.save({ session })
 
       // BANK AUDIT LOG: Records pending customer update so bank admins can review and authorize
-      await AuditLog.create({
+      await AuditLog.create([{
         bank_id: agent.bank_id,
         collection_name: 'customers',
         document_id: customer._id,
@@ -359,7 +359,7 @@ export async function updateAgentCustomer(req, res) {
         },
         new_value: pendingUpdateData,
         updated_by: req.auth.sub,
-      })
+      }], { session })
 
       emitToBank(agent.bank_id, 'customer:approval_pending', {
         customerId: String(customer._id),

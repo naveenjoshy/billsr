@@ -30,13 +30,16 @@ const REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 // Valid 60-char bcrypt hash used when no user matches so login timing stays uniform.
 const DUMMY_PASSWORD_HASH = '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'
 const MAX_FAILED_LOGINS = 5
+// Looser limit per account across all IP addresses: stops guessing spread over many addresses, but a
+// lockout from one address alone still needs many more failures.
+const MAX_FAILED_LOGINS_PER_ACCOUNT = 20
 const LOGIN_LOCKOUT_MS = 15 * 60 * 1000
 // Failed attempts per key (login or password reset, keyed by client IP and identifier), so one attacker
 // cannot lock a user out for everyone else. In memory: safe only because the README requires one backend process.
 const failedAttempts = new Map()
-const isLocked = (key) => {
+const isLocked = (key, max = MAX_FAILED_LOGINS) => {
   const entry = failedAttempts.get(key)
-  return Boolean(entry && entry.count >= MAX_FAILED_LOGINS && entry.until > Date.now())
+  return Boolean(entry && entry.count >= max && entry.until > Date.now())
 }
 let lastSweep = 0
 const recordFailure = (key) => {
@@ -216,7 +219,8 @@ export async function login(req, res) {
   }
 
   const failureKey = `login|${req.ip}|${identifier.toLowerCase()}`
-  if (isLocked(failureKey)) {
+  const accountKey = `login|account|${identifier.toLowerCase()}`
+  if (isLocked(failureKey) || isLocked(accountKey, MAX_FAILED_LOGINS_PER_ACCOUNT)) {
     return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({
       message: 'Too many failed login attempts. Please try again later.',
     })
@@ -231,7 +235,9 @@ export async function login(req, res) {
   const hashMatches = await bcrypt.compare(password, user?.password_hash || DUMMY_PASSWORD_HASH)
   const ok = Boolean(user && user.is_active && hashMatches)
   if (!ok) {
-    if (recordFailure(failureKey) >= MAX_FAILED_LOGINS) {
+    const ipFailures = recordFailure(failureKey)
+    const accountFailures = recordFailure(accountKey)
+    if (ipFailures >= MAX_FAILED_LOGINS || accountFailures >= MAX_FAILED_LOGINS_PER_ACCOUNT) {
       return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({
         message: 'Too many failed login attempts. Please try again later.',
       })
@@ -240,6 +246,7 @@ export async function login(req, res) {
   }
 
   failedAttempts.delete(failureKey)
+  failedAttempts.delete(accountKey)
   const oldSid = extractSessionIdFromReq(req)
 
   if (!user.first_login_at) {
@@ -511,9 +518,9 @@ export async function resetPassword(req, res) {
         changed_field: 'password',
         updated_by: user._id,
       }], { session })
+      // Revoke every login in the same transaction, so a failure leaves the old password and old logins as they were.
+      await Session.deleteMany({ user_id: user._id }, { session })
     })
-
-    await Session.deleteMany({ user_id: user._id }).catch(() => null)
 
     return res.status(HTTP_STATUS.OK).json({ message: MESSAGES.AUTH.PASSWORD_RESET_SUCCESS })
   } catch (error) {
@@ -631,25 +638,26 @@ export async function updateProfile(req, res) {
       agent.pending_update = pendingUpdate
       agent.set('audit_trail.modified_at', new Date())
       agent.set('audit_trail.modified_by', user._id)
-      await agent.save()
-
-      await AuditLog.create({
-        bank_id: agent.bank_id,
-        collection_name: 'agents',
-        document_id: agent._id,
-        description: `Agent ${user.name} (${user.userID}) requested profile changes - Awaiting Bank Approval`,
-        changed_field: 'pending_update',
-        previous_value: {
-          name: user.name,
-          email: user.email,
-          phone_no: agent.phone_no,
-          address: agent.address,
-          agent_id_type: agent.agent_id_type ?? '',
-          agent_id_number: agent.agent_id_number ?? '',
-        },
-        new_value: pendingUpdate,
-        updated_by: user._id,
-      }).catch((err) => console.error('Audit log write failed:', err))
+      await withAuditTransaction(async (session) => {
+        await agent.save({ session })
+        await AuditLog.create([{
+          bank_id: agent.bank_id,
+          collection_name: 'agents',
+          document_id: agent._id,
+          description: `Agent ${user.name} (${user.userID}) requested profile changes - Awaiting Bank Approval`,
+          changed_field: 'pending_update',
+          previous_value: {
+            name: user.name,
+            email: user.email,
+            phone_no: agent.phone_no,
+            address: agent.address,
+            agent_id_type: agent.agent_id_type ?? '',
+            agent_id_number: agent.agent_id_number ?? '',
+          },
+          new_value: pendingUpdate,
+          updated_by: user._id,
+        }], { session })
+      })
 
       const roleDetails = await loadRoleDetails(user)
       return res.json({
@@ -760,7 +768,7 @@ export async function checkUserIdAvailability(req, res) {
 export async function logout(req, res) {
   const sid = req.auth?.sid || extractSessionIdFromReq(req)
   if (sid) {
-    await Session.deleteOne({ session_id: sid }).catch(() => null)
+    await Session.deleteOne({ session_id: sid })
   }
   res.clearCookie(ACCESS_COOKIE, cookieBaseOpts)
   res.clearCookie(REFRESH_COOKIE, cookieBaseOpts)

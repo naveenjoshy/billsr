@@ -2,6 +2,7 @@ import mongoose from 'mongoose'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
+import { withAuditTransaction } from '../utils/auditTx.js'
 import { Handover } from '../models/Handover.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
@@ -203,22 +204,23 @@ export async function verifyHandover(req, res) {
     handover.bank_verified_by = req.auth.sub
     handover.bank_verified_at = new Date()
     handover.bank_comment = comment
-    await handover.save()
-
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'Handover',
-      document_id: handover._id,
-      description: comment
-        ? `Bank verified cash handover with comment: "${comment}"`
-        : 'Bank verified cash handover',
-      changed_field: 'bank_verified',
-      previous_value: previousState,
-      new_value: {
-        bank_verified: true,
-        bank_comment: comment,
-      },
-      updated_by: req.auth.sub,
+    await withAuditTransaction(async (session) => {
+      await handover.save({ session })
+      await AuditLog.create([{
+        bank_id: bank._id,
+        collection_name: 'handovers',
+        document_id: handover._id,
+        description: comment
+          ? `Bank verified cash handover with comment: "${comment}"`
+          : 'Bank verified cash handover',
+        changed_field: 'bank_verified',
+        previous_value: previousState,
+        new_value: {
+          bank_verified: true,
+          bank_comment: comment,
+        },
+        updated_by: req.auth.sub,
+      }], { session })
     })
 
     emitToAgent(handover.agent_id, 'handover:verified', {

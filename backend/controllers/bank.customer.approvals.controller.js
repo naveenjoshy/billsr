@@ -20,7 +20,7 @@ export async function approveCustomerEnrollment(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.BANK.INVALID_ID })
     }
 
-    return await withTxLock(`pending_${id}`, async () => {
+    return await withTxLock(`pending_${id}`, async (session) => {
       const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
       if (!customer) {
         return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
@@ -34,9 +34,9 @@ export async function approveCustomerEnrollment(req, res) {
       customer.rejection_reason = null
       customer.audit_trail.modified_at = new Date()
       customer.audit_trail.modified_by = req.auth.sub
-      await customer.save()
+      await customer.save({ session })
 
-      await AuditLog.create({
+      await AuditLog.create([{
         bank_id: bank._id,
         collection_name: 'customers',
         document_id: customer._id,
@@ -45,7 +45,7 @@ export async function approveCustomerEnrollment(req, res) {
         previous_value: 'P',
         new_value: 'A',
         updated_by: req.auth.sub,
-      })
+      }], { session })
 
       const enrollmentPayload = {
         customerId: String(customer._id),
@@ -77,7 +77,7 @@ export async function rejectCustomerEnrollment(req, res) {
 
     const reason = typeof req.body?.reason === 'string' && req.body.reason.trim() ? req.body.reason.trim() : 'Compliance requirements not fulfilled'
 
-    return await withTxLock(`pending_${id}`, async () => {
+    return await withTxLock(`pending_${id}`, async (session) => {
       const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
       if (!customer) {
         return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
@@ -89,9 +89,9 @@ export async function rejectCustomerEnrollment(req, res) {
       customer.rejection_reason = reason
       customer.audit_trail.modified_at = new Date()
       customer.audit_trail.modified_by = req.auth.sub
-      await customer.save()
+      await customer.save({ session })
 
-      await AuditLog.create({
+      await AuditLog.create([{
         bank_id: bank._id,
         collection_name: 'customers',
         document_id: customer._id,
@@ -100,7 +100,7 @@ export async function rejectCustomerEnrollment(req, res) {
         previous_value: customer.status,
         new_value: 'R',
         updated_by: req.auth.sub,
-      })
+      }], { session })
 
       const rejectPayload = {
         customerId: String(customer._id),
@@ -130,7 +130,7 @@ export async function approveCustomerUpdate(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.BANK.INVALID_ID })
     }
 
-    return await withTxLock(`pending_${id}`, async () => {
+    return await withTxLock(`pending_${id}`, async (session) => {
       const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
       if (!customer) {
         return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
@@ -183,7 +183,7 @@ export async function approveCustomerUpdate(req, res) {
             : DEFAULT_MONTHLY_TARGET
 
           if (!currentSchemeMap.has(targetId) && mongoose.isValidObjectId(targetId)) {
-            await CustomerScheme.create({
+            await CustomerScheme.create([{
               customer_id: customer._id,
               scheme_id: targetId,
               scheme_opening_amount: 0,
@@ -193,7 +193,7 @@ export async function approveCustomerUpdate(req, res) {
                 created_by: req.auth.sub,
                 modified_by: req.auth.sub,
               },
-            })
+            }], { session })
           } else if (currentSchemeMap.has(targetId)) {
             const existingCs = currentSchemeMap.get(targetId)
             if (targetsMap[targetId] != null && !isNaN(Number(targetsMap[targetId]))) {
@@ -201,7 +201,7 @@ export async function approveCustomerUpdate(req, res) {
               if (!existingCs.audit_trail) existingCs.audit_trail = {}
               existingCs.audit_trail.modified_at = new Date()
               existingCs.audit_trail.modified_by = req.auth.sub
-              await existingCs.save()
+              await existingCs.save({ session })
             }
           }
         }
@@ -214,7 +214,7 @@ export async function approveCustomerUpdate(req, res) {
         for (const cs of currentSchemes) {
           const sId = String(cs.scheme_id)
           if (!targetSchemeIdSet.has(sId) && !droppedWithTx.has(sId)) {
-            await CustomerScheme.deleteOne({ _id: cs._id })
+            await CustomerScheme.deleteOne({ _id: cs._id }, { session })
           }
         }
       }
@@ -223,9 +223,9 @@ export async function approveCustomerUpdate(req, res) {
       customer.approval_status = 'APPROVED'
       customer.audit_trail.modified_at = new Date()
       customer.audit_trail.modified_by = req.auth.sub
-      await customer.save()
+      await customer.save({ session })
 
-      await AuditLog.create({
+      await AuditLog.create([{
         bank_id: bank._id,
         collection_name: 'customers',
         document_id: customer._id,
@@ -234,7 +234,7 @@ export async function approveCustomerUpdate(req, res) {
         previous_value: oldValues,
         new_value: pu,
         updated_by: req.auth.sub,
-      })
+      }], { session })
 
       void Promise.all([
         deletePhotoIfReplaced('customer_photo', oldCustomerPhotoUrl, customer.customer_photo_url),
@@ -271,7 +271,7 @@ export async function rejectCustomerUpdate(req, res) {
 
     const reason = typeof req.body?.reason === 'string' && req.body.reason.trim() ? req.body.reason.trim() : 'Requested edits do not match verified KYC records'
 
-    return await withTxLock(`pending_${id}`, async () => {
+    return await withTxLock(`pending_${id}`, async (session) => {
       const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
       if (!customer) {
         return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
@@ -282,9 +282,9 @@ export async function rejectCustomerUpdate(req, res) {
       customer.approval_status = 'APPROVED'
       customer.audit_trail.modified_at = new Date()
       customer.audit_trail.modified_by = req.auth.sub
-      await customer.save()
+      await customer.save({ session })
 
-      await AuditLog.create({
+      await AuditLog.create([{
         bank_id: bank._id,
         collection_name: 'customers',
         document_id: customer._id,
@@ -293,7 +293,7 @@ export async function rejectCustomerUpdate(req, res) {
         previous_value: rejectedUpdate,
         new_value: null,
         updated_by: req.auth.sub,
-      })
+      }], { session })
 
       void Promise.all([
         deletePhotoIfReplaced('customer_photo', rejectedUpdate?.customer_photo_url, customer.customer_photo_url),

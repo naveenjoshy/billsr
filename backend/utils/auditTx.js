@@ -1,6 +1,7 @@
 import mongoose from 'mongoose'
 
 const MAX_COMMIT_ATTEMPTS = 3
+const COMMIT_RETRY_PAUSE_MS = 100
 
 // Runs fn(session) in one MongoDB transaction. Use it for a change and its audit row together, so both are saved or neither is.
 // fn must pass { session } to every database call it makes. fn runs exactly once: no automatic retry, because a retried
@@ -28,6 +29,7 @@ async function commitWithRetry(session) {
       return
     } catch (error) {
       if (!error.hasErrorLabel?.('UnknownTransactionCommitResult') || attempt >= MAX_COMMIT_ATTEMPTS) throw error
+      await new Promise((resolve) => setTimeout(resolve, COMMIT_RETRY_PAUSE_MS))
     }
   }
 }

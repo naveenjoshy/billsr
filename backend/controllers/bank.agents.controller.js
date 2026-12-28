@@ -773,31 +773,34 @@ export async function createAgent(req, res) {
     })
 
     // The receipt code must be unique within the bank; on a clash with another agent, draw again.
+    // Each try is its own transaction, so a clashing try rolls back any partial write before the next try.
     let agent
     for (let attempt = 1; !agent; attempt++) {
       try {
-        agent = await Agent.create({
-          ...agentInput,
-          user_id: user._id,
-          bank_id: bank._id,
-          receipt_code: randomAgentCode(),
-          password_reset_flag: true,
-          audit_trail: { created_by: actor, modified_by: actor },
+        agent = await withAuditTransaction(async (session) => {
+          const [created] = await Agent.create([{
+            ...agentInput,
+            user_id: user._id,
+            bank_id: bank._id,
+            receipt_code: randomAgentCode(),
+            password_reset_flag: true,
+            audit_trail: { created_by: actor, modified_by: actor },
+          }], { session })
+          await AuditLog.create([{
+            bank_id: bank._id,
+            collection_name: 'agents',
+            document_id: created._id,
+            description: 'Agent added',
+            changed_field: 'agent',
+            new_value: { userID: user.userID, bank_id: String(bank._id) },
+            updated_by: actor,
+          }], { session })
+          return created
         })
       } catch (err) {
         if (!isAgentCodeClash(err) || attempt >= 10) throw err
       }
     }
-
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'agents',
-      document_id: agent._id,
-      description: 'Agent added',
-      changed_field: 'agent',
-      new_value: { userID: user.userID, bank_id: String(bank._id) },
-      updated_by: actor,
-    })
 
     res.status(HTTP_STATUS.CREATED).json({ agent: { _id: String(agent._id), userID: user.userID, name: user.name } })
   } catch (error) {

@@ -120,7 +120,7 @@ describe('approval, rejection and busy-lock paths', () => {
     assert.equal(stored.pending_update, null)
     assert.equal(stored.approval_status, 'APPROVED')
     assert.equal(audit.mock.calls.length, 1)
-    assert.equal(audit.mock.calls[0][0].changed_field, 'pending_update')
+    assert.equal(audit.mock.calls[0][0][0].changed_field, 'pending_update')
   })
 
   it('rejecting an update clears the pending change and leaves the customer as it was', async () => {
@@ -136,7 +136,7 @@ describe('approval, rejection and busy-lock paths', () => {
     assert.equal(res.statusCode, 200)
     assert.equal(stored.name, 'Old Name')
     assert.equal(stored.pending_update, null)
-    assert.equal(audit.mock.calls[0][0].previous_value.name, 'Rejected Name')
+    assert.equal(audit.mock.calls[0][0][0].previous_value.name, 'Rejected Name')
   })
 
   it('rejecting an enrollment marks the customer rejected and keeps the given reason', async () => {

@@ -65,10 +65,12 @@ describe('cross-user ownership isolation', () => {
       return makeChainableQuery(null)
     })
 
-    jest.spyOn(Scheme, 'create').mockImplementation(async (doc) => {
+    jest.spyOn(Scheme, 'create').mockImplementation(async (docs) => {
+      const doc = Array.isArray(docs) ? docs[0] : docs
       const saved = { _id: new mongoose.Types.ObjectId(), ...doc }
       schemesStore.push(saved)
-      return { ...saved, toObject: () => saved }
+      const created = { ...saved, toObject: () => saved }
+      return Array.isArray(docs) ? [created] : created
     })
 
     jest.spyOn(Scheme, 'findOne').mockImplementation((filter) => {

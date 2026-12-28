@@ -235,11 +235,10 @@ export async function setBankCustomerStatus(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: "Status must be 'A' (Active) or 'I' (Inactive)" })
     }
 
-    return await withTxLock(`pending_${id}`, async () => {
-      const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
-      if (!customer) {
-        return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
-      }
+    // The reply is sent only after the commit, so a failed commit never reports success.
+    const result = await withTxLock(`pending_${id}`, async (session) => {
+      const customer = await Customer.findOne({ _id: id, bank_id: bank._id }).session(session)
+      if (!customer) return { notFound: true }
 
       const prevStatus = customer.status || 'A'
       customer.status = status
@@ -251,10 +250,10 @@ export async function setBankCustomerStatus(req, res) {
       }
       customer.audit_trail.modified_at = new Date()
       customer.audit_trail.modified_by = req.auth.sub
-      await customer.save()
+      await customer.save({ session })
 
       const actionText = status === 'I' ? 'deactivated' : 'reactivated'
-      await AuditLog.create({
+      await AuditLog.create([{
         bank_id: bank._id,
         collection_name: 'customers',
         document_id: customer._id,
@@ -263,10 +262,12 @@ export async function setBankCustomerStatus(req, res) {
         previous_value: prevStatus,
         new_value: status,
         updated_by: req.auth.sub,
-      })
+      }], { session })
 
-      res.json({ message: `Customer has been ${actionText}.`, customer })
+      return { customer, actionText }
     })
+    if (result.notFound) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
+    res.json({ message: `Customer has been ${result.actionText}.`, customer: result.customer })
   } catch (error) {
     if (sendIfLockBusy(error, res)) return
     console.error('setBankCustomerStatus error:', error)

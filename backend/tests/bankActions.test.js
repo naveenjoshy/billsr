@@ -238,8 +238,8 @@ describe('bank approval and reassign actions', () => {
       createMockRes(),
     )
 
-    assert.equal(audit.mock.calls[0][0].previous_value, String(oldAgentId))
-    assert.equal(audit.mock.calls[0][0].new_value, String(targetAgentId))
+    assert.equal(audit.mock.calls[0][0][0].previous_value, String(oldAgentId))
+    assert.equal(audit.mock.calls[0][0][0].new_value, String(targetAgentId))
   })
 
   it('reallocateSingleCustomer answers 503 and moves nothing while the customer lock is busy', async () => {
