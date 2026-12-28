@@ -5,6 +5,8 @@ import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { withAuditTransaction } from '../utils/auditTx.js'
+import { schemeLockKey } from '../utils/enrolment.js'
+import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { findOwnBank } from './bank.common.js'
 
 export async function listSchemes(req, res) {
@@ -114,38 +116,39 @@ export async function updateScheme(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.SCHEME.INVALID_ID })
     }
 
-    const scheme = await Scheme.findOne({ _id: id, bank_id: bank._id })
-    if (!scheme) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.SCHEME.NOT_FOUND })
-    }
-
     const { scheme_name, scheme_description, status, permitted_operation, reset_opening_monthly, receipt_config } = req.body
 
-    const prev = scheme.toObject()
-    if (scheme_name !== undefined) scheme.scheme_name = scheme_name.trim()
-    if (scheme_description !== undefined) scheme.scheme_description = scheme_description.trim()
-    if (status !== undefined && ['A', 'S'].includes(status)) scheme.status = status
-    if (permitted_operation !== undefined && ['A', 'S'].includes(permitted_operation)) {
-      scheme.permitted_operation = permitted_operation
-    }
-    if (reset_opening_monthly !== undefined) scheme.reset_opening_monthly = reset_opening_monthly
-    if (receipt_config?.fields && Array.isArray(receipt_config.fields)) {
-      scheme.receipt_config = receipt_config
-    }
+    // Loaded inside the lock, so a retried transaction re-reads the scheme and applies the change again.
+    const scheme = await withTxLock(schemeLockKey(id), async (session) => {
+      const doc = await Scheme.findOne({ _id: id, bank_id: bank._id }).session(session)
+      if (!doc) return null
 
-    await withAuditTransaction(async (session) => {
-      await scheme.save({ session })
+      const prev = doc.toObject()
+      if (scheme_name !== undefined) doc.scheme_name = scheme_name.trim()
+      if (scheme_description !== undefined) doc.scheme_description = scheme_description.trim()
+      if (status !== undefined && ['A', 'S'].includes(status)) doc.status = status
+      if (permitted_operation !== undefined && ['A', 'S'].includes(permitted_operation)) {
+        doc.permitted_operation = permitted_operation
+      }
+      if (reset_opening_monthly !== undefined) doc.reset_opening_monthly = reset_opening_monthly
+      if (receipt_config?.fields && Array.isArray(receipt_config.fields)) {
+        doc.receipt_config = receipt_config
+      }
+
+      await doc.save({ session })
       await AuditLog.create([{
         bank_id: bank._id,
         collection_name: 'schemes',
-        document_id: scheme._id,
+        document_id: doc._id,
         action: 'UPDATE',
-        description: `Scheme "${scheme.scheme_name}" updated by bank administrator`,
+        description: `Scheme "${doc.scheme_name}" updated by bank administrator`,
         previous_value: prev,
-        new_value: scheme.toObject(),
+        new_value: doc.toObject(),
         updated_by: req.auth.sub,
       }], { session })
+      return doc
     })
+    if (!scheme) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.SCHEME.NOT_FOUND })
 
     res.json({
       message: MESSAGES.SCHEME.UPDATE_SUCCESS(scheme.scheme_name),
@@ -159,6 +162,7 @@ export async function updateScheme(req, res) {
       },
     })
   } catch (error) {
+    if (sendIfLockBusy(error, res)) return
     console.error('Update scheme error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.SCHEME.UPDATE_FAILED })
   }
@@ -180,7 +184,7 @@ export async function deleteScheme(req, res) {
     }
 
     const name = scheme.scheme_name
-    const inUse = await withAuditTransaction(async (session) => {
+    const inUse = await withTxLock(schemeLockKey(id), async (session) => {
       const [enrolledCount, txCount] = await Promise.all([
         CustomerScheme.countDocuments({ scheme_id: id }).session(session),
         Transaction.countDocuments({ scheme_id: id }).session(session),
@@ -206,6 +210,7 @@ export async function deleteScheme(req, res) {
 
     res.json({ message: MESSAGES.SCHEME.DELETE_SUCCESS(name) })
   } catch (error) {
+    if (sendIfLockBusy(error, res)) return
     console.error('Delete scheme error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.SCHEME.DELETE_FAILED })
   }

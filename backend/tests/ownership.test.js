@@ -35,6 +35,7 @@ function makeChainableQuery(result) {
     limit() { return query },
     select() { return query },
     populate() { return query },
+    session() { return query },
     lean: async () => result,
     then(resolve, reject) {
       return Promise.resolve(result).then(resolve, reject)

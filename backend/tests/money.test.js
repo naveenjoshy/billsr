@@ -109,6 +109,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
       user_id: ids.userId,
       receipt_code: 'ABC',
     }))
+    jest.spyOn(ReceiptCounter, 'exists').mockReturnValue({ session: async () => ({ _id: 'receipt' }) })
     jest.spyOn(ReceiptCounter, 'findOneAndUpdate').mockImplementation(() => makeChainableQuery({ seq: 1 }))
     jest.spyOn(Customer, 'findOne').mockImplementation(async () => ({
       _id: ids.customerId,
@@ -353,7 +354,8 @@ describe('createAgentTransaction withdrawal limit check', () => {
     const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async () => {
       throw new Error('Transaction.create should not be called on idempotent replay')
     })
-    const counterMock = jest.spyOn(ReceiptCounter, 'findOneAndUpdate')
+    const counterMock = jest.spyOn(ReceiptCounter, 'exists').mockReturnValue({ session: async () => ({ _id: 'receipt' }) })
+    jest.spyOn(ReceiptCounter, 'findOneAndUpdate')
 
     const req = {
       auth: { sub: ids.userId },
@@ -854,6 +856,7 @@ describe('cancelTransaction handover guard', () => {
     // Subsequent deposit starts from T2's recalculated balance (50), not the stale pre-cancel balance (150).
     const t2UpdatedBalance = ops[0].updateOne.update.$set['balance_snapshot.new_balance']
     jest.spyOn(Agent, 'findOne').mockImplementation(async () => ({ _id: new mongoose.Types.ObjectId(), bank_id: bankId, user_id: userId, receipt_code: 'ABC' }))
+    jest.spyOn(ReceiptCounter, 'exists').mockReturnValue({ session: async () => ({ _id: 'receipt' }) })
     jest.spyOn(ReceiptCounter, 'findOneAndUpdate').mockImplementation(() => makeChainableQuery({ seq: 2 }))
     jest.spyOn(Customer, 'findOne').mockImplementation(async () => ({ _id: customerId, name: 'Cust', status: 'A', is_approved: true }))
     jest.spyOn(CustomerScheme, 'find').mockImplementation(() =>

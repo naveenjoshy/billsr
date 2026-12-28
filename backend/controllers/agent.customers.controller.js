@@ -10,9 +10,8 @@ import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
 import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
-import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
-import { withAuditTransaction } from '../utils/auditTx.js'
-import { sendIfSchemeUnavailable, touchEnrollableSchemes } from '../utils/enrolment.js'
+import { sendIfLockBusy, withLeases, withTxLock } from '../utils/txLock.js'
+import { schemeLockKey, sendIfSchemeUnavailable, touchEnrollableSchemes } from '../utils/enrolment.js'
 import { toLatLng } from '../utils/geo.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
@@ -138,7 +137,7 @@ export async function onboardCustomer(req, res) {
   let customer
   let enrolledSchemeNames
   try {
-    customer = await withAuditTransaction(async (session) => {
+    customer = await withLeases(targetSchemeIds.map(schemeLockKey), () => withTxLock(`onboard_${agent._id}`, async (session) => {
       await touchEnrollableSchemes(agent.bank_id, targetSchemeIds, session)
       const [created] = await Customer.create([{
         agent_id: agent._id,
@@ -206,8 +205,9 @@ export async function onboardCustomer(req, res) {
         updated_by: req.auth.sub,
       }], { session })
       return created
-    })
+    }))
   } catch (err) {
+    if (sendIfLockBusy(err, res)) return
     if (sendIfDuplicateAccount(err, res)) return
     if (sendIfSchemeUnavailable(err, res)) return
     throw err

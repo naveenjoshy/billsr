@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { dropLegacyReceiptIndex } from '../utils/receipt.js';
 
 /**
  * Establishes a connection to the MongoDB cluster using the
@@ -19,6 +20,7 @@ const connectDB = async () => {
     };
 
     const conn = await mongoose.connect(connectionUri, options);
+    await dropLegacyReceiptIndex();
 
     console.log(`MongoDB Connected Successfully`);
     if (dbName) {
