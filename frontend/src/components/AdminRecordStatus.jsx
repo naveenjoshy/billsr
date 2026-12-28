@@ -20,6 +20,8 @@ const STATUS_OPTIONS = {
   customers: [
     { value: 'A', label: 'Active' },
     { value: 'I', label: 'Inactive' },
+    { value: 'P', label: 'Pending bank approval', disabled: true },
+    { value: 'R', label: 'Rejected', disabled: true },
   ],
   agents: [
     { value: 'Active', label: 'Active' },
@@ -37,11 +39,11 @@ const PERIODS = [
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-// Customer codes that are not in the change list (pending, rejected) still need a readable label.
-const EXTRA_LABELS = { P: 'Pending', R: 'Rejected' }
-
 const labelFor = (kind, status) =>
-  STATUS_OPTIONS[kind].find((option) => option.value === status)?.label || EXTRA_LABELS[status] || status
+  STATUS_OPTIONS[kind].find((option) => option.value === status)?.label || status
+
+// Only these can be chosen as a new status. Disabled options are shown as the current state, not as a choice.
+const isChangeable = (kind, status) => STATUS_OPTIONS[kind].some((option) => option.value === status && !option.disabled)
 
 export default function AdminRecordStatus() {
   const { toast } = useToast()
@@ -150,7 +152,7 @@ export default function AdminRecordStatus() {
         <label>
           <select aria-label="Status" className="admin-record-input" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="">All statuses</option>
-            {STATUS_OPTIONS[kind].map((option) => (
+            {STATUS_OPTIONS[kind].filter((option) => !option.disabled).map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
           </select>
@@ -219,7 +221,7 @@ export default function AdminRecordStatus() {
                         value={draft.status}
                       >
                         {STATUS_OPTIONS[kind].map((option) => (
-                          <option key={option.value} value={option.value}>{option.label}</option>
+                          <option disabled={option.disabled} key={option.value} value={option.value}>{option.label}</option>
                         ))}
                       </select>
                     </td>
@@ -235,7 +237,7 @@ export default function AdminRecordStatus() {
                     <td>
                       <button
                         className="admin-primary-button"
-                        disabled={savingId === record.id}
+                        disabled={savingId === record.id || !isChangeable(kind, draft.status)}
                         onClick={() => save(record)}
                         type="button"
                       >

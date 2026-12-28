@@ -149,5 +149,16 @@ describe('admin record status', () => {
     assert.equal(res.statusCode, 400)
     assert.equal((await Customer.findById(customer._id).lean()).status, 'P')
   })
+
+  it('two suspends of the same agent at once write one change and one audit row', async () => {
+    const { agent } = await seed()
+    const [first, second] = await Promise.all([
+      callUpdate('agents', agent._id, { status: 'Suspended', reason: 'Stop work' }),
+      callUpdate('agents', agent._id, { status: 'Suspended', reason: 'Stop work' }),
+    ])
+    assert.deepEqual([first.statusCode, second.statusCode], [200, 200])
+    assert.equal(await AuditLog.countDocuments({ collection_name: 'agents', document_id: agent._id }), 1)
+    assert.equal((await User.findById(agent.user_id).lean()).is_active, false)
+  })
 })
 

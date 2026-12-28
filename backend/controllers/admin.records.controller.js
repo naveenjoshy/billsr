@@ -1,12 +1,12 @@
 import mongoose from 'mongoose'
 import { HTTP_STATUS } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
+import { Bank } from '../models/Bank.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Customer } from '../models/Customer.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { emitToAgent, emitToBank, emitToUser } from '../realtime/socket.js'
-import { withAuditTransaction } from '../utils/auditTx.js'
 import { escapeRegex } from '../utils/regex.js'
 import { istDayEnd, istDayStart } from '../utils/istDay.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
@@ -65,24 +65,27 @@ async function listRecords(kind, rx, status, range) {
     }))
   }
 
-  const userFilter = { role: 'Agent' }
-  if (rx) userFilter.$or = [{ name: rx }, { userID: rx }]
-  if (status) userFilter.is_active = status === 'Active' ? { $ne: false } : false
-  // The user ids are not capped, so the date filter on agents cannot be applied to a truncated list.
-  const users = await User.find(userFilter).select('_id').lean()
-  const agents = await Agent.find({ user_id: { $in: users.map((u) => u._id) }, ...(range ? { 'audit_trail.created_at': range } : {}) })
-    .sort({ _id: -1 })
-    .limit(LIST_LIMIT)
-    .select('user_id bank_id')
-    .populate('user_id', 'name userID is_active')
-    .populate('bank_id', 'bank_name')
-    .lean()
+  // One bounded query: the date and search filters run in the database, and the limit applies to the matched agents.
+  const agentMatch = range ? { 'audit_trail.created_at': range } : {}
+  const userMatch = { 'user.role': 'Agent' }
+  if (rx) userMatch.$or = [{ 'user.name': rx }, { 'user.userID': rx }]
+  if (status) userMatch['user.is_active'] = status === 'Active' ? { $ne: false } : false
+  const agents = await Agent.aggregate([
+    { $match: agentMatch },
+    { $lookup: { from: User.collection.name, localField: 'user_id', foreignField: '_id', as: 'user' } },
+    { $unwind: '$user' },
+    { $match: userMatch },
+    { $sort: { _id: -1 } },
+    { $limit: LIST_LIMIT },
+    { $lookup: { from: Bank.collection.name, localField: 'bank_id', foreignField: '_id', as: 'bank' } },
+    { $unwind: { path: '$bank', preserveNullAndEmptyArrays: true } },
+  ])
   return agents.map((a) => ({
     id: String(a._id),
-    label: a.user_id?.name || 'Agent',
-    detail: a.user_id?.userID || '',
-    bank: a.bank_id?.bank_name || '',
-    status: a.user_id?.is_active === false ? 'Suspended' : 'Active',
+    label: a.user.name || 'Agent',
+    detail: a.user.userID || '',
+    bank: a.bank?.bank_name || '',
+    status: a.user.is_active === false ? 'Suspended' : 'Active',
   }))
 }
 
@@ -175,15 +178,16 @@ async function setCustomerStatus(id, status, note, actor) {
 async function setAgentStatus(id, status, note, actor) {
   const agent = await Agent.findById(id).populate('user_id', 'name userID is_active')
   if (!agent || !agent.user_id) return null
-  const previous = agent.user_id.is_active === false ? 'Suspended' : 'Active'
-  if (previous === status) return { id, status, unchanged: true }
   const suspend = status === 'Suspended'
-  await withAuditTransaction(async (session) => {
-    await User.updateOne(
-      { _id: agent.user_id._id },
+  const previous = suspend ? 'Active' : 'Suspended'
+  // Same lock as the other status setters. The user update only matches when the agent is in the other state.
+  return withTxLock(`agent_${agent._id}`, async (session) => {
+    const { modifiedCount } = await User.updateOne(
+      { _id: agent.user_id._id, is_active: suspend ? { $ne: false } : false },
       { $set: { is_active: !suspend, 'audit_trail.modified_at': new Date() } },
       { session },
     )
+    if (modifiedCount === 0) return { id, status, unchanged: true }
     await Agent.updateOne(
       { _id: agent._id },
       { $set: { status, 'audit_trail.modified_by': actor, 'audit_trail.modified_at': new Date() } },
@@ -199,8 +203,8 @@ async function setAgentStatus(id, status, note, actor) {
       new_value: status,
       updated_by: actor,
     }], { session })
+    return { id, status, unchanged: false, agentId: agent._id, bankId: agent.bank_id, userId: agent.user_id._id }
   })
-  return { id, status, unchanged: false, agentId: agent._id, bankId: agent.bank_id, userId: agent.user_id._id }
 }
 
 const SETTERS = {
