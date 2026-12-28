@@ -10,6 +10,7 @@ import { isLocked, recordFailure, clearFailures } from '../utils/loginLockout.js
 import { passwordStrengthError } from '../utils/passwordPolicy.js'
 import { sendEmailOtp } from '../utils/mailer.js'
 import {
+  OTP_MAX_ATTEMPTS,
   OTP_RESEND_COOLDOWN_SECONDS,
   generateOtpCode,
   getOtpTtlSeconds,
@@ -150,6 +151,19 @@ export async function resetPassword(req, res) {
 
     if (!user || !challenge) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid or expired OTP.' })
+    }
+
+    // Count the guess on this code before checking it, the same as the email OTP check, so one code cannot be guessed from many addresses.
+    const claimed = await OtpChallenge.findOneAndUpdate(
+      { _id: challenge._id, attempts: { $lt: OTP_MAX_ATTEMPTS } },
+      { $inc: { attempts: 1 } },
+      { returnDocument: 'after' },
+    )
+    if (!claimed) {
+      await OtpChallenge.deleteOne({ _id: challenge._id })
+      return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({
+        message: 'Too many invalid attempts. Please request a new OTP.',
+      })
     }
 
     const valid = verifyOtpHash({

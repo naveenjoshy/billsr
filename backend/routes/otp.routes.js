@@ -6,9 +6,11 @@ import { otpSchemas } from '../middleware/requestSchemas.js'
 
 const router = Router()
 
+// Counted per user, not per IP, since agents in one branch share an address (same rule as the photo upload limit).
 const otpRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 30,
+  keyGenerator: (req) => String(req.auth?.sub),
   standardHeaders: true,
   legacyHeaders: false,
   message: { message: 'Too many OTP requests. Please try again later.' },

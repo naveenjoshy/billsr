@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import morgan from 'morgan';
 import mongoose from 'mongoose';
 import cookieParser from 'cookie-parser';
@@ -24,6 +25,10 @@ export function createApp() {
     origin: process.env.CLIENT_URL || 'http://localhost:5173',
     credentials: true
   }));
+
+  // Security headers (HSTS, no sniffing, no framing). Swagger UI in development needs inline scripts the default policy blocks, so it is skipped there.
+  const securityHeaders = helmet()
+  app.use((req, res, next) => (req.path.startsWith('/api/docs') ? next() : securityHeaders(req, res, next)))
 
   // HTTP Request logging logger for development transparency
   if (process.env.NODE_ENV === 'development') {

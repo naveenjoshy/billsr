@@ -12,7 +12,7 @@ import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Session, SESSION_INACTIVITY_MS } from '../models/Session.js'
 import { User } from '../models/User.js'
-import { hashOtpCode } from '../utils/otp.js'
+import { OTP_MAX_ATTEMPTS, hashOtpCode } from '../utils/otp.js'
 import { createMockRes } from './helpers.js'
 import { stubTransactionSession } from './distributedLockStub.js'
 
@@ -211,6 +211,7 @@ describe('session management', () => {
       async save() { },
     }
 
+    jest.spyOn(OtpChallenge, 'findOneAndUpdate').mockImplementation(async () => ({ ...challengeDoc, attempts: 1 }))
     OtpChallenge.findOne.mockImplementation(() => ({
       sort: async () => challengeDoc,
     }))
@@ -311,7 +312,7 @@ describe('session management', () => {
     }
   })
 
-  it('locks one IP and email after 5 wrong reset codes without blocking the real user from another IP', async () => {
+  it('locks one IP and email after 5 wrong reset codes, and burns the code so other addresses cannot keep guessing it', async () => {
     jest.spyOn(Agent, 'findOne').mockImplementation(() => makeChainableQuery(null))
     jest.spyOn(AuditLog, 'create').mockImplementation(async () => ({}))
     const email = 'brute-reset@example.com'
@@ -335,6 +336,13 @@ describe('session management', () => {
     jest.spyOn(OtpChallenge, 'findOne').mockImplementation(() => ({ sort: async () => challenge }))
     const deleteChallengeMock = jest.spyOn(OtpChallenge, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
     jest.spyOn(Session, 'deleteMany').mockImplementation(async () => ({ deletedCount: 1 }))
+    // Counts guesses on the code the way the database does: the sixth guess is refused.
+    let guesses = 0
+    jest.spyOn(OtpChallenge, 'findOneAndUpdate').mockImplementation(async () => {
+      if (guesses >= OTP_MAX_ATTEMPTS) return null
+      guesses += 1
+      return { ...challenge, attempts: guesses }
+    })
 
     const attacker = { ip: '203.0.113.50', body: { email, otp: '000000', newPassword: 'NewPass@123', confirmPassword: 'NewPass@123' } }
     for (let i = 0; i < 5; i += 1) {
@@ -349,10 +357,10 @@ describe('session management', () => {
     assert.equal(blockedRes.statusCode, 429)
     assert.equal(deleteChallengeMock.mock.calls.length, 0)
 
-    // The real user from another IP can still reset with the code they were sent.
-    const okRes = createMockRes()
-    await resetPassword({ ip: '198.51.100.20', body: { ...attacker.body, otp: '654321' } }, okRes)
-    assert.equal(okRes.statusCode, 200)
+    // The code is burned after its guesses run out: another address cannot keep guessing it.
+    const otherIpRes = createMockRes()
+    await resetPassword({ ip: '198.51.100.20', body: { ...attacker.body, otp: '654321' } }, otherIpRes)
+    assert.equal(otherIpRes.statusCode, 429)
     assert.equal(deleteChallengeMock.mock.calls.length, 1)
   })
 

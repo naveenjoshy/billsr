@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
 import { createAgentTransaction } from '../controllers/agent.transactions.controller.js'
 import { requestTransactionCancellation } from '../controllers/agent.cancellation.controller.js'
-import { summarizeHandoverTransactions, confirmHandover } from '../controllers/agent.handover.controller.js'
+import { confirmHandover } from '../controllers/agent.handover.controller.js'
+import { summarizeHandoverTransactions } from '../utils/handoverTotals.js'
 import {
   cancelTransaction,
 } from '../controllers/bank.transactions.controller.js'

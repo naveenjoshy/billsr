@@ -4,6 +4,7 @@ import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Transaction } from '../models/Transaction.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
+import { withAuditTransaction } from '../utils/auditTx.js'
 import { emitToBank } from '../realtime/socket.js'
 
 export async function requestTransactionCancellation(req, res) {
@@ -48,21 +49,20 @@ export async function requestTransactionCancellation(req, res) {
       }
       transaction.$session(session)
       await transaction.save()
-      return { transaction, previousStatus }
+      await AuditLog.create([{
+        bank_id: agent.bank_id,
+        collection_name: 'transactions',
+        document_id: transaction._id,
+        description: `Agent requested transaction cancellation: "${reason}"`,
+        changed_field: 'transaction_status',
+        previous_value: previousStatus,
+        new_value: 'P',
+        updated_by: req.auth.sub,
+      }], { session })
+      return { transaction }
     })
     if (outcome.message) return res.status(outcome.status).json({ message: outcome.message })
-    const { transaction, previousStatus } = outcome
-
-    await AuditLog.create({
-      bank_id: agent.bank_id,
-      collection_name: 'transactions',
-      document_id: transaction._id,
-      description: `Agent requested transaction cancellation: "${reason}"`,
-      changed_field: 'transaction_status',
-      previous_value: previousStatus,
-      new_value: 'P',
-      updated_by: req.auth.sub,
-    })
+    const { transaction } = outcome
 
     emitToBank(agent.bank_id, 'transaction:cancellation_updated', {
       transactionId: String(transaction._id),
@@ -123,25 +123,29 @@ export async function withdrawCancellationRequest(req, res) {
 
     const priorReason = transaction.cancellation_info?.cancellation_reason || ''
     // Only reopen while still pending: a bank decision that landed after our read must not be undone.
-    const reopened = await Transaction.findOneAndUpdate(
-      { _id: transaction._id, transaction_status: 'P' },
-      { $set: { transaction_status: 'A', cancellation_info: { cancellation_reason: null, reviewed_by: null } } },
-      { returnDocument: 'after' },
-    )
+    // The status change and its audit row commit together.
+    let reopened = null
+    await withAuditTransaction(async (session) => {
+      reopened = await Transaction.findOneAndUpdate(
+        { _id: transaction._id, transaction_status: 'P' },
+        { $set: { transaction_status: 'A', cancellation_info: { cancellation_reason: null, reviewed_by: null } } },
+        { returnDocument: 'after', session },
+      )
+      if (!reopened) return
+      await AuditLog.create([{
+        bank_id: agent.bank_id,
+        collection_name: 'transactions',
+        document_id: transaction._id,
+        description: `Agent withdrew cancellation request (prior reason: "${priorReason}")`,
+        changed_field: 'transaction_status',
+        previous_value: 'P',
+        new_value: 'A',
+        updated_by: req.auth.sub,
+      }], { session })
+    })
     if (!reopened) {
       return res.status(HTTP_STATUS.CONFLICT).json({ message: 'This cancellation request was already reviewed. Refresh to see the latest status.' })
     }
-
-    await AuditLog.create({
-      bank_id: agent.bank_id,
-      collection_name: 'transactions',
-      document_id: transaction._id,
-      description: `Agent withdrew cancellation request (prior reason: "${priorReason}")`,
-      changed_field: 'transaction_status',
-      previous_value: 'P',
-      new_value: 'A',
-      updated_by: req.auth.sub,
-    })
 
     emitToBank(agent.bank_id, 'transaction:cancellation_updated', {
       transactionId: String(transaction._id),

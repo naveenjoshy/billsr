@@ -13,7 +13,7 @@ import { escapeRegex } from '../utils/regex.js'
 import { istDayEnd, istDayKey, istDayStart } from '../utils/istDay.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { recalculateLaterBalances } from './bank.transactions.controller.js'
-import { summarizeHandoverTransactions } from './agent.handover.controller.js'
+import { summarizeHandoverTransactions } from '../utils/handoverTotals.js'
 
 // shortcut: each list returns the newest 100 matches with no paging; the admin narrows with search and status.
 const LIST_LIMIT = 100

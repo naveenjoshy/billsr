@@ -16,6 +16,14 @@ describe('withdrawCancellationRequest', () => {
   afterEach(() => jest.restoreAllMocks())
 
   it('does not reopen an entry the bank already decided', async () => {
+    // The status change runs in a transaction; this stub stands in for the session so no database is needed.
+    jest.spyOn(mongoose, 'startSession').mockResolvedValue({
+      startTransaction() {},
+      async commitTransaction() {},
+      async abortTransaction() {},
+      inTransaction: () => false,
+      async endSession() {},
+    })
     const agentId = new mongoose.Types.ObjectId()
     const txId = new mongoose.Types.ObjectId()
     jest.spyOn(Agent, 'findOne').mockResolvedValue({ _id: agentId, bank_id: new mongoose.Types.ObjectId() })

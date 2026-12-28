@@ -240,6 +240,13 @@ describe('admin record status', () => {
     assert.equal(handover.transaction_count, 1)
     assert.equal(handover.collected.cash, 50)
     assert.equal(handover.bank_verified, false)
+
+    const restored = await callUpdate('receipts', first._id, { status: 'A', reason: 'Entry was valid' })
+    assert.equal(restored.statusCode, 200)
+    const back = await mongoose.connection.collection('handovers').findOne({ _id: insertedId })
+    assert.equal(back.cash_in_hand, 150)
+    assert.equal(back.transaction_count, 2)
+    assert.equal(back.collected.cash, 150)
   })
 
   it('lists a handover without the verified field under Pending', async () => {

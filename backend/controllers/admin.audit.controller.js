@@ -51,6 +51,7 @@ async function buildAuditQueries({ bankId, agentId, customerId, startDate, endDa
     txIds = txs.map((t) => t._id)
   } else if (targetAgentObj) {
     agentIds = [targetAgentObj._id]
+    // shortcut: loads every receipt id of the agent into memory and one $in query; a few tens of thousands is fine, past that match audit rows by bank and time window instead.
     const [custs, txs] = await Promise.all([
       Customer.find({ agent_id: targetAgentObj._id }).select('_id').lean(),
       Transaction.find({ agent_id: targetAgentObj._id }).select('_id').lean(),
