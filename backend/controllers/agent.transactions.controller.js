@@ -112,7 +112,7 @@ async function resolveTransactionTime(agent, rawClientTime, now) {
 function customerBlockMessage(customer) {
   const status = effectiveStatus(customer)
   if (status === 'A') return null
-  if (status === 'P' || customer.is_approved === false) {
+  if (status === 'P') {
     return `Customer "${customer.name}" enrollment is pending bank approval. Transactions are enabled once approved by the bank.`
   }
   if (status === 'I') {

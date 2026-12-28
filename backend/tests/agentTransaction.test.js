@@ -28,4 +28,21 @@ describe('createAgentTransaction approval guard', () => {
     assert.equal(res.statusCode, 400)
     assert.match(res.body.message, /pending bank approval/i)
   })
+
+  it('says a deactivated customer is deactivated, even if it was never approved', async () => {
+    const userId = new mongoose.Types.ObjectId().toString()
+    const agentId = new mongoose.Types.ObjectId()
+    const customerId = new mongoose.Types.ObjectId()
+    jest.spyOn(Agent, 'findOne').mockImplementation(async () => ({ _id: agentId }))
+    jest.spyOn(Customer, 'findOne').mockImplementation(async () => ({ _id: customerId, name: 'Old Stores', status: 'I', is_approved: false }))
+
+    const res = createMockRes()
+    await createAgentTransaction(
+      { auth: { sub: userId }, body: { customerId: customerId.toString(), amount: 100 } },
+      res,
+    )
+
+    assert.equal(res.statusCode, 400)
+    assert.match(res.body.message, /deactivated/i)
+  })
 })

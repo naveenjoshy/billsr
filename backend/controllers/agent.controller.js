@@ -169,7 +169,7 @@ function buildCustomerView(c, { custSchemeGroup, custSchemeBalanceMap, custBalan
     receiptConfig: primaryScheme?.receiptConfig || null,
     permittedOperation: primaryScheme?.permittedOperation || 'A',
     enrolledSchemes: enrolledSchemes.length > 0 ? enrolledSchemes : (primaryScheme ? [primaryScheme] : []),
-    status: c.status || 'A',
+    status: effectiveStatus(c),
     approvalStatus: c.pending_update != null ? 'PENDING_UPDATE' : (c.approval_status || 'APPROVED'),
     isApproved: effectiveStatus(c) === 'A',
   }

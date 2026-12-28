@@ -515,7 +515,7 @@ export async function getAgentCustomersList(req, res) {
         enrolledSchemes: enrolledSchemes.length > 0 ? enrolledSchemes : (primaryScheme ? [primaryScheme] : []),
         enrolledSchemeIds: enrolledSchemes.map((s) => s.schemeId),
         schemeTargets: Object.fromEntries(enrolledSchemes.map((s) => [s.schemeId, s.monthlyTarget])),
-        status: c.status || 'A',
+        status: effectiveStatus(c),
         approvalStatus: c.pending_update != null ? 'PENDING_UPDATE' : (c.approval_status || 'APPROVED'),
         isApproved: effectiveStatus(c) === 'A',
         pendingUpdate: c.pending_update || null,

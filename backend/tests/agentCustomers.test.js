@@ -133,6 +133,7 @@ describe('getAgentCustomersList approval flag', () => {
     jest.spyOn(Customer, 'find').mockImplementation(() => chain([
       { _id: new mongoose.Types.ObjectId(), name: 'Legacy' },
       { _id: new mongoose.Types.ObjectId(), name: 'Pending', status: 'P' },
+      { _id: new mongoose.Types.ObjectId(), name: 'Legacy Pending', is_approved: false },
     ]))
     jest.spyOn(Scheme, 'find').mockImplementation(() => chain([]))
     jest.spyOn(CustomerScheme, 'find').mockImplementation(() => ({ populate: () => chain([]) }))
@@ -143,6 +144,8 @@ describe('getAgentCustomersList approval flag', () => {
     await getAgentCustomersList({ auth: { sub: 'u1' } }, res)
 
     const approval = Object.fromEntries(res.body.customers.map((c) => [c.name, c.isApproved]))
-    assert.deepEqual(approval, { Legacy: true, Pending: false })
+    assert.deepEqual(approval, { Legacy: true, Pending: false, 'Legacy Pending': false })
+    const status = Object.fromEntries(res.body.customers.map((c) => [c.name, c.status]))
+    assert.deepEqual(status, { Legacy: 'A', Pending: 'P', 'Legacy Pending': 'P' })
   })
 })
