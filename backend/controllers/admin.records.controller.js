@@ -13,6 +13,7 @@ import { escapeRegex } from '../utils/regex.js'
 import { istDayEnd, istDayKey, istDayStart } from '../utils/istDay.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { recalculateLaterBalances } from './bank.transactions.controller.js'
+import { summarizeHandoverTransactions } from './agent.handover.controller.js'
 
 // shortcut: each list returns the newest 100 matches with no paging; the admin narrows with search and status.
 const LIST_LIMIT = 100
@@ -29,7 +30,7 @@ const searchRegex = (q) =>
 async function listRecords(kind, rx, status, range) {
   if (kind === 'handovers') {
     const filter = {}
-    if (status) filter.bank_verified = status === 'Verified'
+    if (status) filter.bank_verified = status === 'Verified' ? true : { $ne: true }
     if (range) filter.confirmed_at = range
     const rows = await Handover.find(filter)
       .sort({ confirmed_at: -1, _id: -1 })
@@ -159,24 +160,38 @@ async function setReceiptStatus(id, status, note, actor) {
     tx.transaction_status = status
     await tx.save({ session })
     await recalculateLaterBalances(tx.toObject(), session)
-    // The handover was verified on the old figures, so a change to one of its receipts puts it back to unverified.
+    // A receipt in a handover changed: recalculate the handover's totals from its live receipts.
+    // A verified handover goes back to unverified, so the bank checks the corrected figures.
     let reopenedHandoverId = null
     if (tx.handover_id) {
-      const reopened = await Handover.updateOne(
-        { _id: tx.handover_id, bank_verified: true },
-        { $set: { bank_verified: false, bank_verified_by: null, bank_verified_at: null, bank_comment: '' } },
+      const live = await Transaction.find({ handover_id: tx.handover_id, transaction_status: { $ne: 'C' } })
+        .select('transact_type transact_mode transact_amt collect_date')
+        .session(session)
+        .lean()
+      const totals = summarizeHandoverTransactions(live)
+      const before = await Handover.findOneAndUpdate(
+        { _id: tx.handover_id },
+        { $set: {
+          collected: totals.collected,
+          payouts: totals.payouts,
+          cash_in_hand: totals.cashInHand,
+          transaction_count: totals.transactionCount,
+          bank_verified: false,
+          bank_verified_by: null,
+          bank_verified_at: null,
+        } },
         { session },
-      )
-      if (reopened.modifiedCount) {
-        reopenedHandoverId = tx.handover_id
+      ).lean()
+      if (before) {
+        if (before.bank_verified) reopenedHandoverId = tx.handover_id
         await AuditLog.create([{
           bank_id: tx.bank_id,
           collection_name: 'handovers',
           document_id: tx.handover_id,
-          description: `Receipt ${tx.receipt_no} in this handover was changed by the system administrator; the bank must verify it again`,
-          changed_field: 'bank_verified',
-          previous_value: true,
-          new_value: false,
+          description: `Receipt ${tx.receipt_no} changed by the system administrator; handover totals recalculated${before.bank_verified ? ' and the bank must verify it again' : ''}`,
+          changed_field: 'cash_in_hand',
+          previous_value: before.cash_in_hand,
+          new_value: totals.cashInHand,
           updated_by: actor,
         }], { session })
       }

@@ -226,5 +226,30 @@ describe('admin record status', () => {
     assert.equal((await mongoose.connection.collection('handovers').findOne({ _id: insertedId })).bank_verified, true)
     assert.equal(await AuditLog.countDocuments({ collection_name: 'handovers', document_id: insertedId }), 2)
   })
+
+  it('cancelling a receipt in a handover recalculates the handover totals', async () => {
+    const { bank, agent, first, second } = await seed()
+    const bankUser = new mongoose.Types.ObjectId()
+    const { insertedId } = await mongoose.connection.collection('handovers').insertOne({ agent_id: agent._id, bank_id: bank._id, from_date: new Date('2026-01-01'), to_date: new Date('2026-01-02'), confirmed_by: bankUser, collected: { cash: 150, transfer: 0 }, payouts: { cash: 0, transfer: 0 }, cash_in_hand: 150, transaction_count: 2, bank_verified: true, bank_verified_by: bankUser, bank_verified_at: new Date() })
+    await Transaction.updateMany({ _id: { $in: [first._id, second._id] } }, { handover_status: 'handed_over', handover_id: insertedId })
+
+    const res = await callUpdate('receipts', first._id, { status: 'C', reason: 'Wrong amount' })
+    assert.equal(res.statusCode, 200)
+    const handover = await mongoose.connection.collection('handovers').findOne({ _id: insertedId })
+    assert.equal(handover.cash_in_hand, 50)
+    assert.equal(handover.transaction_count, 1)
+    assert.equal(handover.collected.cash, 50)
+    assert.equal(handover.bank_verified, false)
+  })
+
+  it('lists a handover without the verified field under Pending', async () => {
+    const { bank, agent } = await seed()
+    await mongoose.connection.collection('handovers').insertOne({ agent_id: agent._id, bank_id: bank._id, from_date: new Date('2026-01-01'), to_date: new Date('2026-01-01'), confirmed_by: new mongoose.Types.ObjectId(), confirmed_at: new Date('2026-01-01T06:00:00Z') })
+
+    const res = createMockRes()
+    await listAdminRecords({ query: { kind: 'handovers', status: 'Pending' } }, res)
+    assert.equal(res.statusCode, 200)
+    assert.deepEqual(res.body.records.map((r) => r.status), ['Pending'])
+  })
 })
 

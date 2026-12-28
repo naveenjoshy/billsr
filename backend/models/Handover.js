@@ -1,6 +1,6 @@
 import mongoose from 'mongoose'
 
-// Immutable snapshot of a confirmed agent cash handover for one date window.
+// Snapshot of a confirmed agent cash handover for one date window. Totals are recalculated when a receipt in it changes.
 const HandoverSchema = new mongoose.Schema({
   agent_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Agent', required: true },
   bank_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Bank', required: true },
