@@ -114,7 +114,7 @@ export async function verifyEmailOtpController(req, res) {
     const claimed = await OtpChallenge.findOneAndUpdate(
       { _id: challenge._id, attempts: { $lt: OTP_MAX_ATTEMPTS } },
       { $inc: { attempts: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     )
     if (!claimed) {
       await OtpChallenge.deleteOne({ _id: challenge._id })

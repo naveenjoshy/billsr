@@ -34,7 +34,7 @@ async function acquireDistributedLock(key, owner, { leaseMs, waitTimeoutMs, retr
         {
           $set: { owner, expires_at: expiresAt },
         },
-        { upsert: true, new: true },
+        { upsert: true, returnDocument: 'after' },
       )
       return
     } catch (err) {

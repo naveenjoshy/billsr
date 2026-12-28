@@ -294,7 +294,7 @@ export async function approveTransaction(req, res) {
         const row = await Transaction.findOneAndUpdate(
           { _id: req.params.id, bank_id: bank._id, transaction_status: 'P' },
           { $set: { transaction_status: 'A' } },
-          { new: true, session },
+          { returnDocument: 'after', session },
         ).lean()
         if (row) {
           await AuditLog.create([{
@@ -440,7 +440,7 @@ export async function cancelTransaction(req, res) {
             ...(req.body?.reason ? { 'cancellation_info.cancellation_reason': reason } : {}),
           },
         },
-        { new: true, session },
+        { returnDocument: 'after', session },
       )
         .populate('customer_id', 'name account_no')
         .populate('scheme_id', 'scheme_name')
@@ -508,7 +508,7 @@ export async function rejectCancellation(req, res) {
               'cancellation_info.reviewed_by': req.auth.sub,
             },
           },
-          { new: true, session },
+          { returnDocument: 'after', session },
         ).lean()
         if (row) {
           await AuditLog.create([{

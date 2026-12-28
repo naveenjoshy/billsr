@@ -126,7 +126,7 @@ export async function withdrawCancellationRequest(req, res) {
     const reopened = await Transaction.findOneAndUpdate(
       { _id: transaction._id, transaction_status: 'P' },
       { $set: { transaction_status: 'A', cancellation_info: { cancellation_reason: null, reviewed_by: null } } },
-      { new: true },
+      { returnDocument: 'after' },
     )
     if (!reopened) {
       return res.status(HTTP_STATUS.CONFLICT).json({ message: 'This cancellation request was already reviewed. Refresh to see the latest status.' })
