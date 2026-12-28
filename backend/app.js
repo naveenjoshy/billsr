@@ -17,8 +17,8 @@ import { HTTP_STATUS } from './constants/httpConstants.js';
 // so tests can drive it with Supertest. server.js owns startup.
 export function createApp() {
   const app = express();
-  // Trust the first reverse proxy (load balancer / Nginx / Render / Cloudflare) so rate limiters use the client's IP.
-  app.set('trust proxy', 1);
+  // Number of reverse proxies in front of the app (Nginx = 1; Cloudflare then Nginx = 2), so rate limiters see the client's IP.
+  app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS) || 1);
   // Enable Cross-Origin Resource Sharing for your Vite React frontend
   app.use(cors({
     origin: process.env.CLIENT_URL || 'http://localhost:5173',

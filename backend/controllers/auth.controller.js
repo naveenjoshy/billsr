@@ -624,7 +624,7 @@ export async function updateProfile(req, res) {
         },
         new_value: pendingUpdate,
         updated_by: user._id,
-      }).catch(() => null)
+      }).catch((err) => console.error('Audit log write failed:', err))
 
       const roleDetails = await loadRoleDetails(user)
       return res.json({

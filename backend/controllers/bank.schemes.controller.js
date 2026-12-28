@@ -80,7 +80,7 @@ export async function createScheme(req, res) {
       description: `New scheme "${scheme.scheme_name}" created by bank administrator`,
       new_value: scheme.toObject(),
       updated_by: req.auth.sub,
-    }).catch(() => null)
+    }).catch((err) => console.error('Audit log write failed:', err))
 
     res.status(HTTP_STATUS.CREATED).json({
       message: MESSAGES.SCHEME.CREATE_SUCCESS(scheme.scheme_name),
@@ -141,7 +141,7 @@ export async function updateScheme(req, res) {
       previous_value: prev,
       new_value: scheme.toObject(),
       updated_by: req.auth.sub,
-    }).catch(() => null)
+    }).catch((err) => console.error('Audit log write failed:', err))
 
     res.json({
       message: MESSAGES.SCHEME.UPDATE_SUCCESS(scheme.scheme_name),
@@ -196,7 +196,7 @@ export async function deleteScheme(req, res) {
       description: `Scheme "${name}" deleted by bank administrator`,
       previous_value: scheme.toObject(),
       updated_by: req.auth.sub,
-    }).catch(() => null)
+    }).catch((err) => console.error('Audit log write failed:', err))
 
     res.json({ message: MESSAGES.SCHEME.DELETE_SUCCESS(name) })
   } catch (error) {
