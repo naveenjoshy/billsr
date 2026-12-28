@@ -10,7 +10,7 @@ import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'
 import { Customer } from '../models/Customer.js'
 import { TxLock } from '../models/TxLock.js'
-import { stubDistributedTxLock, restoreDistributedTxLock } from './distributedLockStub.js'
+import { stubDistributedTxLock, stubTransactionSession, restoreDistributedTxLock } from './distributedLockStub.js'
 import { createMockRes, chain } from './helpers.js'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -24,10 +24,7 @@ describe('approving a customer update', () => {
     jest.spyOn(TxLock, 'findOneAndUpdate').mockImplementation(async () => ({}))
     jest.spyOn(TxLock, 'updateOne').mockImplementation(async () => ({ matchedCount: 1 }))
     jest.spyOn(TxLock, 'deleteOne').mockImplementation(async () => ({}))
-    jest.spyOn(mongoose, 'startSession').mockImplementation(async () => ({
-      withTransaction: async (fn) => fn(),
-      endSession: async () => {},
-    }))
+    stubTransactionSession()
   })
 
   afterEach(() => {

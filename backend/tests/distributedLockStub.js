@@ -10,17 +10,18 @@ export function stubDistributedTxLock() {
   jest.spyOn(TxLock, 'findOneAndUpdate').mockImplementation(async () => ({}))
   jest.spyOn(TxLock, 'updateOne').mockImplementation(async () => ({ matchedCount: 1 }))
   jest.spyOn(TxLock, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
-  // Transactions need a real replica set; the unit tests only check the callback runs with the session.
-  jest.spyOn(mongoose, 'startSession').mockImplementation(async () => ({
-    withTransaction: async (fn) => fn(),
-    endSession: async () => {},
-  }))
+  stubTransactionSession()
 }
 
-// Lets handlers that run a transaction (withAuditTransaction) run in unit tests without a database.
+// Transactions need a real replica set; unit tests only check that the callback runs with a session.
+// Covers both styles the code uses: withTransaction (lease helper) and startTransaction/commitTransaction (withAuditTransaction).
 export function stubTransactionSession() {
   jest.spyOn(mongoose, 'startSession').mockImplementation(async () => ({
     withTransaction: async (fn) => fn(),
+    startTransaction() {},
+    commitTransaction: async () => {},
+    abortTransaction: async () => {},
+    inTransaction: () => false,
     endSession: async () => {},
   }))
 }
