@@ -1,8 +1,14 @@
 import { money as defaultMoney } from '../utils/money'
 import './ThermalReceiptSlip.css'
 
+const fieldName = (f) => (f.field_name || '').toLowerCase()
+const isTargetField = (fn) => fn.includes('target')
+const isPreviousBalanceField = (fn) => fn.includes('previous') || fn.includes('opening')
+const isPhoneField = (fn) => fn.includes('phone') || fn.includes('mobile') || fn.includes('contact')
+
 /**
  * 58mm Thermal Transaction Receipt Slip.
+ * Rows are printed only for the fields configured on the scheme (receipt_config.fields).
  * Edit this component and ThermalReceiptSlip.css to customize the printed receipt design.
  */
 export default function ThermalReceiptSlip({
@@ -15,6 +21,7 @@ export default function ThermalReceiptSlip({
   txDate = '—',
   agentName = '—',
   agentPhone = '',
+  bankPhone = '',
   customerName = '—',
   customerShop = '',
   customerAcct = '—',
@@ -22,17 +29,23 @@ export default function ThermalReceiptSlip({
   amountVal = 0,
   openingBal = 0,
   newBal = 0,
+  monthlyTarget = null,
   receiptFields = [],
   money = defaultMoney,
 }) {
-  const hasBalanceField = receiptFields.some((f) => {
-    const fn = (f.field_name || '').toLowerCase()
-    return fn.includes('balance') || fn.includes('ledger')
-  })
-  const hasAmountField = receiptFields.some((f) => {
-    const fn = (f.field_name || '').toLowerCase()
-    return fn.includes('amount') || fn.includes('mode')
-  })
+  const names = receiptFields.map(fieldName)
+  const has = (test) => names.some(test)
+
+  // Generic balance field: prints the opening / new balance block.
+  const hasBalanceField = has(
+    (fn) => (fn.includes('balance') || fn.includes('ledger')) && !isTargetField(fn) && !isPreviousBalanceField(fn),
+  )
+  const hasAmountField = has((fn) => fn.includes('amount') || fn.includes('mode'))
+  const hasReceiptNoField = has((fn) => fn.includes('receipt') && !fn.includes('amount'))
+  const hasDateField = has((fn) => fn.includes('date') || fn.includes('time'))
+  const hasAgentField = has((fn) => (fn.includes('agent') || fn.includes('gps')) && !isPhoneField(fn))
+
+  const balanceToTarget = monthlyTarget == null ? null : Math.max(monthlyTarget - newBal, 0)
 
   const renderAmountBlock = (key) => (
     <div key={key} className="thermal-amount-highlight">
@@ -54,6 +67,7 @@ export default function ThermalReceiptSlip({
       <div className="thermal-header">
         <div className="thermal-bank-name">{bankName}</div>
         <div className="thermal-system-tag">Daily Collection System - BILLSR</div>
+        <div className="thermal-system-tag">BANK PHONE: {bankPhone || '—'}</div>
         {isDuplicate && (
           <div className="thermal-duplicate-badge">*** DUPLICATE RECEIPT ***</div>
         )}
@@ -66,26 +80,30 @@ export default function ThermalReceiptSlip({
 
       <div className="thermal-divider-dashed" />
 
-      {/* Core Technical Identifiers */}
+      {/* Agent and bank phone always print; other identifiers only when the scheme configures them */}
       <div className="thermal-meta-grid">
-        <div className="thermal-row">
-          <span className="thermal-label">REC NO:</span>
-          <span className="thermal-val bold">{receiptNo}</span>
-        </div>
-        <div className="thermal-row">
-          <span className="thermal-label">DATE/TIME:</span>
-          <span className="thermal-val">{txDate}</span>
-        </div>
-        <div className="thermal-row">
-          <span className="thermal-label">AGENT:</span>
-          <span className="thermal-val">{agentName}</span>
-        </div>
-        {agentPhone && (
+        {hasReceiptNoField && (
           <div className="thermal-row">
-            <span className="thermal-label">AGENT PHONE:</span>
-            <span className="thermal-val">{agentPhone}</span>
+            <span className="thermal-label">REC NO:</span>
+            <span className="thermal-val bold">{receiptNo}</span>
           </div>
         )}
+        {hasDateField && (
+          <div className="thermal-row">
+            <span className="thermal-label">DATE/TIME:</span>
+            <span className="thermal-val">{txDate}</span>
+          </div>
+        )}
+        {hasAgentField && (
+          <div className="thermal-row">
+            <span className="thermal-label">AGENT:</span>
+            <span className="thermal-val">{agentName}</span>
+          </div>
+        )}
+        <div className="thermal-row">
+          <span className="thermal-label">AGENT PHONE:</span>
+          <span className="thermal-val">{agentPhone || '—'}</span>
+        </div>
       </div>
 
       <div className="thermal-divider-dashed" />
@@ -93,7 +111,7 @@ export default function ThermalReceiptSlip({
       {/* Dynamic Scheme Configured Report Fields */}
       <div className="thermal-fields-body">
         {receiptFields.map((field, idx) => {
-          const fn = (field.field_name || '').toLowerCase()
+          const fn = fieldName(field)
 
           if (
             fn.includes('header') ||
@@ -137,6 +155,26 @@ export default function ThermalReceiptSlip({
 
           if (fn.includes('amount') || fn.includes('mode')) {
             return hasBalanceField ? null : renderAmountBlock(idx)
+          }
+
+          if (isTargetField(fn)) {
+            const isRemaining = fn.includes('remaining')
+            const value = isRemaining ? balanceToTarget : monthlyTarget
+            return (
+              <div key={idx} className="thermal-row">
+                <span className="thermal-label">{isRemaining ? 'BALANCE TO TARGET:' : 'MONTHLY TARGET:'}</span>
+                <span className="thermal-val">{value == null ? '—' : money(value)}</span>
+              </div>
+            )
+          }
+
+          if (isPreviousBalanceField(fn)) {
+            return (
+              <div key={idx} className="thermal-row">
+                <span className="thermal-label">PREVIOUS BALANCE:</span>
+                <span className="thermal-val">{money(openingBal)}</span>
+              </div>
+            )
           }
 
           if (fn.includes('balance') || fn.includes('ledger')) {

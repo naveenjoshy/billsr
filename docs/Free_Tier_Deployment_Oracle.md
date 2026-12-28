@@ -88,14 +88,23 @@ chmod 400 ~/path/to/your-private-key
 ssh -i ~/path/to/your-private-key ubuntu@<oracle-public-ip>
 ```
 
-On the VM, open ports 80 and 443, then save the rules so they survive a reboot:
+On the VM, open ports 80 and 443 **above** the Oracle `REJECT` rule. A rule placed below `REJECT` is never reached, so the ports stay blocked. The command finds the `REJECT` line number for you, then saves the rules so they survive a reboot:
 
 ```bash
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+REJECT_LINE=$(sudo iptables -L INPUT -n --line-numbers | awk '/REJECT/{print $1; exit}')
+sudo iptables -I INPUT "$REJECT_LINE" -m state --state NEW -p tcp --dport 80 -j ACCEPT
+sudo iptables -I INPUT "$REJECT_LINE" -m state --state NEW -p tcp --dport 443 -j ACCEPT
 sudo apt install -y iptables-persistent netfilter-persistent
 sudo netfilter-persistent save
 ```
+
+If you already ran an older version of this step, remove the duplicate rules that sit below `REJECT` before you save:
+
+```bash
+sudo iptables -L INPUT -n --line-numbers
+```
+
+Delete the duplicate `dpt:80` and `dpt:443` lines below `REJECT` by number, highest number first, for example `sudo iptables -D INPUT 7`.
 
 Check the rules:
 

@@ -13,6 +13,17 @@ import { emitToBank, emitToAgent } from '../realtime/socket.js'
 import { DAY_MS, num } from './bank.common.js'
 import { istDayKey } from '../utils/istDay.js'
 
+// The customer's own monthly target for the scheme, falling back to the scheme default.
+async function findMonthlyTarget(populated) {
+  const customerId = populated.customer_id?._id
+  const schemeId = populated.scheme_id?._id
+  const cs = customerId && schemeId
+    ? await CustomerScheme.findOne({ customer_id: customerId, scheme_id: schemeId }).select('monthly_target').lean()
+    : null
+  const raw = cs?.monthly_target ?? populated.scheme_id?.default_monthly_target
+  return raw != null ? num(raw) : null
+}
+
 function formatAgentTransactionResponse(populated, overrides = {}) {
   return {
     _id: String(populated._id),
@@ -29,6 +40,9 @@ function formatAgentTransactionResponse(populated, overrides = {}) {
     mode: populated.transact_mode,
     openingBalance: overrides.openingBalance ?? num(populated.balance_snapshot?.opening_bal),
     newBalance: overrides.newBalance ?? num(populated.balance_snapshot?.new_balance),
+    monthlyTarget: overrides.monthlyTarget ?? null,
+    agentPhone: populated.agent_id?.phone_no || '',
+    bankPhone: populated.bank_id?.phone || '',
     status: populated.transaction_status,
     at: populated.collect_date,
     transactTime: populated.collect_date,
@@ -229,7 +243,9 @@ export async function createAgentTransaction(req, res) {
       client_tx_id: clientTxId,
     })
       .populate('customer_id', 'name shop_name account_no phone address')
-      .populate('scheme_id', 'scheme_name scheme_description receipt_config')
+      .populate('scheme_id', 'scheme_name scheme_description receipt_config default_monthly_target')
+      .populate('agent_id', 'phone_no')
+      .populate('bank_id', 'phone')
       .lean()
     if (existing) {
       if (!isSameReplay(existing, { customerId, type, transactAmount })) {
@@ -238,7 +254,7 @@ export async function createAgentTransaction(req, res) {
       return res.status(HTTP_STATUS.OK).json({
         message: 'Transaction already recorded.',
         idempotent: true,
-        transaction: formatAgentTransactionResponse(existing),
+        transaction: formatAgentTransactionResponse(existing, { monthlyTarget: await findMonthlyTarget(existing) }),
       })
     }
   }
@@ -301,7 +317,9 @@ export async function createAgentTransaction(req, res) {
 
   const populated = await Transaction.findById(transaction._id)
     .populate('customer_id', 'name shop_name account_no phone address')
-    .populate('scheme_id', 'scheme_name scheme_description receipt_config')
+    .populate('scheme_id', 'scheme_name scheme_description receipt_config default_monthly_target')
+    .populate('agent_id', 'phone_no')
+    .populate('bank_id', 'phone')
     .lean()
 
   if (!idempotentHit) {
@@ -324,6 +342,7 @@ export async function createAgentTransaction(req, res) {
     transaction: formatAgentTransactionResponse(populated, {
       openingBalance: openingBal,
       newBalance,
+      monthlyTarget: await findMonthlyTarget(populated),
     }),
   })
 }

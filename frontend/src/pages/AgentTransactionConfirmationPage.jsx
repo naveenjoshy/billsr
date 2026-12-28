@@ -86,7 +86,8 @@ export default function AgentTransactionConfirmationPage({
   const customerAcct = transaction?.accountNo || customer?.accountNo || '—'
   const schemeName = transaction?.scheme || scheme?.name || customer?.schemeName || '—'
   const agentName = agent?.name || user?.name || '—'
-  const agentPhone = agent?.phone || user?.phone || ''
+  const agentPhone = transaction?.agentPhone || agent?.phone || user?.phone || ''
+  const bankPhone = transaction?.bankPhone || ''
   const bankName = agent?.bankName || user?.bankName || '—'
 
   // Dynamic Scheme Receipt Config Fields
@@ -125,9 +126,10 @@ export default function AgentTransactionConfirmationPage({
         txDate,
         agentName,
         agentPhone,
+        bankPhone,
         money,
       }),
-    [bankName, isDuplicate, receiptNo, isDeposit, isCash, amountVal, customerName, customerAcct, schemeName, openingBal, newBal, txDate, agentName, agentPhone],
+    [bankName, bankPhone, isDuplicate, receiptNo, isDeposit, isCash, amountVal, customerName, customerAcct, schemeName, openingBal, newBal, txDate, agentName, agentPhone],
   )
 
   // Handler: Print Slip
@@ -319,6 +321,7 @@ export default function AgentTransactionConfirmationPage({
                 txDate={txDate}
                 agentName={agentName}
                 agentPhone={agentPhone}
+                bankPhone={bankPhone}
                 customerName={customerName}
                 customerShop={customerShop}
                 customerAcct={customerAcct}
@@ -326,6 +329,7 @@ export default function AgentTransactionConfirmationPage({
                 amountVal={amountVal}
                 openingBal={openingBal}
                 newBal={newBal}
+                monthlyTarget={transaction?.monthlyTarget ?? null}
                 receiptFields={receiptFields}
                 money={money}
               />

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import BankShell from '../components/BankShell'
+import ThermalReceiptSlip from '../components/ThermalReceiptSlip'
 import { useToast } from '../context/ToastContext'
 import {
   createBankScheme,
@@ -23,177 +24,43 @@ const DEFAULT_THERMAL_FIELDS = [
 ]
 
 const QUICK_FIELD_SUGGESTIONS = [
-  { name: 'GSTIN / Tax ID', type: 'string' },
+  { name: 'Previous Balance', type: 'currency' },
+  { name: 'Balance Remaining to Target', type: 'currency' },
+  { name: 'Monthly Target', type: 'currency' },
   { name: 'Agent Phone Number', type: 'string' },
+  { name: 'GSTIN / Tax ID', type: 'string' },
   { name: 'Penalty / Late Surcharge', type: 'currency' },
   { name: 'Deposit Passbook Page', type: 'number' },
   { name: 'Customer Shop Ward', type: 'string' },
 ]
 
-/**
- * Live 58mm Thermal Receipt Slip Component.
- * Dynamically renders receipt rows based on configured scheme fields.
- */
-function ThermalPaperSlip({
-  bankName,
-  schemeName,
-  fields,
-  previewMode = 'deposit',
-}) {
-  const activeFields = Array.isArray(fields) ? fields : DEFAULT_THERMAL_FIELDS
+// Sample values for the live preview; the slip itself is the same component the agent prints.
+const PREVIEW_SAMPLE = {
+  receiptNo: 'REC-2026-984020',
+  txDate: '28 Dec 2026, 10:42 AM',
+  agentName: 'R. Iyer',
+  agentPhone: '+91 98765 43210',
+  bankPhone: '+91 80000 12345',
+  customerName: 'S. RAGHAVAN & SONS',
+  customerShop: 'Raghavan Textiles',
+  customerAcct: '#1042-9981-01',
+  monthlyTarget: 15000,
+}
+
+function previewSlipProps(bankName, schemeName, receiptFields, previewMode) {
   const isWithdrawal = previewMode === 'withdrawal'
-
-  const hasField = (keyword) =>
-    activeFields.some((f) => f.field_name.toLowerCase().includes(keyword.toLowerCase()))
-
-  const hasFooter = hasField('footer') || hasField('disclaimer')
-
-  return (
-    <div className="thermal-paper-slip slip-58mm">
-      {/* Receipt Serrated Tear Marks & Header */}
-      <div className="slip-header">
-        <div className="slip-bank-name">
-          {bankName || '—'}
-        </div>
-        <div className="slip-scheme-name">{schemeName || '—'}</div>
-        <div className="slip-dpi-tag">ESC/POS 203 DPI • 58MM</div>
-      </div>
-
-      <div className="slip-divider" />
-
-      {/* Dynamic Ordered Field Rows */}
-      <div className="slip-content-body">
-        {activeFields.map((field) => {
-          const fn = field.field_name.toLowerCase()
-
-          if (fn.includes('header')) {
-            // Already rendered at top
-            return null
-          }
-
-          if (fn.includes('date') || fn.includes('time')) {
-            return (
-              <div className="slip-row" key={field.field_name}>
-                <span className="slip-label">DATE:</span>
-                <span className="slip-val">2026-10-26 10:42 AM</span>
-              </div>
-            )
-          }
-
-          if (fn.includes('receipt') && !fn.includes('amount')) {
-            return (
-              <div className="slip-row" key={field.field_name}>
-                <span className="slip-label">RECEIPT:</span>
-                <span className="slip-val">REC-2026-984020</span>
-              </div>
-            )
-          }
-
-          if (fn.includes('customer') || fn.includes('shop') || fn.includes('account')) {
-            return (
-              <div key={field.field_name}>
-                <div className="slip-row">
-                  <span className="slip-label">CUST A/C:</span>
-                  <span className="slip-val">#1042-9981-01</span>
-                </div>
-                <div className="slip-row muted">
-                  <span className="slip-label">NAME:</span>
-                  <span className="slip-val">S. RAGHAVAN &amp; SONS</span>
-                </div>
-              </div>
-            )
-          }
-
-          if (fn.includes('scheme code') || fn.includes('product code')) {
-            return (
-              <div className="slip-row" key={field.field_name}>
-                <span className="slip-label">SCHEME:</span>
-                <span className="slip-val">{schemeName || '—'}</span>
-              </div>
-            )
-          }
-
-          if (fn.includes('amount') || fn.includes('mode')) {
-            return (
-              <div key={field.field_name}>
-                <div className="slip-divider" />
-                <div className="slip-row bold highlight">
-                  <span className="slip-label">{isWithdrawal ? 'WITHDRAWAL:' : 'AMOUNT:'}</span>
-                  <span className="slip-val">
-                    {isWithdrawal ? '₹200.00 [CASH]' : '₹500.00 [CASH]'}
-                  </span>
-                </div>
-              </div>
-            )
-          }
-
-          if (fn.includes('balance') || fn.includes('ledger')) {
-            return (
-              <div key={field.field_name}>
-                <div className="slip-row">
-                  <span className="slip-label">OPENING BALANCE:</span>
-                  <span className="slip-val">{isWithdrawal ? '₹4,710.00' : '₹4,210.00'}</span>
-                </div>
-                <div className="slip-row bold">
-                  <span className="slip-label">NEW BALANCE:</span>
-                  <span className="slip-val">{isWithdrawal ? '₹4,510.00' : '₹4,710.00'}</span>
-                </div>
-              </div>
-            )
-          }
-
-          if (fn.includes('agent') && (fn.includes('phone') || fn.includes('mobile') || fn.includes('contact'))) {
-            return (
-              <div className="slip-row" key={field.field_name}>
-                <span className="slip-label">AGENT PHONE:</span>
-                <span className="slip-val">+91 98765 43210</span>
-              </div>
-            )
-          }
-
-          if (fn.includes('agent') || fn.includes('gps')) {
-            return (
-              <div className="slip-row" key={field.field_name}>
-                <span className="slip-label">AGENT:</span>
-                <span className="slip-val">R. Iyer</span>
-              </div>
-            )
-          }
-
-          if (fn.includes('footer') || fn.includes('disclaimer')) {
-            // Rendered at footer
-            return null
-          }
-
-          // Custom user-defined field
-          return (
-            <div className="slip-row" key={field.field_name}>
-              <span className="slip-label">{field.field_name.toUpperCase()}:</span>
-              <span className="slip-val">
-                {field.data_type === 'currency'
-                  ? '₹25.00'
-                  : field.data_type === 'number'
-                    ? '42'
-                    : field.data_type === 'date'
-                      ? '2026-10-26'
-                      : 'REF-32091'}
-              </span>
-            </div>
-          )
-        })}
-      </div>
-
-      {/* Thermal Footer Disclaimer */}
-      {hasFooter && (
-        <div className="slip-footer">
-          <div className="slip-divider" />
-          <div className="slip-footer-line bold">* THANK YOU FOR BANKING WITH US *</div>
-          <div className="slip-footer-line">IMMUTABLE BLOCK #891,002</div>
-          <div className="slip-footer-sub">POWERED BY BILLSR TAMPER-PROOF CORE</div>
-        </div>
-      )}
-    </div>
-  )
+  return {
+    ...PREVIEW_SAMPLE,
+    id: 'scheme-preview-slip',
+    bankName,
+    schemeName,
+    receiptFields,
+    isDeposit: !isWithdrawal,
+    isCash: true,
+    amountVal: isWithdrawal ? 200 : 500,
+    openingBal: isWithdrawal ? 4710 : 4210,
+    newBal: isWithdrawal ? 4510 : 4710,
+  }
 }
 
 export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedOut, onNavigate }) {
@@ -302,8 +169,12 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
     setNewFieldName('')
   }
 
-  const handleAddQuickField = (suggestion) => {
-    if (formReceiptFields.some((f) => f.field_name.toLowerCase() === suggestion.name.toLowerCase())) {
+  // Quick chips toggle: tap to add the field, tap again to remove it.
+  const handleToggleQuickField = (suggestion) => {
+    const isAdded = formReceiptFields.some((f) => f.field_name.toLowerCase() === suggestion.name.toLowerCase())
+    if (isAdded) {
+      const updated = formReceiptFields.filter((f) => f.field_name.toLowerCase() !== suggestion.name.toLowerCase())
+      setFormReceiptFields(updated.map((f, i) => ({ ...f, print_order: i + 1 })))
       return
     }
     const nextOrder = formReceiptFields.length + 1
@@ -670,18 +541,25 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
 
                       {/* Quick Suggestions Chips */}
                       <div className="quick-suggestions-bar">
-                        <span className="suggestions-label">Quick Add Common Fields:</span>
+                        <span className="suggestions-label">Common Fields (tap to add or remove):</span>
                         <div className="suggestions-chips">
-                          {QUICK_FIELD_SUGGESTIONS.map((sug) => (
-                            <button
-                              key={sug.name}
-                              type="button"
-                              className="chip-suggestion-btn"
-                              onClick={() => handleAddQuickField(sug)}
-                            >
-                              + {sug.name}
-                            </button>
-                          ))}
+                          {QUICK_FIELD_SUGGESTIONS.map((sug) => {
+                            const isAdded = formReceiptFields.some(
+                              (f) => f.field_name.toLowerCase() === sug.name.toLowerCase(),
+                            )
+                            return (
+                              <button
+                                key={sug.name}
+                                type="button"
+                                className={`chip-suggestion-btn ${isAdded ? 'is-added' : ''}`}
+                                aria-pressed={isAdded}
+                                onClick={() => handleToggleQuickField(sug)}
+                              >
+                                {isAdded ? '✓ ' : '+ '}
+                                {sug.name}
+                              </button>
+                            )
+                          })}
                         </div>
                       </div>
 
@@ -802,11 +680,8 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
 
                     {/* Centered Realistic Thermal Paper Slip */}
                     <div className="slip-viewport">
-                      <ThermalPaperSlip
-                        bankName={bankDisplayName}
-                        schemeName={formName || '—'}
-                        fields={formReceiptFields}
-                        previewMode={previewMode}
+                      <ThermalReceiptSlip
+                        {...previewSlipProps(bankDisplayName, formName || '—', formReceiptFields, previewMode)}
                       />
                     </div>
 
@@ -898,11 +773,13 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
                 </div>
 
                 <div className="slip-viewport">
-                  <ThermalPaperSlip
-                    bankName={bankDisplayName}
-                    schemeName={previewScheme.scheme_name}
-                    fields={previewScheme.receipt_config?.fields || DEFAULT_THERMAL_FIELDS}
-                    previewMode={previewMode}
+                  <ThermalReceiptSlip
+                    {...previewSlipProps(
+                      bankDisplayName,
+                      previewScheme.scheme_name,
+                      previewScheme.receipt_config?.fields || DEFAULT_THERMAL_FIELDS,
+                      previewMode,
+                    )}
                   />
                 </div>
               </div>

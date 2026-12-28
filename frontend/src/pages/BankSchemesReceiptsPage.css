@@ -631,6 +631,12 @@
   border-color: #0f172a;
 }
 
+.chip-suggestion-btn.is-added {
+  background: #0f172a;
+  color: #ffffff;
+  border-color: #0f172a;
+}
+
 .receipt-fields-list {
   display: flex;
   flex-direction: column;

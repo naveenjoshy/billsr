@@ -19,6 +19,7 @@ export function buildTransactionEReceiptMessage({
   txDate = '—',
   agentName = '—',
   agentPhone = '',
+  bankPhone = '',
   money = defaultMoney,
 }) {
   const heading = isDuplicate
@@ -27,6 +28,7 @@ export function buildTransactionEReceiptMessage({
 
   return (
     `*${bankName}*\n` +
+    `*Bank Phone:* ${bankPhone || '—'}\n` +
     `--------------------------------\n` +
     `${heading}\n` +
     `*Receipt No:* #${receiptNo}${isDuplicate ? ' (DUPLICATE)' : ''}\n` +
@@ -39,7 +41,7 @@ export function buildTransactionEReceiptMessage({
     (newBal != null ? `*New Balance:* ${money(newBal)}\n` : '') +
     `*Date/Time:* ${txDate}\n` +
     `*Agent:* ${agentName}\n` +
-    (agentPhone ? `*Agent Phone:* ${agentPhone}\n` : '') +
+    `*Agent Phone:* ${agentPhone || '—'}\n` +
     (isDuplicate ? `--------------------------------\nThis is a duplicate copy.` : '')
   )
 }
