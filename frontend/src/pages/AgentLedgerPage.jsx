@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
+import { TRANSACTION_CHANGE_EVENTS, useSocketEvent } from '../hooks/useSocketEvent'
 import { getAgentLedger } from '../services/agentService'
 import { useToast } from '../context/ToastContext'
 import './AgentLedgerPage.css'
@@ -50,6 +51,7 @@ export default function AgentLedgerPage({
   const [ledgerData, setLedgerData] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [reloadTick, setReloadTick] = useState(0)
 
   useEffect(() => {
     let isCancelled = false
@@ -73,7 +75,10 @@ export default function AgentLedgerPage({
     return () => {
       isCancelled = true
     }
-  }, [selectedDate, toast])
+  }, [selectedDate, toast, reloadTick])
+
+  // Totals and balances on this page depend on receipts, so reload when a receipt's status changes.
+  useSocketEvent(TRANSACTION_CHANGE_EVENTS, () => setReloadTick((t) => t + 1), { debounceMs: 300 })
 
   // Shift date handler
   const handleShiftDate = (deltaDays) => {

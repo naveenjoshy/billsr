@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
-import { getGlobalAuditLogs } from '../controllers/admin.controller.js'
+import { getGlobalAuditLogs } from '../controllers/admin.audit.controller.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Agent } from '../models/Agent.js'
 import { Bank } from '../models/Bank.js'
@@ -10,6 +10,12 @@ import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { createMockRes, chain } from './helpers.js'
+
+// The endpoint counts matching rows for the page count. Unit tests stub the count to zero unless a test sets it.
+beforeEach(() => {
+  jest.spyOn(AuditLog, 'countDocuments').mockResolvedValue(0)
+  jest.spyOn(Transaction, 'countDocuments').mockResolvedValue(0)
+})
 
 
 
@@ -121,6 +127,8 @@ describe('global audit log search for a whole bank', () => {
       jest.spyOn(Scheme, 'find').mockImplementation(() => chain([]))
       const txFind = jest.spyOn(Transaction, 'find').mockImplementation(() => chain([]))
       const auditFind = jest.spyOn(AuditLog, 'find').mockImplementation(() => chain([]))
+      jest.spyOn(AuditLog, 'countDocuments').mockResolvedValue(0)
+      jest.spyOn(Transaction, 'countDocuments').mockResolvedValue(0)
       await getGlobalAuditLogs({ query: { type } }, createMockRes())
       const result = { auditAnd: auditFind.mock.calls[0][0].$and, txAnd: txFind.mock.calls[0][0].$and }
       jest.restoreAllMocks()
@@ -171,5 +179,39 @@ describe('global audit log search for a whole bank', () => {
     assert.equal(res.statusCode, 200)
     assert.equal(agentLimit.mock.calls[0][0], 500)
     assert.equal(customerLimit.mock.calls[0][0], 500)
+  })
+})
+
+describe('global audit log paging', () => {
+  afterEach(() => jest.restoreAllMocks())
+
+  it('returns 50 events a page with the page count, and the last page holds the remainder', async () => {
+    jest.spyOn(Bank, 'find').mockImplementation(() => chain([]))
+    jest.spyOn(Agent, 'find').mockImplementation(() => chain([]))
+    jest.spyOn(Customer, 'find').mockImplementation(() => chain([]))
+    jest.spyOn(Scheme, 'find').mockImplementation(() => chain([]))
+    jest.spyOn(Transaction, 'find').mockImplementation(() => chain([]))
+    jest.spyOn(User, 'find').mockImplementation(() => chain([]))
+    jest.spyOn(AuditLog, 'countDocuments').mockResolvedValue(120)
+    const rows = Array.from({ length: 120 }, (_, i) => ({
+      collection_name: 'banks',
+      document_id: new mongoose.Types.ObjectId(),
+      description: `event ${i}`,
+      updated_by: null,
+      updated_date: new Date(Date.UTC(2026, 0, 1) - i * 60000),
+    }))
+    jest.spyOn(AuditLog, 'find').mockImplementation(() => chain(rows))
+
+    const first = createMockRes()
+    await getGlobalAuditLogs({ query: { page: '1' } }, first)
+    const last = createMockRes()
+    await getGlobalAuditLogs({ query: { page: '3' } }, last)
+
+    assert.equal(first.statusCode, 200)
+    assert.equal(first.body.events.length, 50)
+    assert.equal(first.body.totalCount, 120)
+    assert.equal(first.body.totalPages, 3)
+    assert.equal(last.body.page, 3)
+    assert.equal(last.body.events.length, 20)
   })
 })

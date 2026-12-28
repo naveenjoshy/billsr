@@ -1,0 +1,191 @@
+import bcrypt from 'bcryptjs'
+import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
+import { Agent } from '../models/Agent.js'
+import { AuditLog } from '../models/AuditLog.js'
+import { OtpChallenge } from '../models/OtpChallenge.js'
+import { Session } from '../models/Session.js'
+import { User } from '../models/User.js'
+import { withAuditTransaction } from '../utils/auditTx.js'
+import { isLocked, recordFailure, clearFailures } from '../utils/loginLockout.js'
+import { passwordStrengthError } from '../utils/passwordPolicy.js'
+import { sendEmailOtp } from '../utils/mailer.js'
+import {
+  OTP_RESEND_COOLDOWN_SECONDS,
+  generateOtpCode,
+  getOtpTtlSeconds,
+  hashOtpCode,
+  isValidEmail,
+  normalizeEmail,
+  verifyOtpHash,
+} from '../utils/otp.js'
+
+async function findActiveUserByEmail(email) {
+  return User.findOne({
+    $expr: {
+      $and: [
+        {
+          $eq: [
+            {
+              $toLower: {
+                $trim: { input: { $ifNull: ['$email', ''] } },
+              },
+            },
+            normalizeEmail(email),
+          ],
+        },
+        { $ne: ['$is_active', false] },
+      ],
+    },
+  })
+}
+
+export async function sendPasswordResetOtp(req, res) {
+  try {
+    const target = normalizeEmail(req.body?.email)
+    if (!target || !isValidEmail(target)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Please enter a valid email address.' })
+    }
+
+    const ttlSeconds = getOtpTtlSeconds()
+    const user = await findActiveUserByEmail(target)
+    if (!user) {
+      return res.status(HTTP_STATUS.OK).json({
+        message: 'If an active account exists for that email, a verification OTP has been sent.',
+        expiresInSeconds: ttlSeconds,
+        cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+      })
+    }
+
+    const existing = await OtpChallenge.findOne({
+      target,
+      purpose: 'password_reset',
+    })
+      .sort({ created_at: -1 })
+      .lean()
+
+    if (existing) {
+      const elapsedSec = Math.floor((Date.now() - new Date(existing.created_at).getTime()) / 1000)
+      if (elapsedSec < OTP_RESEND_COOLDOWN_SECONDS) {
+        const waitSec = OTP_RESEND_COOLDOWN_SECONDS - elapsedSec
+        return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({
+          message: `Please wait ${waitSec}s before requesting another OTP.`,
+          retryAfterSeconds: waitSec,
+        })
+      }
+    }
+
+    const code = generateOtpCode()
+    const expiresAt = new Date(Date.now() + ttlSeconds * 1000)
+
+    await OtpChallenge.deleteMany({
+      target,
+      purpose: 'password_reset',
+    })
+
+    const challenge = await OtpChallenge.create({
+      channel: 'email',
+      target,
+      purpose: 'password_reset',
+      code_hash: hashOtpCode({ code, target, purpose: 'password_reset' }),
+      requested_by: user._id,
+      expires_at: expiresAt,
+    })
+
+    sendEmailOtp({ to: target, code, purpose: 'password_reset', ttlSeconds }).catch((err) => {
+      console.error('Password reset OTP email error:', err)
+      return OtpChallenge.deleteOne({ _id: challenge._id }).catch(() => null)
+    })
+
+    return res.status(HTTP_STATUS.OK).json({
+      message: 'If an active account exists for that email, a verification OTP has been sent.',
+      expiresInSeconds: ttlSeconds,
+      cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+    })
+  } catch (error) {
+    console.error('Password reset OTP send error:', error)
+    return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to send password reset OTP.' })
+  }
+}
+
+export async function resetPassword(req, res) {
+  try {
+    const target = normalizeEmail(req.body?.email)
+    const otp = typeof req.body?.otp === 'string' ? req.body.otp.trim() : ''
+    const { newPassword, confirmPassword } = req.body ?? {}
+
+    if (!target || !isValidEmail(target)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Please enter a valid email address.' })
+    }
+    if (!/^\d{6}$/.test(otp)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Enter the 6-digit OTP sent to your email.' })
+    }
+    if (typeof newPassword !== 'string' || typeof confirmPassword !== 'string') {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.AUTH.NEW_PASSWORD_REQUIRED })
+    }
+    if (newPassword !== confirmPassword) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.AUTH.PASSWORDS_DO_NOT_MATCH })
+    }
+    const weakness = passwordStrengthError(newPassword)
+    if (weakness) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: weakness })
+    }
+
+    const failureKey = `reset|${req.ip}|${target}`
+    if (isLocked(failureKey)) {
+      return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({
+        message: 'Too many failed OTP attempts. Please try again later.',
+      })
+    }
+    // Counted before any await, so parallel guesses cannot slip past the limit.
+    recordFailure(failureKey)
+
+    const user = await findActiveUserByEmail(target)
+    const challenge = user
+      ? await OtpChallenge.findOne({
+          target,
+          purpose: 'password_reset',
+          expires_at: { $gt: new Date() },
+        }).sort({ created_at: -1 })
+      : null
+
+    if (!user || !challenge) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid or expired OTP.' })
+    }
+
+    const valid = verifyOtpHash({
+      code: otp,
+      target,
+      purpose: 'password_reset',
+      expectedHash: challenge.code_hash,
+    })
+    if (!valid) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid OTP.' })
+    }
+
+    clearFailures(failureKey)
+    await OtpChallenge.deleteOne({ _id: challenge._id })
+
+    user.password_hash = await bcrypt.hash(newPassword, 12)
+    user.set('audit_trail.modified_at', new Date())
+    // Only the event is logged: never the password or its hash.
+    const bankId = (await Agent.findOne({ user_id: user._id }).select('bank_id').lean())?.bank_id ?? null
+    await withAuditTransaction(async (session) => {
+      await user.save({ session })
+      await AuditLog.create([{
+        bank_id: bankId,
+        collection_name: 'users',
+        document_id: user._id,
+        description: `Password reset with email OTP for ${user.userID}`,
+        changed_field: 'password',
+        updated_by: user._id,
+      }], { session })
+      // Revoke every login in the same transaction, so a failure leaves the old password and old logins as they were.
+      await Session.deleteMany({ user_id: user._id }, { session })
+    })
+
+    return res.status(HTTP_STATUS.OK).json({ message: MESSAGES.AUTH.PASSWORD_RESET_SUCCESS })
+  } catch (error) {
+    console.error('Reset password error:', error)
+    return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to reset password.' })
+  }
+}

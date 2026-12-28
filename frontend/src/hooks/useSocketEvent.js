@@ -1,6 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { getSocket } from '../services/socketClient'
 
+// Receipt status changes: anything that shows totals, balances or cash must reload on these.
+export const TRANSACTION_CHANGE_EVENTS = ['transaction:status_updated', 'transaction:cancellation_updated']
+
 /**
  * Subscribes a React component to one or more Socket.IO events without
  * tearing down listeners when the callback identity changes.

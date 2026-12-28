@@ -1,4 +1,4 @@
-import { post, request } from './apiClient'
+import { patch, post, request } from './apiClient'
 
 export const getBanks = () => request('/api/admin/banks')
 
@@ -33,3 +33,15 @@ export const getAgentCustomers = (agentId, bankId) => {
   const qs = query.toString()
   return request(`/api/admin/customers${qs ? `?${qs}` : ''}`)
 }
+
+export const getAdminRecords = ({ kind, q = '', status = '', from = '', to = '' }) => {
+  const query = new URLSearchParams({ kind })
+  if (q) query.set('q', q)
+  if (status) query.set('status', status)
+  if (from) query.set('from', from)
+  if (to) query.set('to', to)
+  return request(`/api/admin/records?${query}`)
+}
+
+export const updateAdminRecordStatus = (kind, id, body) =>
+  patch(`/api/admin/records/${kind}/${id}/status`, body)

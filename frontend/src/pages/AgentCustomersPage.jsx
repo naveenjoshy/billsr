@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
+import { TRANSACTION_CHANGE_EVENTS, useSocketEvent } from '../hooks/useSocketEvent'
 import {
   getAgentCustomers,
   updateAgentCustomer,
@@ -364,6 +365,15 @@ export default function AgentCustomersPage({
 
     window.open(url, '_blank')
   }
+
+  // Totals and balances on this page depend on receipts, so reload when a receipt's status changes.
+  useSocketEvent(
+    TRANSACTION_CHANGE_EVENTS,
+    () => {
+      fetchCustomers()
+    },
+    { debounceMs: 300 },
+  )
 
   return (
     <div className="agent-customers-shell">

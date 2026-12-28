@@ -1,0 +1,84 @@
+/* Record Status table: its own seven column widths, so the bank table's widths do not squeeze it. */
+.admin-bank-table.admin-record-table th:nth-child(1) { width: 24%; }
+.admin-bank-table.admin-record-table th:nth-child(2) { width: 16%; }
+.admin-bank-table.admin-record-table th:nth-child(3) { width: 12%; }
+.admin-bank-table.admin-record-table th:nth-child(4) { width: 10%; }
+.admin-bank-table.admin-record-table th:nth-child(5) { width: 14%; }
+.admin-bank-table.admin-record-table th:nth-child(6) { width: 15%; }
+.admin-bank-table.admin-record-table th:nth-child(7) { width: 9%; }
+
+.admin-record-table th {
+  white-space: nowrap;
+}
+
+.admin-record-table td {
+  padding-right: 10px;
+}
+
+/* Controls: same look as the search box in each theme. */
+.admin-record-status select,
+.admin-record-input {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  box-sizing: border-box;
+  color: #0f172a;
+  font: inherit;
+  font-size: 12px;
+  height: 32px;
+  min-width: 0;
+  padding: 0 8px;
+  width: 100%;
+}
+
+.admin-record-status .admin-table-toolbar select {
+  flex: none;
+  width: 160px;
+}
+
+[data-theme='dark'] .admin-record-status select,
+[data-theme='dark'] .admin-record-input,
+.dark .admin-record-status select,
+.dark .admin-record-input {
+  background: #0b1120;
+  border-color: #1e293b;
+  color: #f8fafc;
+}
+
+/* Buttons: the app's red primary button, sized for a table row. */
+.admin-record-status .admin-primary-button {
+  flex: none;
+  min-height: 32px;
+  padding: 0 14px;
+}
+
+.admin-record-status .admin-table-toolbar .admin-primary-button {
+  width: auto;
+}
+
+.admin-record-status .admin-table-search {
+  flex: none;
+  width: 240px;
+}
+
+.admin-record-status input[type='date'] {
+  flex: none;
+  width: 150px;
+}
+
+/* Toolbar: filters on the left grow with the date inputs; search and Show details stay together on the right. */
+.admin-record-filters,
+.admin-record-search {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+}
+
+.admin-record-filters {
+  flex: 1 1 auto;
+}
+
+.admin-record-search {
+  flex: none;
+}

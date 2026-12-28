@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { TRANSACTION_CHANGE_EVENTS, useSocketEvent } from '../hooks/useSocketEvent'
 import { getHandoverSummary, confirmHandover, createAgentTransaction } from '../services/agentService'
 import { listOfflineTransactions, syncOfflineTransactions } from '../utils/offlineCollections'
 import AgentHeader from '../components/AgentHeader'
@@ -188,6 +189,15 @@ export default function AgentHandoverPage({
   const report = summary ? (historyReport || currentReport) : null
 
   // ── Render ─────────────────────────────────────────────────────────────────
+  // Totals and balances on this page depend on receipts, so reload when a receipt's status changes.
+  useSocketEvent(
+    TRANSACTION_CHANGE_EVENTS,
+    () => {
+      fetchSummary()
+    },
+    { debounceMs: 300 },
+  )
+
   return (
     <div className={`ahp-root${popup ? ' ahp-root-popup' : ''}`}>
       {/* Header (hidden on print; the popup has its own title bar) */}

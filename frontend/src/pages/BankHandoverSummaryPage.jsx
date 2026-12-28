@@ -5,7 +5,7 @@ import BankShell from '../components/BankShell'
 import { dateText, money } from '../components/bankShellUtils'
 import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import { useToast } from '../context/ToastContext'
-import { useSocketEvent } from '../hooks/useSocketEvent'
+import { TRANSACTION_CHANGE_EVENTS, useSocketEvent } from '../hooks/useSocketEvent'
 import { getBankDashboard, verifyBankHandover } from '../services/bankService'
 
 function formatDateTime(value) {
@@ -37,7 +37,7 @@ export default function BankHandoverSummaryPage({ user, onNavigate, onUserUpdate
   }, [])
 
   useSocketEvent(
-    ['handover:submitted', 'reconnect'],
+    ['handover:submitted', ...TRANSACTION_CHANGE_EVENTS, 'reconnect'],
     () => {
       loadHandovers()
     },

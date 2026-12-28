@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   getBanks,
   getBankAgents,
@@ -6,6 +6,7 @@ import {
   getGlobalAuditLogs,
 } from '../services/adminService'
 import { csvCell } from '../utils/csv'
+import BankPagination from './BankPagination'
 
 import './GlobalSecurityLogs.css'
 
@@ -13,6 +14,8 @@ import securityIcon from '../assets/super-admin/nav-security.svg'
 import searchIcon from '../assets/super-admin/search.svg'
 import calendarIcon from '../assets/super-admin/authority-calendar.svg'
 import { istDayKey } from '../utils/dateFormat'
+
+const PAGE_SIZE = 50
 
 const DATE_PRESETS = [
   { key: 'all', label: 'All Time' },
@@ -35,6 +38,11 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
   const [banks, setBanks] = useState(initialBanks)
   const [agents, setAgents] = useState([])
   const [customers, setCustomers] = useState([])
+
+  // Paging: the server returns one page of 50 records at a time.
+  const [page, setPage] = useState(1)
+  const [pageInfo, setPageInfo] = useState({ totalCount: 0, totalPages: 1 })
+  const latestRequest = useRef(0)
 
   // Filter Selection State
   const [selectedBankId, setSelectedBankId] = useState('')
@@ -140,9 +148,11 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
 
   // 4. Fetch Logs from Server with current filters
   const fetchLogs = useCallback(async () => {
+    const requestId = ++latestRequest.current
     setIsLoading(true)
     try {
       const res = await getGlobalAuditLogs({
+        page,
         bankId: selectedBankId || undefined,
         agentId: selectedAgentId || undefined,
         customerId: selectedCustomerId || undefined,
@@ -151,19 +161,28 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
         type: typeFilter !== 'all' ? typeFilter : undefined,
         search: searchTerm.trim() || undefined,
       })
+      // Ignore a reply that arrives after a newer request was sent.
+      if (requestId !== latestRequest.current) return
       setLogs(res?.events || [])
+      setPageInfo({ totalCount: res?.totalCount || 0, totalPages: res?.totalPages || 1 })
     } catch (err) {
       console.error('Error fetching global audit logs:', err)
       setLogs([])
     } finally {
       setIsLoading(false)
     }
-  }, [selectedBankId, selectedAgentId, selectedCustomerId, startDate, endDate, typeFilter, searchTerm])
+  }, [page, selectedBankId, selectedAgentId, selectedCustomerId, startDate, endDate, typeFilter, searchTerm])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchLogs()
   }, [fetchLogs])
+
+  // A changed filter starts again from the first page.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPage(1)
+  }, [selectedBankId, selectedAgentId, selectedCustomerId, startDate, endDate, typeFilter, searchTerm])
 
   // Date Preset Handler
   const handlePresetSelect = (presetKey) => {
@@ -535,7 +554,7 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
       <section className="gsl-table-card">
         <div className="gsl-table-header-bar">
           <div className="gsl-table-count">
-            Showing <strong>{logs.length}</strong> security audit records
+            Showing <strong>{logs.length ? (page - 1) * PAGE_SIZE + 1 : 0}–{(page - 1) * PAGE_SIZE + logs.length}</strong> of <strong>{pageInfo.totalCount}</strong> security audit records
           </div>
         </div>
 
@@ -664,6 +683,9 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
               </tbody>
             </table>
           </div>
+        )}
+        {!isLoading && logs.length > 0 && (
+          <BankPagination summary="" page={page} totalPages={pageInfo.totalPages} onPageChange={setPage} />
         )}
       </section>
 

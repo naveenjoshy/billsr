@@ -4,6 +4,7 @@ import UserMenu from '../components/UserMenu'
 import { formatDateDDMMYYYY, pad2 } from '../utils/dateFormat'
 import OnboardBank from '../components/OnboardBank'
 import GlobalSecurityLogs from '../components/GlobalSecurityLogs'
+import AdminRecordStatus from '../components/AdminRecordStatus'
 import BankPagination from '../components/BankPagination'
 import { extendBankLicense, getBanks, setBankSuspension } from '../services/adminService'
 import { useToast } from '../context/ToastContext'
@@ -116,15 +117,18 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
   const [customDate, setCustomDate] = useState('')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [activeNav, setActiveNav] = useState(() => {
-    return typeof window !== 'undefined' && window.location.hash === '#security'
-      ? 'security'
-      : 'banks'
+    if (typeof window === 'undefined') return 'banks'
+    if (window.location.hash === '#security') return 'security'
+    if (window.location.hash === '#records') return 'records'
+    return 'banks'
   })
 
   useEffect(() => {
     const handleHashChange = () => {
       if (window.location.hash === '#security') {
         setActiveNav('security')
+      } else if (window.location.hash === '#records') {
+        setActiveNav('records')
       } else if (window.location.hash === '#banks' || !window.location.hash) {
         setActiveNav('banks')
       }
@@ -340,14 +344,20 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
             <img src={securityIcon} alt="" />
             <span>Global Security Logs</span>
           </a>
+          <a
+            className={`admin-nav-item ${activeNav === 'records' ? 'admin-nav-active' : ''}`}
+            href="#records"
+            onClick={(e) => {
+              e.preventDefault()
+              setActiveNav('records')
+              setMobileNavOpen(false)
+              window.location.hash = '#records'
+            }}
+          >
+            <img src={securityIcon} alt="" />
+            <span>Record Status</span>
+          </a>
         </nav>
-        <div className="admin-core-status">
-          <div className="admin-core-status-line">
-            <span>CORE STATUS</span>
-            <span><i /> Active</span>
-          </div>
-          <code>v4.18.2-gov</code>
-        </div>
       </aside>
 
       <header className="admin-topbar">
@@ -378,6 +388,8 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
       <main className="admin-main">
         {activeNav === 'security' ? (
           <GlobalSecurityLogs initialBanks={banks} />
+        ) : activeNav === 'records' ? (
+          <AdminRecordStatus />
         ) : (
           <>
         <section className="admin-page-heading">

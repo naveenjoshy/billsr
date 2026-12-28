@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { TRANSACTION_CHANGE_EVENTS, useSocketEvent } from '../hooks/useSocketEvent'
 import AddAgent from '../components/AddAgent'
 import AuditEventLog from '../components/AuditEventLog'
 import ReallocateCustomers from '../components/ReallocateCustomers'
@@ -332,6 +333,15 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
       setAdjustSaving(false)
     }
   }
+
+  // Totals and balances on this page depend on receipts, so reload when a receipt's status changes.
+  useSocketEvent(
+    TRANSACTION_CHANGE_EVENTS,
+    () => {
+      load()
+    },
+    { debounceMs: 300 },
+  )
 
   return (
     <BankShell

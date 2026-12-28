@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { TRANSACTION_CHANGE_EVENTS, useSocketEvent } from '../hooks/useSocketEvent'
 import BankShell from '../components/BankShell'
 import ThermalReceiptSlip from '../components/ThermalReceiptSlip'
 import { useToast } from '../context/ToastContext'
@@ -268,6 +269,15 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
   }
 
   const bankDisplayName = dashboard?.bank?.name || '—'
+
+  // Totals and balances on this page depend on receipts, so reload when a receipt's status changes.
+  useSocketEvent(
+    TRANSACTION_CHANGE_EVENTS,
+    () => {
+      loadData()
+    },
+    { debounceMs: 300 },
+  )
 
   return (
     <BankShell

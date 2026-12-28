@@ -6,11 +6,10 @@ import {
   logout,
   me,
   refreshToken,
-  resetPassword,
   setFirstPassword,
   updateProfile,
-  sendPasswordResetOtp,
 } from '../controllers/auth.controller.js'
+import { resetPassword, sendPasswordResetOtp } from '../controllers/auth.password.controller.js'
 import { requireAuth, requireAuthAllowPending, requireRole } from '../middleware/auth.js'
 import { authSchemas } from '../middleware/requestSchemas.js'
 

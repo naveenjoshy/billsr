@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
+import { TRANSACTION_CHANGE_EVENTS, useSocketEvent } from '../hooks/useSocketEvent'
 import { getAgentHome, createAgentRoute, setAgentRouteCustomers } from '../services/agentService'
 import { useToast } from '../context/ToastContext'
 import { usePersistedRouteId } from '../hooks/usePersistedRouteId'
@@ -95,6 +96,15 @@ export default function AgentCollectionRoutePage({
       setIsBusy(false)
     }
   }
+
+  // Totals and balances on this page depend on receipts, so reload when a receipt's status changes.
+  useSocketEvent(
+    TRANSACTION_CHANGE_EVENTS,
+    () => {
+      reload()
+    },
+    { debounceMs: 300 },
+  )
 
   return (
     <div className="route-shell">

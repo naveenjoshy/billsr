@@ -1,0 +1,238 @@
+import mongoose from 'mongoose'
+import { HTTP_STATUS } from '../constants/httpConstants.js'
+import { Agent } from '../models/Agent.js'
+import { AuditLog } from '../models/AuditLog.js'
+import { Customer } from '../models/Customer.js'
+import { Transaction } from '../models/Transaction.js'
+import { User } from '../models/User.js'
+import { emitToAgent, emitToBank } from '../realtime/socket.js'
+import { withAuditTransaction } from '../utils/auditTx.js'
+import { escapeRegex } from '../utils/regex.js'
+import { istDayEnd, istDayStart } from '../utils/istDay.js'
+import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
+import { recalculateLaterBalances } from './bank.transactions.controller.js'
+
+// shortcut: each list returns the newest 100 matches with no paging; the admin narrows with search and status.
+const LIST_LIMIT = 100
+const STATUSES = {
+  receipts: ['A', 'P', 'C'],
+  customers: ['A', 'I'],
+  agents: ['Active', 'Suspended'],
+}
+
+const searchRegex = (q) =>
+  typeof q === 'string' && q.trim() ? new RegExp(escapeRegex(q.trim().slice(0, 100)), 'i') : null
+
+async function listRecords(kind, rx, status, range) {
+  if (kind === 'receipts') {
+    const filter = {}
+    if (status) filter.transaction_status = status
+    if (rx) filter.receipt_no = rx
+    if (range) filter.collect_date = range
+    const rows = await Transaction.find(filter)
+      .sort({ collect_date: -1, _id: -1 })
+      .limit(LIST_LIMIT)
+      .select('receipt_no bank_id customer_id transact_type transact_amt transaction_status')
+      .populate('bank_id', 'bank_name')
+      .populate('customer_id', 'name')
+      .lean()
+    return rows.map((r) => ({
+      id: String(r._id),
+      label: `${r.receipt_no} · ${r.transact_type === 'D' ? 'Deposit' : 'Withdrawal'} ${Number(String(r.transact_amt))}`,
+      detail: r.customer_id?.name || '',
+      bank: r.bank_id?.bank_name || '',
+      status: r.transaction_status,
+    }))
+  }
+
+  if (kind === 'customers') {
+    const filter = {}
+    if (status) filter.status = status
+    if (rx) filter.$or = [{ name: rx }, { account_no: rx }]
+    if (range) filter.created_at = range
+    const rows = await Customer.find(filter)
+      .sort({ name: 1 })
+      .limit(LIST_LIMIT)
+      .select('name account_no bank_id status')
+      .populate('bank_id', 'bank_name')
+      .lean()
+    return rows.map((c) => ({
+      id: String(c._id),
+      label: c.name,
+      detail: c.account_no || '',
+      bank: c.bank_id?.bank_name || '',
+      status: c.status,
+    }))
+  }
+
+  const userFilter = { role: 'Agent' }
+  if (rx) userFilter.$or = [{ name: rx }, { userID: rx }]
+  if (status) userFilter.is_active = status === 'Active' ? { $ne: false } : false
+  const users = await User.find(userFilter).select('_id').limit(LIST_LIMIT).lean()
+  const agents = await Agent.find({ user_id: { $in: users.map((u) => u._id) }, ...(range ? { created_at: range } : {}) })
+    .select('user_id bank_id')
+    .populate('user_id', 'name userID is_active')
+    .populate('bank_id', 'bank_name')
+    .lean()
+  return agents.map((a) => ({
+    id: String(a._id),
+    label: a.user_id?.name || 'Agent',
+    detail: a.user_id?.userID || '',
+    bank: a.bank_id?.bank_name || '',
+    status: a.user_id?.is_active === false ? 'Suspended' : 'Active',
+  }))
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+// Day range in India time from the from and to values. A single date means that one day. Null when neither is given.
+function parseDayRange(from, to) {
+  if (!from && !to) return null
+  const start = from || to
+  const end = to || from
+  if (typeof start !== 'string' || typeof end !== 'string') return 'invalid'
+  if (!DAY.test(start) || !DAY.test(end) || Number.isNaN(Date.parse(`${start}T00:00:00Z`)) || start > end) return 'invalid'
+  return { $gte: istDayStart(start), $lte: istDayEnd(end) }
+}
+
+export async function listAdminRecords(req, res) {
+  try {
+    const { kind } = req.query
+    if (!STATUSES[kind]) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Type must be receipts, customers or agents.' })
+    }
+    const status = STATUSES[kind].includes(req.query.status) ? req.query.status : null
+    const range = parseDayRange(req.query.from, req.query.to)
+    if (range === 'invalid') {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Dates must be YYYY-MM-DD, and From must not be after To.' })
+    }
+    res.json({ records: await listRecords(kind, searchRegex(req.query.q), status, range) })
+  } catch (error) {
+    console.error('List admin records error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to load records.' })
+  }
+}
+
+// Receipt: same lock and balance recalculation as the bank cancel path. Restoring a cancelled receipt recomputes it too.
+async function setReceiptStatus(id, status, note, actor) {
+  const head = await Transaction.findById(id).select('customer_id scheme_id').lean()
+  if (!head) return null
+  return withTxLock(`${head.customer_id}_${head.scheme_id}`, async (session) => {
+    const tx = await Transaction.findById(id).session(session)
+    if (!tx) return null
+    const previous = tx.transaction_status
+    if (previous === status) return { id, status, unchanged: true }
+    tx.transaction_status = status
+    await tx.save({ session })
+    await recalculateLaterBalances(tx.toObject(), session)
+    await AuditLog.create([{
+      bank_id: tx.bank_id,
+      collection_name: 'transactions',
+      document_id: tx._id,
+      description: `System administrator changed receipt ${tx.receipt_no} status: ${note}`,
+      changed_field: 'transaction_status',
+      previous_value: previous,
+      new_value: status,
+      updated_by: actor,
+    }], { session })
+    return { id, status, unchanged: false, bankId: tx.bank_id, agentId: tx.agent_id, receiptNo: tx.receipt_no }
+  })
+}
+
+async function setCustomerStatus(id, status, note, actor) {
+  // Same lock as the bank status change, so the two cannot interleave.
+  return withTxLock(`pending_${id}`, async (session) => {
+    const customer = await Customer.findById(id).session(session)
+    if (!customer) return null
+    const previous = customer.status || 'A'
+    if (previous === status) return { id, status, unchanged: true }
+    customer.status = status
+    customer.deactivation_reason = status === 'I' ? note : null
+    if (status === 'A') customer.is_approved = true
+    customer.audit_trail.modified_at = new Date()
+    customer.audit_trail.modified_by = actor
+    await customer.save({ session })
+    await AuditLog.create([{
+      bank_id: customer.bank_id,
+      collection_name: 'customers',
+      document_id: customer._id,
+      description: `System administrator set customer "${customer.name}" to ${status === 'I' ? 'inactive' : 'active'}: ${note}`,
+      changed_field: 'status',
+      previous_value: previous,
+      new_value: status,
+      updated_by: actor,
+    }], { session })
+    return { id, status, unchanged: false }
+  })
+}
+
+async function setAgentStatus(id, status, note, actor) {
+  const agent = await Agent.findById(id).populate('user_id', 'name userID is_active')
+  if (!agent || !agent.user_id) return null
+  const previous = agent.user_id.is_active === false ? 'Suspended' : 'Active'
+  if (previous === status) return { id, status, unchanged: true }
+  const suspend = status === 'Suspended'
+  await withAuditTransaction(async (session) => {
+    await User.updateOne(
+      { _id: agent.user_id._id },
+      { $set: { is_active: !suspend, 'audit_trail.modified_at': new Date() } },
+      { session },
+    )
+    await Agent.updateOne(
+      { _id: agent._id },
+      { $set: { status, 'audit_trail.modified_by': actor, 'audit_trail.modified_at': new Date() } },
+      { session },
+    )
+    await AuditLog.create([{
+      bank_id: agent.bank_id,
+      collection_name: 'agents',
+      document_id: agent._id,
+      description: `System administrator ${suspend ? 'suspended' : 'reactivated'} agent ${agent.user_id.name} (${agent.user_id.userID}): ${note}`,
+      changed_field: 'status',
+      previous_value: previous,
+      new_value: status,
+      updated_by: actor,
+    }], { session })
+  })
+  return { id, status, unchanged: false }
+}
+
+const SETTERS = {
+  receipts: setReceiptStatus,
+  customers: setCustomerStatus,
+  agents: setAgentStatus,
+}
+
+export async function updateAdminRecordStatus(req, res) {
+  try {
+    const { kind, id } = req.params
+    const { status, reason } = req.body ?? {}
+    if (!SETTERS[kind]) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Type must be receipts, customers or agents.' })
+    }
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid record id.' })
+    }
+    if (!STATUSES[kind].includes(status)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: `Status must be one of ${STATUSES[kind].join(', ')}.` })
+    }
+    const note = typeof reason === 'string' ? reason.trim() : ''
+    if (!note) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'A reason is required.' })
+    }
+
+    const result = await SETTERS[kind](id, status, note.slice(0, 500), req.auth.sub)
+    if (!result) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Record not found.' })
+
+    if (kind === 'receipts' && !result.unchanged) {
+      const payload = { transactionId: id, receiptNo: result.receiptNo, status: result.status }
+      emitToAgent(result.agentId, 'transaction:status_updated', payload)
+      emitToBank(result.bankId, 'transaction:cancellation_updated', payload)
+    }
+    res.json({ record: { id: result.id, status: result.status }, unchanged: result.unchanged })
+  } catch (error) {
+    if (sendIfLockBusy(error, res)) return
+    console.error('Update admin record status error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to update status.' })
+  }
+}

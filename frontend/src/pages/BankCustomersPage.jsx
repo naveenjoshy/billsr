@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import BankShell from '../components/BankShell'
 import BankPagination from '../components/BankPagination'
-import { useSocketEvent } from '../hooks/useSocketEvent'
+import { TRANSACTION_CHANGE_EVENTS, useSocketEvent } from '../hooks/useSocketEvent'
 import { initials, money } from '../components/bankShellUtils'
 import { formatDateTimeDDMMYYYY, istDayKey } from '../utils/dateFormat'
 import { CUSTOMER_CATEGORIES, DEFAULT_CUSTOMER_CATEGORY } from '../constants/customerCategories'
@@ -188,7 +188,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
   }, [loadCustomers])
 
   useSocketEvent(
-    ['customer:approval_pending', 'customer:updated', 'reconnect'],
+    ['customer:approval_pending', 'customer:updated', ...TRANSACTION_CHANGE_EVENTS, 'reconnect'],
     () => {
       loadCustomers()
     },

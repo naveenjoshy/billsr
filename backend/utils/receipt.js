@@ -36,6 +36,7 @@ async function highestIssuedSequence(bankId, session) {
   return row?.max ?? 0
 }
 
+// shortcut: one counter row per bank serialises receipts, fine for tens of agents per bank; upgrade if posting latency grows
 // Next receipt sequence for one bank. Runs inside the caller's transaction, so a rolled-back entry also rolls back its number.
 // Each bank has its own counter, so banks do not queue behind one another.
 export async function nextReceiptSequence(session, bankId) {

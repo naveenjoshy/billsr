@@ -146,48 +146,6 @@
   flex: none;
 }
 
-.admin-core-status {
-  background: rgb(45 55 72 / 60%);
-  border-radius: 4px;
-  margin-top: auto;
-  padding: 10px 12px;
-}
-
-.admin-core-status-line {
-  align-items: center;
-  display: flex;
-  font-size: 9px;
-  font-weight: 600;
-  justify-content: space-between;
-  letter-spacing: 0.45px;
-}
-
-.admin-core-status-line > span:first-child {
-  color: #94a3b8;
-}
-
-.admin-core-status-line > span:last-child {
-  align-items: center;
-  color: #059669;
-  display: flex;
-  gap: 5px;
-}
-
-.admin-core-status-line i {
-  background: #059669;
-  border-radius: 50%;
-  height: 6px;
-  width: 6px;
-}
-
-.admin-core-status code {
-  color: #96a0b5;
-  display: block;
-  font-family: "JetBrains Mono", monospace;
-  font-size: 10px;
-  margin-top: 5px;
-}
-
 .admin-topbar {
   align-items: center;
   background: rgb(255 255 255 / 90%);
@@ -1017,8 +975,7 @@
   }
 
   .admin-nav-label,
-  .admin-navigation,
-  .admin-core-status {
+  .admin-navigation {
     display: none;
   }
 

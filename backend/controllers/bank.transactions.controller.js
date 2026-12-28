@@ -367,7 +367,8 @@ async function priorBalanceState(custId, schId, cancelledTx, session) {
   return { runningBal, prevDate: priorTx?.collect_date, resetMonthly: scheme?.reset_opening_monthly }
 }
 
-async function recalculateLaterBalances(cancelledTx, session) {
+// Also recomputes the row itself when it is restored (cancelled rows are excluded above).
+export async function recalculateLaterBalances(cancelledTx, session) {
   const custId = cancelledTx.customer_id?._id || cancelledTx.customer_id
   const schId = cancelledTx.scheme_id?._id || cancelledTx.scheme_id
   if (!custId || !schId || !cancelledTx.collect_date) return
@@ -379,7 +380,7 @@ async function recalculateLaterBalances(cancelledTx, session) {
     transaction_status: { $ne: 'C' },
     $or: [
       { collect_date: { $gt: cancelledTx.collect_date } },
-      { collect_date: cancelledTx.collect_date, _id: { $gt: cancelledTx._id } },
+      { collect_date: cancelledTx.collect_date, _id: { $gte: cancelledTx._id } },
     ],
   })
     .session(session)
