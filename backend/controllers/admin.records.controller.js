@@ -5,7 +5,7 @@ import { AuditLog } from '../models/AuditLog.js'
 import { Customer } from '../models/Customer.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
-import { emitToAgent, emitToBank } from '../realtime/socket.js'
+import { emitToAgent, emitToBank, emitToUser } from '../realtime/socket.js'
 import { withAuditTransaction } from '../utils/auditTx.js'
 import { escapeRegex } from '../utils/regex.js'
 import { istDayEnd, istDayStart } from '../utils/istDay.js'
@@ -68,8 +68,11 @@ async function listRecords(kind, rx, status, range) {
   const userFilter = { role: 'Agent' }
   if (rx) userFilter.$or = [{ name: rx }, { userID: rx }]
   if (status) userFilter.is_active = status === 'Active' ? { $ne: false } : false
-  const users = await User.find(userFilter).select('_id').limit(LIST_LIMIT).lean()
-  const agents = await Agent.find({ user_id: { $in: users.map((u) => u._id) }, ...(range ? { created_at: range } : {}) })
+  // The user ids are not capped, so the date filter on agents cannot be applied to a truncated list.
+  const users = await User.find(userFilter).select('_id').lean()
+  const agents = await Agent.find({ user_id: { $in: users.map((u) => u._id) }, ...(range ? { 'audit_trail.created_at': range } : {}) })
+    .sort({ _id: -1 })
+    .limit(LIST_LIMIT)
     .select('user_id bank_id')
     .populate('user_id', 'name userID is_active')
     .populate('bank_id', 'bank_name')
@@ -146,6 +149,9 @@ async function setCustomerStatus(id, status, note, actor) {
     if (!customer) return null
     const previous = customer.status || 'A'
     if (previous === status) return { id, status, unchanged: true }
+    if (status === 'A' && (previous === 'P' || previous === 'R')) {
+      return { error: 'This customer is waiting for bank approval. The bank must approve it first.' }
+    }
     customer.status = status
     customer.deactivation_reason = status === 'I' ? note : null
     if (status === 'A') customer.is_approved = true
@@ -162,7 +168,7 @@ async function setCustomerStatus(id, status, note, actor) {
       new_value: status,
       updated_by: actor,
     }], { session })
-    return { id, status, unchanged: false }
+    return { id, status, unchanged: false, agentId: customer.agent_id, bankId: customer.bank_id }
   })
 }
 
@@ -194,7 +200,7 @@ async function setAgentStatus(id, status, note, actor) {
       updated_by: actor,
     }], { session })
   })
-  return { id, status, unchanged: false }
+  return { id, status, unchanged: false, agentId: agent._id, bankId: agent.bank_id, userId: agent.user_id._id }
 }
 
 const SETTERS = {
@@ -223,11 +229,25 @@ export async function updateAdminRecordStatus(req, res) {
 
     const result = await SETTERS[kind](id, status, note.slice(0, 500), req.auth.sub)
     if (!result) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Record not found.' })
+    if (result.error) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: result.error })
 
-    if (kind === 'receipts' && !result.unchanged) {
-      const payload = { transactionId: id, receiptNo: result.receiptNo, status: result.status }
-      emitToAgent(result.agentId, 'transaction:status_updated', payload)
-      emitToBank(result.bankId, 'transaction:cancellation_updated', payload)
+    if (!result.unchanged) {
+      if (kind === 'receipts') {
+        const payload = { transactionId: id, receiptNo: result.receiptNo, status: result.status }
+        emitToAgent(result.agentId, 'transaction:status_updated', payload)
+        emitToBank(result.bankId, 'transaction:cancellation_updated', payload)
+      } else if (kind === 'customers') {
+        const payload = { customerId: id, status: result.status }
+        emitToAgent(result.agentId, 'customer:updated', payload)
+        emitToBank(result.bankId, 'customer:updated', payload)
+      } else {
+        const payload = { agentId: String(result.agentId), isActive: result.status === 'Active', status: result.status.toLowerCase() }
+        emitToAgent(result.agentId, 'agent:updated', payload)
+        emitToBank(result.bankId, 'agent:updated', payload)
+        if (result.status === 'Suspended') {
+          emitToUser(result.userId, 'session:revoked', { reason: 'Your agent account has been suspended by the administrator.' })
+        }
+      }
     }
     res.json({ record: { id: result.id, status: result.status }, unchanged: result.unchanged })
   } catch (error) {

@@ -156,6 +156,10 @@ export default function AgentTransactionPage({
     return activeRoute.customerIds.map((id) => byId.get(id)).filter(Boolean)
   }, [agentData, activeRoute])
 
+  // Keeps the pending list right without a reload: a customer collected just now leaves it straight away.
+  const markCollectedToday = (customerId, statusCode) =>
+    setAgentData((prev) => (prev ? { ...prev, todayTransactions: [{ customerId, statusCode }, ...(prev.todayTransactions || [])] } : prev))
+
   // Route customers who have NOT made a transaction today, in route order
   const pendingTodayCustomers = useMemo(() => {
     const paidTodayIds = new Set(
@@ -399,6 +403,7 @@ export default function AgentTransactionPage({
         isOfflinePending: true,
       }
       setCompletedTx(offlineTx)
+      markCollectedToday(String(selectedCustomerId), 'P')
       if (agentData?.customers) {
         setAgentData((prev) => {
           if (!prev?.customers) return prev
@@ -439,6 +444,7 @@ export default function AgentTransactionPage({
 
       const tx = res.transaction
       setCompletedTx(tx)
+      markCollectedToday(String(selectedCustomerId), 'A')
 
       // Update current customer's balance locally for immediate feedback
       if (agentData?.customers) {

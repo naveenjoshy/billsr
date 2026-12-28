@@ -11,6 +11,7 @@ import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { listAdminRecords, updateAdminRecordStatus } from '../controllers/admin.records.controller.js'
 import { createMockRes } from './helpers.js'
+import { istDayKey } from '../utils/istDay.js'
 
 // Real replica set: balance recalculation and audit rows are checked in the database.
 let replSet
@@ -124,6 +125,29 @@ describe('admin record status', () => {
     const backwards = createMockRes()
     await listAdminRecords({ query: { kind: 'receipts', from: '2026-01-05', to: '2026-01-01' } }, backwards)
     assert.equal(backwards.statusCode, 400)
+  })
+
+  it('lists an agent created in range even when more than 100 agents exist', async () => {
+    const bank = await Bank.create({ bank_name: 'Big Bank', user_id: new mongoose.Types.ObjectId(), phone: '9000000001', address: 'Big address', license_expiry: new Date('2030-01-01') })
+    const older = await User.insertMany(Array.from({ length: 100 }, (_, i) => ({ userID: `OLD${i}`, name: `Old ${i}`, role: 'Agent', password_hash: 'x', email: `old${i}@example.com` })))
+    await Agent.insertMany(older.map((u, i) => ({ user_id: u._id, bank_id: bank._id, phone_no: `7${100000000 + i}`, address: 'Old address', cash_holding_days: 2, cash_holding_limit: 10000, audit_trail: { created_at: new Date('2020-01-01') } })))
+    const newUser = await User.create({ userID: 'NEW1', name: 'New Agent', role: 'Agent', password_hash: 'x', email: 'new1@example.com' })
+    await Agent.create({ user_id: newUser._id, bank_id: bank._id, phone_no: '9999999999', address: 'New address', cash_holding_days: 2, cash_holding_limit: 10000 })
+
+    const today = istDayKey(new Date())
+    const res = createMockRes()
+    await listAdminRecords({ query: { kind: 'agents', from: today, to: today } }, res)
+    assert.equal(res.statusCode, 200)
+    assert.deepEqual(res.body.records.map((r) => r.detail), ['NEW1'])
+  })
+
+  it('will not activate a customer who is still waiting for bank approval', async () => {
+    const { customer } = await seed()
+    await Customer.updateOne({ _id: customer._id }, { status: 'P', is_approved: false })
+
+    const res = await callUpdate('customers', customer._id, { status: 'A', reason: 'Approve it' })
+    assert.equal(res.statusCode, 400)
+    assert.equal((await Customer.findById(customer._id).lean()).status, 'P')
   })
 })
 

@@ -336,7 +336,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
 
   // Totals and balances on this page depend on receipts, so reload when a receipt's status changes.
   useSocketEvent(
-    TRANSACTION_CHANGE_EVENTS,
+    [...TRANSACTION_CHANGE_EVENTS, 'agent:updated'],
     () => {
       load()
     },

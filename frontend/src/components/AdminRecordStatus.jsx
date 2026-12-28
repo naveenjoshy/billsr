@@ -37,8 +37,11 @@ const PERIODS = [
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
+// Customer codes that are not in the change list (pending, rejected) still need a readable label.
+const EXTRA_LABELS = { P: 'Pending', R: 'Rejected' }
+
 const labelFor = (kind, status) =>
-  STATUS_OPTIONS[kind].find((option) => option.value === status)?.label || status
+  STATUS_OPTIONS[kind].find((option) => option.value === status)?.label || EXTRA_LABELS[status] || status
 
 export default function AdminRecordStatus() {
   const { toast } = useToast()
