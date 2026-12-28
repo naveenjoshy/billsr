@@ -8,6 +8,7 @@ import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
 import { deletePhotoIfReplaced } from '../utils/s3.js'
 import { emitToAgent, emitToBank } from '../realtime/socket.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
+import { sendIfSchemeUnavailable, touchEnrollableSchemes } from '../utils/enrolment.js'
 import { DEFAULT_MONTHLY_TARGET, findOwnBank } from './bank.common.js'
 
 export async function approveCustomerEnrollment(req, res) {
@@ -175,6 +176,8 @@ export async function approveCustomerUpdate(req, res) {
         const currentSchemes = await CustomerScheme.find({ customer_id: customer._id })
         const currentSchemeMap = new Map(currentSchemes.map((cs) => [String(cs.scheme_id), cs]))
         const targetSchemeIdSet = new Set(pu.enrolledSchemeIds.map(String))
+        const newSchemeIds = [...targetSchemeIdSet].filter((id) => !currentSchemeMap.has(id))
+        if (newSchemeIds.length) await touchEnrollableSchemes(customer.bank_id, newSchemeIds, session)
         const targetsMap = pu.schemeTargets || {}
 
         for (const targetId of targetSchemeIdSet) {
@@ -254,6 +257,7 @@ export async function approveCustomerUpdate(req, res) {
   } catch (error) {
     if (sendIfLockBusy(error, res)) return
     if (sendIfDuplicateAccount(error, res)) return
+    if (sendIfSchemeUnavailable(error, res)) return
     console.error('approveCustomerUpdate error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Failed to approve customer updates' })
   }

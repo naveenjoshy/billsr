@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
-import { approveAgentUpdate } from '../controllers/bank.agents.controller.js'
+import { approveAgentUpdate } from '../controllers/bank.agent.updates.controller.js'
 import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'

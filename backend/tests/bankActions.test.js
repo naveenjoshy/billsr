@@ -2,9 +2,7 @@ import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
 
-import {
-  reallocateAgentCustomers,
-} from '../controllers/bank.agents.controller.js'
+import { reallocateAgentCustomers } from '../controllers/bank.agent.reallocation.controller.js'
 import { reallocateSingleCustomer } from '../controllers/bank.customers.controller.js'
 import { listBankCustomers } from '../controllers/bank.customer.directory.controller.js'
 import { approveCustomerEnrollment } from '../controllers/bank.customer.approvals.controller.js'

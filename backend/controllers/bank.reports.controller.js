@@ -265,15 +265,6 @@ async function applyReportFilters(bank, query, txFilter) {
   }
 }
 
-// Calendar day in India time, as YYYY-MM-DD.
-function toIstDateKey(d) {
-  const ist = new Date(new Date(d).getTime() + 330 * 60 * 1000)
-  const y = ist.getUTCFullYear()
-  const m = String(ist.getUTCMonth() + 1).padStart(2, '0')
-  const day = String(ist.getUTCDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
 // Streams the month's transactions and totals them per customer, per scheme and per day.
 async function accumulateReportTotals(txFilter) {
   // Stream rows from the database so a big month never sits in memory all at once.
@@ -296,7 +287,7 @@ async function accumulateReportTotals(txFilter) {
     const isDeposit = t.transact_type === 'D'
     const isCash = (t.transact_mode || 'C') === 'C'
     const delta = isDeposit ? amt : -amt
-    const dateKey = toIstDateKey(t.collect_date)
+    const dateKey = istDayKey(t.collect_date)
 
     activeDatesSet.add(dateKey)
     const prevDayTotal = dailyTotalsMap.get(dateKey) || { cash: 0, transfer: 0, total: 0 }

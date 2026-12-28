@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 
-// One counter document (_id 'receipt') numbers every receipt, so receipt numbers never repeat across banks.
+// One counter document per bank (_id 'receipt:<bankId>') numbers that bank's receipts. Receipt numbers are unique per bank.
 const ReceiptCounterSchema = new mongoose.Schema({
   _id: { type: String, required: true },
   seq: { type: Number, default: 0 },

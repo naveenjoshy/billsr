@@ -8,6 +8,7 @@ import { Transaction } from '../models/Transaction.js'
 import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
 import { deletePhotoIfReplaced, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { sendIfLockBusy, withLeases, withTxLock } from '../utils/txLock.js'
+import { sendIfSchemeUnavailable, touchEnrollableSchemes } from '../utils/enrolment.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { DEFAULT_MONTHLY_TARGET, findOwnBank } from './bank.common.js'
 
@@ -125,6 +126,8 @@ export async function updateBankCustomer(req, res) {
         const currentSchemes = await CustomerScheme.find({ customer_id: customer._id }).session(session)
         const currentSchemeMap = new Map(currentSchemes.map((cs) => [String(cs.scheme_id), cs]))
         const targetSchemeIdSet = new Set(enrolledSchemeIds.map(String))
+        const newSchemeIds = [...targetSchemeIdSet].filter((id) => !currentSchemeMap.has(id))
+        if (newSchemeIds.length) await touchEnrollableSchemes(customer.bank_id, newSchemeIds, session)
         const targetsMap = schemeTargets || {}
 
         for (const targetId of targetSchemeIdSet) {
@@ -215,6 +218,7 @@ export async function updateBankCustomer(req, res) {
   } catch (error) {
     if (sendIfLockBusy(error, res)) return
     if (sendIfDuplicateAccount(error, res)) return
+    if (sendIfSchemeUnavailable(error, res)) return
     console.error('updateBankCustomer error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Failed to update customer details' })
   }

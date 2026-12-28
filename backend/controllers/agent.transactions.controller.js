@@ -232,7 +232,7 @@ async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enro
       return { transaction: replay, openingBal, newBalance, idempotentHit: true }
     }
   }
-  const receiptNo = buildReceiptNo({ txTime, agentCode: agent.receipt_code, seq: await nextReceiptSequence(session) })
+  const receiptNo = buildReceiptNo({ txTime, agentCode: agent.receipt_code, seq: await nextReceiptSequence(session, agent.bank_id) })
   const [transaction] = await Transaction.create([{ ...txPayload, receipt_no: receiptNo }], { session })
   await AuditLog.create([{
     bank_id: agent.bank_id,

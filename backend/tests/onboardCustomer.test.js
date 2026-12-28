@@ -5,13 +5,23 @@ import { onboardCustomer } from '../controllers/agent.customers.controller.js'
 import { Agent } from '../models/Agent.js'
 import { Customer } from '../models/Customer.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
+import { Scheme } from '../models/Scheme.js'
+import { stubDistributedTxLock, restoreDistributedTxLock } from './distributedLockStub.js'
 import { User } from '../models/User.js'
 import { createMockRes, chain } from './helpers.js'
 
 
 
 describe('onboardCustomer account numbers', () => {
-  afterEach(() => jest.restoreAllMocks())
+  beforeEach(() => {
+    stubDistributedTxLock()
+    // Every requested scheme is active and in the agent's bank.
+    jest.spyOn(Scheme, 'updateMany').mockImplementation(async (filter) => ({ matchedCount: filter._id.$in.length }))
+  })
+  afterEach(() => {
+    restoreDistributedTxLock()
+    jest.restoreAllMocks()
+  })
 
   it('answers 409 and saves nothing when the account number is already used by another customer', async () => {
     const agentId = new mongoose.Types.ObjectId()
@@ -71,5 +81,26 @@ describe('onboardCustomer account numbers', () => {
       },
     }, res), { code: 11000 })
     assert.notEqual(res.statusCode, 409)
+  })
+  it('answers 400 and creates no customer when a selected scheme is not active in the agent bank', async () => {
+    const agentId = new mongoose.Types.ObjectId()
+    const userId = new mongoose.Types.ObjectId()
+    const schemeId = new mongoose.Types.ObjectId()
+    jest.spyOn(Agent, 'findOne').mockImplementation(() => chain({ _id: agentId, bank_id: new mongoose.Types.ObjectId() }))
+    jest.spyOn(User, 'findById').mockImplementation(() => chain({ name: 'Agent One', userID: 'AG1' }))
+    jest.spyOn(Scheme, 'updateMany').mockImplementation(async () => ({ matchedCount: 0 }))
+    const create = jest.spyOn(Customer, 'create').mockImplementation(async () => ({}))
+
+    const res = createMockRes()
+    await onboardCustomer({
+      auth: { sub: String(userId) },
+      body: {
+        name: 'Ravi Stores', phone: '9876543210', shopName: 'Ravi Stores', address: 'Market Road',
+        category: 'Retail', schemeId: String(schemeId), schemeTargets: { [String(schemeId)]: 500 }, accountNo: 'ACC-1003',
+      },
+    }, res)
+
+    assert.equal(res.statusCode, 400)
+    assert.equal(create.mock.calls.length, 0)
   })
 })

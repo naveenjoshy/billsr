@@ -4,7 +4,11 @@ import { Transaction } from '../models/Transaction.js'
 import { istDayKey } from './istDay.js'
 
 // Rounds the scaled value to 15 significant digits first, so half-paise values such as 1.005 or 9999999.995 round up.
-export const roundMoney = (value) => Math.round(Number((Number(value) * 100).toPrecision(15))) / 100
+// Rounds to paisa, halves away from zero on both signs (Math.round alone rounds -2.345 to -2.34).
+export const roundMoney = (value) => {
+  const cents = Math.round(Math.abs(Number((Number(value) * 100).toPrecision(15))))
+  return (Number(value) < 0 ? -cents : cents) / 100 || 0 // || 0 turns -0 into 0
+}
 
 /** Month an entry belongs to, in India time, e.g. "2026-12". */
 const monthKey = (date) => istDayKey(date).slice(0, 7)

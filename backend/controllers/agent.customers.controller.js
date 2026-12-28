@@ -11,6 +11,8 @@ import { Transaction } from '../models/Transaction.js'
 import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
 import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
+import { withAuditTransaction } from '../utils/auditTx.js'
+import { sendIfSchemeUnavailable, touchEnrollableSchemes } from '../utils/enrolment.js'
 import { toLatLng } from '../utils/geo.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
@@ -132,80 +134,84 @@ export async function onboardCustomer(req, res) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'A valid monthly target is required for every selected scheme.' })
   }
 
-  // 1. Create the customer document with pending bank authorization status
+  // 1-3. The customer, its scheme enrolments, the route link and the audit row save together, or not at all.
   let customer
+  let enrolledSchemeNames
   try {
-    customer = await Customer.create({
-      agent_id: agent._id,
-      bank_id: agent.bank_id,
-      name: name.trim(),
-      account_no: accountNo,
-      shop_name: shopName.trim(),
-      phone: phone.trim(),
-      email: normalizedEmail,
-      email_verified: isEmailVerified,
-      email_verified_at: isEmailVerified ? new Date() : null,
-      address: address.trim(),
-      type: category,
-      status: 'P',
-      approval_status: 'PENDING_ENROLLMENT',
-      is_approved: false,
-      ...(coordinates && {
-        location: {
-          type: 'Point',
-          coordinates,
+    customer = await withAuditTransaction(async (session) => {
+      await touchEnrollableSchemes(agent.bank_id, targetSchemeIds, session)
+      const [created] = await Customer.create([{
+        agent_id: agent._id,
+        bank_id: agent.bank_id,
+        name: name.trim(),
+        account_no: accountNo,
+        shop_name: shopName.trim(),
+        phone: phone.trim(),
+        email: normalizedEmail,
+        email_verified: isEmailVerified,
+        email_verified_at: isEmailVerified ? new Date() : null,
+        address: address.trim(),
+        type: category,
+        status: 'P',
+        approval_status: 'PENDING_ENROLLMENT',
+        is_approved: false,
+        ...(coordinates && {
+          location: {
+            type: 'Point',
+            coordinates,
+          },
+        }),
+        customer_photo_url: customerPhotoUrl || null,
+        shop_photo_url: shopPhotoUrl || null,
+        audit_trail: {
+          created_by: req.auth.sub,
+          modified_by: req.auth.sub,
         },
-      }),
-      customer_photo_url: customerPhotoUrl || null,
-      shop_photo_url: shopPhotoUrl || null,
-      audit_trail: {
-        created_by: req.auth.sub,
-        modified_by: req.auth.sub,
-      },
+      }], { session })
+
+      // Enroll in each selected scheme with its individual monthly target.
+      // Transactions are disabled until the bank approves the customer.
+      for (const { sId, target: indivTarget } of targets) {
+        await CustomerScheme.create([{
+          customer_id: created._id,
+          scheme_id: sId,
+          scheme_opening_amount: 0,
+          monthly_target: indivTarget,
+          remittance_periodicity: 'D',
+          audit_trail: {
+            created_by: req.auth.sub,
+            modified_by: req.auth.sub,
+          },
+        }], { session })
+      }
+
+      if (route) await Route.updateOne({ _id: route._id }, { $addToSet: { customer_ids: created._id } }, { session })
+
+      // Bank Audit Log: Record onboarding event so Bank Admin monitors agent onboarding
+      const schemeDocs = await Scheme.find({ _id: { $in: targetSchemeIds } }).select('scheme_name').session(session).lean()
+      enrolledSchemeNames = schemeDocs.map((s) => s.scheme_name).join(', ')
+      await AuditLog.create([{
+        bank_id: agent.bank_id,
+        collection_name: 'customers',
+        document_id: created._id,
+        description: `Customer "${created.name}" (${created.shop_name}) onboarded by agent ${agentUser?.name || null} with scheme(s): ${enrolledSchemeNames}`,
+        changed_field: 'customer_onboard',
+        new_value: {
+          name: created.name,
+          shopName: created.shop_name,
+          phone: created.phone,
+          schemes: enrolledSchemeNames,
+          route: route?.name ?? null,
+        },
+        updated_by: req.auth.sub,
+      }], { session })
+      return created
     })
   } catch (err) {
     if (sendIfDuplicateAccount(err, res)) return
+    if (sendIfSchemeUnavailable(err, res)) return
     throw err
   }
-
-  // Enroll in each selected scheme with its individual monthly target.
-  // Transactions are disabled until the bank approves the customer.
-  for (let i = 0; i < targets.length; i++) {
-    const { sId, target: indivTarget } = targets[i]
-
-    await CustomerScheme.create({
-      customer_id: customer._id,
-      scheme_id: sId,
-      scheme_opening_amount: 0,
-      monthly_target: indivTarget,
-      remittance_periodicity: 'D',
-      audit_trail: {
-        created_by: req.auth.sub,
-        modified_by: req.auth.sub,
-      },
-    })
-  }
-
-  if (route) await Route.updateOne({ _id: route._id }, { $addToSet: { customer_ids: customer._id } })
-
-  // 3. Bank Audit Log: Record onboarding event so Bank Admin monitors agent onboarding
-  const schemeDocs = await Scheme.find({ _id: { $in: targetSchemeIds } }).select('scheme_name').lean()
-  const enrolledSchemeNames = schemeDocs.map((s) => s.scheme_name).join(', ')
-  await AuditLog.create({
-    bank_id: agent.bank_id,
-    collection_name: 'customers',
-    document_id: customer._id,
-    description: `Customer "${customer.name}" (${customer.shop_name}) onboarded by agent ${agentUser?.name || null} with scheme(s): ${enrolledSchemeNames}`,
-    changed_field: 'customer_onboard',
-    new_value: {
-      name: customer.name,
-      shopName: customer.shop_name,
-      phone: customer.phone,
-      schemes: enrolledSchemeNames,
-      route: route?.name ?? null,
-    },
-    updated_by: req.auth.sub,
-  })
 
   if (normalizedEmail) {
     sendOnboardingConfirmationEmail({

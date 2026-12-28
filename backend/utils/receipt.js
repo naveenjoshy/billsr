@@ -25,11 +25,11 @@ export const randomAgentCode = () =>
 
 export const isAgentCodeClash = (err) => err?.code === 11000 && Boolean(err.keyPattern?.receipt_code)
 
-// Next receipt sequence. Runs inside the caller's transaction, so a rolled-back entry also rolls back its number.
-// shortcut: one counter document serializes all banks' postings (write conflicts retry the whole ledger write); a per-bank counter needs a receipt format that includes the bank, upgrade when posting latency rises under load.
-export async function nextReceiptSequence(session) {
+// Next receipt sequence for one bank. Runs inside the caller's transaction, so a rolled-back entry also rolls back its number.
+// Each bank has its own counter, so banks do not queue behind one another.
+export async function nextReceiptSequence(session, bankId) {
   const doc = await ReceiptCounter.findOneAndUpdate(
-    { _id: 'receipt' },
+    { _id: `receipt:${bankId}` },
     { $inc: { seq: 1 } },
     { upsert: true, returnDocument: 'after', session },
   ).lean()

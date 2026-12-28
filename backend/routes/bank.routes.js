@@ -4,13 +4,12 @@ import {
   createAgent,
   listAgentCustomers,
   listAgents,
-  reallocateAgentCustomers,
   setAgentSuspension,
   updateAgent,
   updateAgentLimit,
-  approveAgentUpdate,
-  rejectAgentUpdate,
 } from '../controllers/bank.agents.controller.js'
+import { approveAgentUpdate, rejectAgentUpdate } from '../controllers/bank.agent.updates.controller.js'
+import { reallocateAgentCustomers } from '../controllers/bank.agent.reallocation.controller.js'
 import { reallocateSingleCustomer } from '../controllers/bank.customers.controller.js'
 import { updateBankCustomer, setBankCustomerStatus } from '../controllers/bank.customer.edits.controller.js'
 import { getPendingCustomerApprovalsCount, listBankCustomers } from '../controllers/bank.customer.directory.controller.js'

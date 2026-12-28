@@ -1,10 +1,9 @@
-// One-time for existing data: gives every agent without a receipt code a unique one, and starts the receipt counter.
+// One-time for existing data: gives every agent without a receipt code a unique one.
 // Safe to run again. Run it once after deploying the receipt-number change, before agents post transactions.
 import fs from 'node:fs'
 import mongoose from 'mongoose'
 import dotenv from 'dotenv'
 import { Agent } from '../models/Agent.js'
-import { ReceiptCounter } from '../models/ReceiptCounter.js'
 import { randomAgentCode } from '../utils/receipt.js'
 
 const envPath = fs.existsSync('.env.local') ? '.env.local' : fs.existsSync('backend/.env.local') ? 'backend/.env.local' : '.env'
@@ -30,7 +29,5 @@ for (const agent of agents) {
   assigned += 1
 }
 
-await ReceiptCounter.updateOne({ _id: 'receipt' }, { $setOnInsert: { seq: 0 } }, { upsert: true })
-
-console.log(`Receipt codes assigned: ${assigned}. Receipt counter ready.`)
+console.log(`Receipt codes assigned: ${assigned}.`)
 await mongoose.disconnect()

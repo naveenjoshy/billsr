@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 
 const TransactionSchema = new mongoose.Schema({
-  receipt_no: { type: String, required: true, unique: true },
+  receipt_no: { type: String, required: true },
   bank_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Bank', required: true },
   customer_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', required: true },
   agent_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Agent', required: true },
@@ -35,6 +35,8 @@ TransactionSchema.index({ customer_id: 1, collect_date: -1 });
 // Newest entry per customer and scheme (agent home balances); keeps that query from sorting all history in memory.
 TransactionSchema.index({ customer_id: 1, scheme_id: 1, collect_date: -1, _id: -1 });
 TransactionSchema.index({ bank_id: 1, collect_date: -1 });
+// Receipt numbers are numbered per bank, so the same number can exist in two banks.
+TransactionSchema.index({ bank_id: 1, receipt_no: 1 }, { unique: true });
 TransactionSchema.index({ bank_id: 1, transaction_status: 1, collect_date: -1 });
 TransactionSchema.index({ agent_id: 1, transaction_status: 1 });
 TransactionSchema.index({ scheme_id: 1 });

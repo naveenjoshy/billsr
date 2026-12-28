@@ -389,4 +389,30 @@ describe('session management', () => {
     await login({ cookies: {}, ip: '198.51.100.9', body: { username: 'lockeduser', password: 'WrongPassword' } }, otherRes)
     assert.equal(otherRes.statusCode, 401)
   })
+  it('locks one user after 20 failed logins from many IPs, even with the right password', async () => {
+    const passwordHash = await bcrypt.hash('ValidPass@1', 4)
+    jest.spyOn(User, 'findOne').mockImplementation(async () => ({
+      _id: new mongoose.Types.ObjectId(),
+      userID: 'acctuser',
+      name: 'Account User',
+      email: 'acct@example.com',
+      role: 'Agent',
+      is_active: true,
+      first_login_at: new Date(),
+      password_hash: passwordHash,
+      async save() {},
+    }))
+
+    // Each wrong password comes from a new IP, so only the per-account limit can trip.
+    let lastRes
+    for (let i = 1; i <= 20; i += 1) {
+      lastRes = createMockRes()
+      await login({ cookies: {}, ip: `198.51.100.${i}`, body: { username: 'acctuser', password: 'WrongPassword' } }, lastRes)
+    }
+    assert.equal(lastRes.statusCode, 429)
+
+    const fromNewIp = createMockRes()
+    await login({ cookies: {}, ip: '192.0.2.50', body: { username: 'acctuser', password: 'ValidPass@1' } }, fromNewIp)
+    assert.equal(fromNewIp.statusCode, 429)
+  })
 })
