@@ -50,6 +50,17 @@ describe('report ranges', () => {
     expect(rangeLabel).toBe('Today (09/12/2026)')
   })
 
+  it('caps a custom range at one year after its start', () => {
+    const { start, end } = istReportRange('custom', '2020-01-01', '2030-01-01', now)
+    expect(end.getTime() - start.getTime()).toBeLessThan(366 * 24 * 60 * 60 * 1000)
+    expect(istDayKey(end)).toBe('2020-12-31')
+  })
+
+  it('keeps a custom range that is under a year unchanged', () => {
+    const { end } = istReportRange('custom', '2026-01-01', '2026-03-31', now)
+    expect(istDayKey(end)).toBe('2026-03-31')
+  })
+
   it('custom range falls back to today for a missing or invalid date', () => {
     const { start } = istReportRange('custom', 'not-a-date', undefined, now)
     expect(istDayKey(start)).toBe('2026-12-09')

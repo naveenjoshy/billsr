@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
 import { setAgentRouteCustomers } from '../controllers/agent.route.controller.js'
 import { Agent } from '../models/Agent.js'
+import { AuditLog } from '../models/AuditLog.js'
 import { Customer } from '../models/Customer.js'
 import { Route } from '../models/Route.js'
-import { createMockRes } from './helpers.js'
+import { chain, createMockRes } from './helpers.js'
 
 
 describe('setAgentRouteCustomers', () => {
@@ -53,6 +54,8 @@ describe('setAgentRouteCustomers', () => {
     jest.spyOn(Route, 'findOne').mockImplementation(async () => route)
     jest.spyOn(Customer, 'countDocuments').mockImplementation(async () => 2)
     const pull = jest.spyOn(Route, 'updateMany').mockImplementation(async () => ({}))
+    jest.spyOn(Route, 'find').mockImplementation(() => chain([]))
+    jest.spyOn(AuditLog, 'create').mockImplementation(async () => ({}))
 
     const a = new mongoose.Types.ObjectId().toString()
     const b = new mongoose.Types.ObjectId().toString()

@@ -58,7 +58,9 @@ export const istReportRange = (range, from, to, now = new Date()) => {
   }
   if (range === 'custom') {
     const start = istDayBounds(validDay(from)).start
-    const end = istDayBounds(validDay(to)).end
+    // Longer than a year would load too many rows into one request, so the range stops one year after its start.
+    const cap = new Date(start.getTime() + 366 * 24 * 60 * 60 * 1000 - 1)
+    const end = new Date(Math.min(istDayBounds(validDay(to)).end.getTime(), cap.getTime()))
     return { start, end, rangeLabel: `Custom (${istDayLabel(start)} to ${istDayLabel(end)})` }
   }
   const { start, end } = istDayBounds(now)

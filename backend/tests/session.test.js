@@ -7,6 +7,8 @@ import { login, logout, resetPassword, sendPasswordResetOtp } from '../controlle
 import { loginLimiter } from '../routes/auth.routes.js'
 import { requireAuth } from '../middleware/auth.js'
 import { OtpChallenge } from '../models/OtpChallenge.js'
+import { Agent } from '../models/Agent.js'
+import { AuditLog } from '../models/AuditLog.js'
 import { Session, SESSION_INACTIVITY_MS } from '../models/Session.js'
 import { User } from '../models/User.js'
 import { hashOtpCode } from '../utils/otp.js'
@@ -155,6 +157,8 @@ describe('session management', () => {
   })
 
   it('sends an email OTP for password reset and requires a valid OTP to set the new password', async () => {
+    jest.spyOn(Agent, 'findOne').mockImplementation(() => makeChainableQuery(null))
+    jest.spyOn(AuditLog, 'create').mockImplementation(async () => ({}))
     const userId = new mongoose.Types.ObjectId()
     const email = 'user@example.com'
     let savedPasswordHash = null
@@ -305,6 +309,8 @@ describe('session management', () => {
   })
 
   it('locks one IP and email after 5 wrong reset codes without blocking the real user from another IP', async () => {
+    jest.spyOn(Agent, 'findOne').mockImplementation(() => makeChainableQuery(null))
+    jest.spyOn(AuditLog, 'create').mockImplementation(async () => ({}))
     const email = 'brute-reset@example.com'
     const userDoc = {
       _id: new mongoose.Types.ObjectId(),

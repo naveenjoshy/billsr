@@ -202,6 +202,7 @@ export async function onboardCustomer(req, res) {
       shopName: customer.shop_name,
       phone: customer.phone,
       schemes: enrolledSchemeNames,
+      route: route?.name ?? null,
     },
     updated_by: req.auth.sub,
   })

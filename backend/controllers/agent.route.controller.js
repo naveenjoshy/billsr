@@ -1,6 +1,7 @@
 import mongoose from 'mongoose'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
+import { AuditLog } from '../models/AuditLog.js'
 import { Customer } from '../models/Customer.js'
 import { Route } from '../models/Route.js'
 
@@ -21,6 +22,15 @@ export async function createAgentRoute(req, res) {
     const description = String(req.body.description ?? '').trim()
 
     const route = await Route.create({ agent_id: agent._id, bank_id: agent.bank_id, name, description })
+    await AuditLog.create({
+      bank_id: agent.bank_id,
+      collection_name: 'routes',
+      document_id: route._id,
+      description: `Route "${name}" created`,
+      changed_field: 'route',
+      new_value: { name, description },
+      updated_by: req.auth.sub,
+    })
     return res.status(HTTP_STATUS.CREATED).json({ route: toRouteView(route) })
   } catch (error) {
     console.error('createAgentRoute error:', error)
@@ -51,12 +61,24 @@ export async function setAgentRouteCustomers(req, res) {
     }
 
     // A customer belongs to one route at a time: moving them here removes them from the other routes.
+    const otherRoutes = await Route.find({ agent_id: agent._id, _id: { $ne: route._id }, customer_ids: { $in: customerIds } }).select('name customer_ids').lean()
     await Route.updateMany(
       { agent_id: agent._id, _id: { $ne: route._id } },
       { $pull: { customer_ids: { $in: customerIds } } },
     )
+    const previousIds = (route.customer_ids || []).map(String)
     route.customer_ids = customerIds
     await route.save()
+    await AuditLog.create({
+      bank_id: agent.bank_id,
+      collection_name: 'routes',
+      document_id: route._id,
+      description: `Route "${route.name}" customers changed (${customerIds.length} now)`,
+      changed_field: 'customer_ids',
+      previous_value: { customer_ids: previousIds, moved_from: otherRoutes.map((r) => ({ name: r.name, customer_ids: r.customer_ids.map(String) })) },
+      new_value: { customer_ids: customerIds },
+      updated_by: req.auth.sub,
+    })
     return res.json({ route: toRouteView(route) })
   } catch (error) {
     console.error('setAgentRouteCustomers error:', error)

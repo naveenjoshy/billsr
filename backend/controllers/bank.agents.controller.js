@@ -341,6 +341,14 @@ export async function approveAgentUpdate(req, res) {
     }
 
     const pending = agent.pending_update
+    const previous = {
+      name: user.name,
+      email: user.email,
+      phone_no: agent.phone_no,
+      address: agent.address,
+      agent_id_type: agent.agent_id_type ?? '',
+      agent_id_number: agent.agent_id_number ?? '',
+    }
     if (pending.email && pending.email !== user.email) {
       const clash = await User.findOne({ email: pending.email, _id: { $ne: user._id } }).lean()
       if (clash) {
@@ -373,7 +381,15 @@ export async function approveAgentUpdate(req, res) {
       action: 'APPROVE',
       description: `Bank approved profile details update for agent ${user.name} (${user.userID})`,
       changed_field: 'pending_update',
-      new_value: pending,
+      previous_value: previous,
+      new_value: {
+        name: user.name,
+        email: user.email,
+        phone_no: agent.phone_no,
+        address: agent.address,
+        agent_id_type: agent.agent_id_type ?? '',
+        agent_id_number: agent.agent_id_number ?? '',
+      },
       updated_by: req.auth.sub,
     })
 

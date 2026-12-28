@@ -1,6 +1,7 @@
 import mongoose from 'mongoose'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
+import { AuditLog } from '../models/AuditLog.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Customer } from '../models/Customer.js'
 import { Handover } from '../models/Handover.js'
@@ -233,6 +234,15 @@ async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enro
   }
   const receiptNo = buildReceiptNo({ txTime, agentCode: agent.receipt_code, seq: await nextReceiptSequence(session) })
   const [transaction] = await Transaction.create([{ ...txPayload, receipt_no: receiptNo }], { session })
+  await AuditLog.create([{
+    bank_id: agent.bank_id,
+    collection_name: 'transactions',
+    document_id: transaction._id,
+    description: `Posted receipt ${receiptNo} (type ${type}, amount ${transactAmount}) for customer ${customerId}`,
+    changed_field: 'transaction',
+    new_value: { receipt_no: receiptNo, transact_type: type, transact_amt: transactAmount, transact_mode: mode, customer_id: String(customerId), scheme_id: String(finalSchemeId) },
+    updated_by: agent.user_id,
+  }], { session })
 
   return { transaction, openingBal, newBalance, idempotentHit: false }
 }

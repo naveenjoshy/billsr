@@ -1,5 +1,6 @@
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
+import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'
 import { Handover } from '../models/Handover.js'
 import { Transaction } from '../models/Transaction.js'
@@ -246,6 +247,15 @@ export async function confirmHandover(req, res) {
         transaction_count: totals.transactionCount,
         confirmed_by: req.auth.sub,
         confirmed_at: now,
+      }], { session })
+      await AuditLog.create([{
+        bank_id: agent.bank_id,
+        collection_name: 'handovers',
+        document_id: handover._id,
+        description: `Cash handover confirmed for agent ${agent.user_id} (${totals.transactionCount} entries, cash in hand ${totals.cashInHand})`,
+        changed_field: 'handover',
+        new_value: { from_date: actualFrom, to_date: actualTo, collected: totals.collected, payouts: totals.payouts, cash_in_hand: totals.cashInHand, transaction_count: totals.transactionCount },
+        updated_by: req.auth.sub,
       }], { session })
 
       await Transaction.updateMany(

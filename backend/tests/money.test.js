@@ -85,7 +85,10 @@ describe('summarizeHandoverTransactions', () => {
 })
 
 describe('createAgentTransaction withdrawal limit check', () => {
-  beforeEach(() => stubDistributedTxLock())
+  beforeEach(() => {
+    stubDistributedTxLock()
+    jest.spyOn(AuditLog, 'create').mockImplementation(async () => ({}))
+  })
   afterEach(() => {
     restoreDistributedTxLock()
     jest.restoreAllMocks()
@@ -616,7 +619,10 @@ describe('createAgentTransaction withdrawal limit check', () => {
 })
 
 describe('confirmHandover idempotent re-run', () => {
-  beforeEach(() => stubDistributedTxLock())
+  beforeEach(() => {
+    stubDistributedTxLock()
+    jest.spyOn(AuditLog, 'create').mockImplementation(async () => ({}))
+  })
   afterEach(() => restoreDistributedTxLock())
 
   it('creates a new handover for un-handed-over cash even when an earlier handover overlaps the window', async () => {

@@ -334,6 +334,15 @@ export async function setFirstPassword(req, res) {
         { password_reset_flag: false, last_password_change_date: now },
       )
     }
+    // Only the event is logged: never the password or its hash.
+    await AuditLog.create({
+      bank_id: (await Agent.findOne({ user_id: user._id }).select('bank_id').lean())?.bank_id ?? null,
+      collection_name: 'users',
+      document_id: user._id,
+      description: `Password set on first login for ${user.userID}`,
+      changed_field: 'password',
+      updated_by: user._id,
+    })
 
     const sid = await createFreshSession(user._id, req.auth.sid)
     issueTokens(res, user, { sid })
@@ -489,6 +498,15 @@ export async function resetPassword(req, res) {
     await user.save()
 
     await Session.deleteMany({ user_id: user._id }).catch(() => null)
+    // Only the event is logged: never the password or its hash.
+    await AuditLog.create({
+      bank_id: (await Agent.findOne({ user_id: user._id }).select('bank_id').lean())?.bank_id ?? null,
+      collection_name: 'users',
+      document_id: user._id,
+      description: `Password reset with email OTP for ${user.userID}`,
+      changed_field: 'password',
+      updated_by: user._id,
+    })
 
     return res.status(HTTP_STATUS.OK).json({ message: MESSAGES.AUTH.PASSWORD_RESET_SUCCESS })
   } catch (error) {

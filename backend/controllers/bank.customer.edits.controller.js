@@ -78,6 +78,9 @@ export async function updateBankCustomer(req, res) {
         })
       }
 
+      const previousSchemeIds = (await CustomerScheme.find({ customer_id: customer._id }).select('scheme_id').session(session).lean())
+        .map((cs) => String(cs.scheme_id))
+        .sort()
       const oldDetails = {
         account_no: customer.account_no,
         type: customer.type,
@@ -89,6 +92,7 @@ export async function updateBankCustomer(req, res) {
         agent_id: String(customer.agent_id),
         customer_photo_url: customer.customer_photo_url ?? null,
         shop_photo_url: customer.shop_photo_url ?? null,
+        enrolledSchemeIds: previousSchemeIds,
       }
 
       if (accountNo !== undefined) customer.account_no = nextAccountNo
@@ -189,7 +193,9 @@ export async function updateBankCustomer(req, res) {
           agent_id: String(customer.agent_id),
           customer_photo_url: customer.customer_photo_url ?? null,
           shop_photo_url: customer.shop_photo_url ?? null,
-          enrolledSchemeIds,
+          enrolledSchemeIds: Array.isArray(enrolledSchemeIds) && enrolledSchemeIds.length > 0
+            ? enrolledSchemeIds.map(String).sort()
+            : previousSchemeIds,
         },
         updated_by: req.auth.sub,
       }], { session })

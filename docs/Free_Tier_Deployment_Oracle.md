@@ -247,6 +247,24 @@ sudo nano /var/www/billsr/backend/.env.local
 pm2 restart billsr-api
 ```
 
+### Redeploy after an update
+
+Run these on the VM every time you ship new code:
+
+```bash
+cd /var/www/billsr
+git pull
+npm --prefix frontend ci && npm --prefix frontend run build
+npm --prefix backend ci --omit=dev
+# One-time after the receipt-number change: gives existing agents a receipt code. Run it before the restart.
+node backend/scripts/backfillAgentReceiptCodes.js
+# One-time after the audit retention change: sets each audit row's expiry. Run it before the restart.
+node backend/scripts/backfillAuditExpiry.js
+pm2 restart billsr-api
+```
+
+If you put Cloudflare in front of Nginx, add `TRUST_PROXY_HOPS=2` to `backend/.env.local` (default is `1`, Nginx only), then run `pm2 restart billsr-api`. Without it, every user shares one login limit.
+
 ---
 
 ## 11. Configure Nginx (with live-update support)
@@ -464,7 +482,7 @@ client = new S3Client({
 
 If `AWS_ENDPOINT` is not set, the value is `undefined` and the SDK uses AWS as before. So this change is safe for both options.
 
-This change must be on `main` before the server can pull it. Commit it on a branch, open a PR, merge it, and then run `git pull` on the VM (step 9 of the redeploy guide).
+This change must be on `main` before the server can pull it. Commit it on a branch, open a PR, merge it, and then run `git pull` on the VM (see "Redeploy after an update" in section 10).
 
 **Step 4: update `.env.local` on the VM.**
 
