@@ -160,5 +160,24 @@ describe('admin record status', () => {
     assert.equal(await AuditLog.countDocuments({ collection_name: 'agents', document_id: agent._id }), 1)
     assert.equal((await User.findById(agent.user_id).lean()).is_active, false)
   })
+
+  it('filters agents by search text and by status', async () => {
+    const { bank } = await seed()
+    const other = await User.create({ userID: 'AGT2', name: 'Agent Two', role: 'Agent', password_hash: 'x', email: 'a2@example.com' })
+    await Agent.create({ user_id: other._id, bank_id: bank._id, phone_no: '9777777777', address: 'Two address', cash_holding_days: 2, cash_holding_limit: 10000 })
+    await User.updateOne({ _id: other._id }, { is_active: false })
+
+    const bySearch = createMockRes()
+    await listAdminRecords({ query: { kind: 'agents', q: 'Agent Two' } }, bySearch)
+    assert.deepEqual(bySearch.body.records.map((r) => r.detail), ['AGT2'])
+
+    const suspended = createMockRes()
+    await listAdminRecords({ query: { kind: 'agents', status: 'Suspended' } }, suspended)
+    assert.deepEqual(suspended.body.records.map((r) => r.detail), ['AGT2'])
+
+    const active = createMockRes()
+    await listAdminRecords({ query: { kind: 'agents', status: 'Active' } }, active)
+    assert.deepEqual(active.body.records.map((r) => r.detail), ['AGT1'])
+  })
 })
 

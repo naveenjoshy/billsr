@@ -67,11 +67,15 @@ async function listRecords(kind, rx, status, range) {
 
   // One bounded query: the date and search filters run in the database, and the limit applies to the matched agents.
   const agentMatch = range ? { 'audit_trail.created_at': range } : {}
-  const userMatch = { 'user.role': 'Agent' }
+  // Every agent record belongs to a user with the Agent role, so the role itself is not checked again here.
+  const userMatch = {}
   if (rx) userMatch.$or = [{ 'user.name': rx }, { 'user.userID': rx }]
   if (status) userMatch['user.is_active'] = status === 'Active' ? { $ne: false } : false
+  // Without search or status, the newest agents are taken first, so only those are joined to users.
+  const newestFirst = rx || status ? [] : [{ $sort: { _id: -1 } }, { $limit: LIST_LIMIT }]
   const agents = await Agent.aggregate([
     { $match: agentMatch },
+    ...newestFirst,
     { $lookup: { from: User.collection.name, localField: 'user_id', foreignField: '_id', as: 'user' } },
     { $unwind: '$user' },
     { $match: userMatch },
