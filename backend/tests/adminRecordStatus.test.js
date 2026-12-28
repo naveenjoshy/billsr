@@ -179,5 +179,18 @@ describe('admin record status', () => {
     await listAdminRecords({ query: { kind: 'agents', status: 'Active' } }, active)
     assert.deepEqual(active.body.records.map((r) => r.detail), ['AGT1'])
   })
+
+  it('with no filters, lists the newest 100 agents first', async () => {
+    const bank = await Bank.create({ bank_name: 'Many Bank', user_id: new mongoose.Types.ObjectId(), phone: '9000000002', address: 'Many address', license_expiry: new Date('2030-01-01') })
+    const users = await User.insertMany(Array.from({ length: 101 }, (_, i) => ({ userID: `U${i}`, name: `User ${i}`, role: 'Agent', password_hash: 'x', email: `u${i}@example.com` })))
+    await Agent.insertMany(users.map((u, i) => ({ user_id: u._id, bank_id: bank._id, phone_no: `6${100000000 + i}`, address: 'Address', cash_holding_days: 2, cash_holding_limit: 10000, audit_trail: { created_at: new Date(2026, 0, 1 + i) } })))
+
+    const res = createMockRes()
+    await listAdminRecords({ query: { kind: 'agents' } }, res)
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.body.records.length, 100)
+    assert.equal(res.body.records[0].detail, 'U100')
+    assert.ok(!res.body.records.some((r) => r.detail === 'U0'))
+  })
 })
 

@@ -73,6 +73,7 @@ async function listRecords(kind, rx, status, range) {
   if (status) userMatch['user.is_active'] = status === 'Active' ? { $ne: false } : false
   // Without search or status, the newest agents are taken first, so only those are joined to users.
   const newestFirst = rx || status ? [] : [{ $sort: { _id: -1 } }, { $limit: LIST_LIMIT }]
+  // shortcut: a search or status filter joins every agent before filtering, fine up to a few thousand agents; move the name match into the first $match when that grows.
   const agents = await Agent.aggregate([
     { $match: agentMatch },
     ...newestFirst,
