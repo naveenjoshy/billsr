@@ -63,7 +63,6 @@ export async function reallocateAgentCustomers(req, res) {
         bank_id: bank._id,
         collection_name: 'customers',
         document_id: targetAgent._id,
-        action: 'REALLOCATE',
         description: `Reallocated ${count} customer(s) from ${sourceAgent.user_id?.name || 'Source Agent'} (${sourceAgent.user_id?.userID || ''}) to ${targetAgent.user_id?.name || 'Target Agent'} (${targetAgent.user_id?.userID || ''}). Note: ${justification}`,
         changed_field: 'agent_id',
         previous_value: String(sourceAgent._id),

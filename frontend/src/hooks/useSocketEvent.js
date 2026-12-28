@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { getSocket } from '../services/socketClient'
+import { SOCKET_RESYNC_EVENT, getSocket } from '../services/socketClient'
 
 // Receipt status changes: anything that shows totals, balances or cash must reload on these.
 export const TRANSACTION_CHANGE_EVENTS = ['transaction:status_updated', 'transaction:cancellation_updated']
@@ -35,22 +35,25 @@ export function useSocketEvent(events, handler, { debounceMs = 0 } = {}) {
       }
     }
 
-    const listeners = eventList.map((eventName) => {
+    // 'reconnect' also fires after the login refresh reconnects on purpose, which socket.io does not report itself.
+    const offs = eventList.map((eventName) => {
       if (eventName === 'reconnect') {
         const fn = () => dispatchEvent(undefined, 'reconnect')
         socket.io.on('reconnect', fn)
-        return { target: socket.io, eventName: 'reconnect', fn }
+        window.addEventListener(SOCKET_RESYNC_EVENT, fn)
+        return () => {
+          socket.io.off('reconnect', fn)
+          window.removeEventListener(SOCKET_RESYNC_EVENT, fn)
+        }
       }
       const fn = (payload) => dispatchEvent(payload, eventName)
       socket.on(eventName, fn)
-      return { target: socket, eventName, fn }
+      return () => socket.off(eventName, fn)
     })
 
     return () => {
       if (timer) window.clearTimeout(timer)
-      for (const { target, eventName, fn } of listeners) {
-        target.off(eventName, fn)
-      }
+      for (const off of offs) off()
     }
   }, [eventKey, debounceMs])
 }

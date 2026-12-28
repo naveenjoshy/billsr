@@ -142,7 +142,7 @@ export async function withdrawCancellationRequest(req, res) {
         new_value: 'A',
         updated_by: req.auth.sub,
       }], { session })
-    })
+    }, { retryTransient: true })
     if (!reopened) {
       return res.status(HTTP_STATUS.CONFLICT).json({ message: 'This cancellation request was already reviewed. Refresh to see the latest status.' })
     }

@@ -297,7 +297,7 @@ async function setHandoverStatus(id, status, note, actor) {
       updated_by: actor,
     }], { session })
     return { id, status, unchanged: false, agentId: handover.agent_id, bankId: handover.bank_id }
-  })
+  }, { retryTransient: true })
 }
 
 const SETTERS = {

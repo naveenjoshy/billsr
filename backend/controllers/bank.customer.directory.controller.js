@@ -33,7 +33,8 @@ export async function getPendingCustomerApprovalsCount(req, res) {
 }
 
 // Effective status of a customer. Old records may have no status, so fall back to is_approved.
-const EFF_STATUS = { $ifNull: ['$status', { $cond: [{ $ne: ['$is_approved', false] }, 'A', 'P'] }] }
+// Same rule as effectiveStatus in bank.common.js; tests/effectiveStatusParity.test.js keeps the two in step.
+export const EFF_STATUS = { $ifNull: ['$status', { $cond: [{ $ne: ['$is_approved', false] }, 'A', 'P'] }] }
 
 // Bucket used for the KPI counts. Same order and rules as the list's row status.
 const COUNT_BUCKET = {

@@ -5,7 +5,7 @@ import { Bank } from '../models/Bank.js'
 import { User } from '../models/User.js'
 import { Customer } from '../models/Customer.js'
 import { Transaction } from '../models/Transaction.js'
-import { computeReportOpening } from '../utils/schemeOpening.js'
+import { computeReportOpening, roundMoney } from '../utils/schemeOpening.js'
 import { toLatLng } from '../utils/geo.js'
 import { DAY_MS, sumBy } from './bank.common.js'
 import { istDayBounds, istDayKey, istDayLabel, istReportRange } from '../utils/istDay.js'
@@ -64,18 +64,18 @@ export async function getAgentLedger(req, res) {
         }
         if (isDeposit) {
           if (isCash) {
-            cashReceipts += amt
+            cashReceipts = roundMoney(cashReceipts + amt)
             cashReceiptCount++
           } else {
-            transferReceipts += amt
+            transferReceipts = roundMoney(transferReceipts + amt)
             transferReceiptCount++
           }
         } else {
           if (isCash) {
-            cashPayments += amt
+            cashPayments = roundMoney(cashPayments + amt)
             cashPaymentCount++
           } else {
-            transferPayments += amt
+            transferPayments = roundMoney(transferPayments + amt)
             transferPaymentCount++
           }
         }
@@ -245,21 +245,21 @@ export async function getCustomerTransactionReport(req, res) {
         cancelledCount++
       } else {
         if (isDeposit) {
-          runningBal += amt
+          runningBal = roundMoney(runningBal + amt)
           if (isCash) {
-            cashReceipts += amt
+            cashReceipts = roundMoney(cashReceipts + amt)
             cashReceiptCount++
           } else {
-            transferReceipts += amt
+            transferReceipts = roundMoney(transferReceipts + amt)
             transferReceiptCount++
           }
         } else {
-          runningBal = Math.max(runningBal - amt, 0)
+          runningBal = roundMoney(Math.max(runningBal - amt, 0))
           if (isCash) {
-            cashPayments += amt
+            cashPayments = roundMoney(cashPayments + amt)
             cashPaymentCount++
           } else {
-            transferPayments += amt
+            transferPayments = roundMoney(transferPayments + amt)
             transferPaymentCount++
           }
         }

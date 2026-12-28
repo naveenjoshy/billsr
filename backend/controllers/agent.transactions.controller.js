@@ -8,7 +8,8 @@ import { Handover } from '../models/Handover.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { roundMoney, startsNewCycle } from '../utils/schemeOpening.js'
-import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
+import { sendIfLockBusy, withLeases, withTxLock } from '../utils/txLock.js'
+import { schemeLockKey } from '../utils/enrolment.js'
 import { emitToBank, emitToAgent } from '../realtime/socket.js'
 import { DAY_MS, effectiveStatus, num } from './bank.common.js'
 import { buildReceiptNo, nextReceiptSequence } from '../utils/receipt.js'
@@ -167,7 +168,12 @@ async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enro
     }
   }
 
-  const { reset_opening_monthly: resetMonthly } = (await Scheme.findById(finalSchemeId).session(session).select('reset_opening_monthly').lean()) ?? {}
+  // Read under the scheme lock: a scheme deleted after the first check must not receive this entry.
+  const scheme = await Scheme.findById(finalSchemeId).session(session).select('reset_opening_monthly').lean()
+  if (!scheme) {
+    return { errorStatus: HTTP_STATUS.BAD_REQUEST, errorMessage: 'Selected scheme does not exist or is inactive.' }
+  }
+  const { reset_opening_monthly: resetMonthly } = scheme
 
   let openingBal = null
   if (startsNewCycle(lastTx?.collect_date, txTime, resetMonthly)) {
@@ -310,7 +316,9 @@ export async function createAgentTransaction(req, res) {
       if (!fresh) return { errorStatus: HTTP_STATUS.NOT_FOUND, errorMessage: MESSAGES.AGENT.NO_PROFILE }
       const checked = await resolveTransactionTime(fresh, rawTime, new Date())
       if (checked.error) return { errorStatus: HTTP_STATUS.BAD_REQUEST, errorMessage: checked.error }
-      return withTxLock(`${customerId}_${finalSchemeId}`, (session) => postLedgerEntry(session, {
+      // Held with the scheme lock that deleteScheme takes, so a scheme cannot be deleted between this check and the save.
+      // shortcut: every post to one scheme queues on that scheme's lock, an estimate of about 10 posts a second (not measured); split the lock or check scheme status differently when one scheme passes that.
+      return withLeases([schemeLockKey(finalSchemeId)], () => withTxLock(`${customerId}_${finalSchemeId}`, (session) => postLedgerEntry(session, {
         agent,
         customerId,
         finalSchemeId,
@@ -320,7 +328,7 @@ export async function createAgentTransaction(req, res) {
         transactAmount,
         txTime: checked.txTime,
         clientTxId,
-      }))
+      })))
     })
   } catch (err) {
     if (sendIfLockBusy(err, res)) return

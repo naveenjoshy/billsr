@@ -68,21 +68,21 @@ export async function getBankCustomerTransactionReport(req, res) {
         cancelledCount++
       } else {
         if (isDeposit) {
-          runningBal += amt
+          runningBal = roundMoney(runningBal + amt)
           if (isCash) {
-            cashReceipts += amt
+            cashReceipts = roundMoney(cashReceipts + amt)
             cashReceiptCount++
           } else {
-            transferReceipts += amt
+            transferReceipts = roundMoney(transferReceipts + amt)
             transferReceiptCount++
           }
         } else {
-          runningBal = Math.max(runningBal - amt, 0)
+          runningBal = roundMoney(Math.max(runningBal - amt, 0))
           if (isCash) {
-            cashPayments += amt
+            cashPayments = roundMoney(cashPayments + amt)
             cashPaymentCount++
           } else {
-            transferPayments += amt
+            transferPayments = roundMoney(transferPayments + amt)
             transferPaymentCount++
           }
         }

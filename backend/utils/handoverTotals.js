@@ -1,4 +1,5 @@
 import { istDayKey } from './istDay.js'
+import { roundMoney } from './schemeOpening.js'
 
 function toIstDay(dateValue) {
   return Number.isNaN(new Date(dateValue).getTime()) ? null : istDayKey(dateValue)
@@ -19,17 +20,17 @@ export function summarizeHandoverTransactions(txRows) {
 
     if (tx.transact_type === 'D') {
       if (tx.transact_mode === 'C') {
-        collectedCash += amt
-        if (dayKey) byDay.get(dayKey).collectedCash += amt
+        collectedCash = roundMoney(collectedCash + amt)
+        if (dayKey) byDay.get(dayKey).collectedCash = roundMoney(byDay.get(dayKey).collectedCash + amt)
       } else {
-        collectedTransfer += amt
+        collectedTransfer = roundMoney(collectedTransfer + amt)
       }
     } else if (tx.transact_type === 'W') {
       if (tx.transact_mode === 'C') {
-        payoutCash += amt
-        if (dayKey) byDay.get(dayKey).payoutCash += amt
+        payoutCash = roundMoney(payoutCash + amt)
+        if (dayKey) byDay.get(dayKey).payoutCash = roundMoney(byDay.get(dayKey).payoutCash + amt)
       } else {
-        payoutTransfer += amt
+        payoutTransfer = roundMoney(payoutTransfer + amt)
       }
     }
   }
@@ -40,14 +41,14 @@ export function summarizeHandoverTransactions(txRows) {
       date: entry.date,
       collectedCash: entry.collectedCash,
       payoutCash: entry.payoutCash,
-      cashInHand: entry.collectedCash - entry.payoutCash,
+      cashInHand: roundMoney(entry.collectedCash - entry.payoutCash),
     }))
 
   return {
     transactionCount: txRows.length,
-    collected: { cash: collectedCash, transfer: collectedTransfer, total: collectedCash + collectedTransfer },
-    payouts: { cash: payoutCash, transfer: payoutTransfer, total: payoutCash + payoutTransfer },
-    cashInHand: Math.max(collectedCash - payoutCash, 0),
+    collected: { cash: collectedCash, transfer: collectedTransfer, total: roundMoney(collectedCash + collectedTransfer) },
+    payouts: { cash: payoutCash, transfer: payoutTransfer, total: roundMoney(payoutCash + payoutTransfer) },
+    cashInHand: roundMoney(Math.max(collectedCash - payoutCash, 0)),
     dailyBreakdown,
   }
 }

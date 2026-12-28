@@ -47,6 +47,7 @@ export async function listAdminCustomers(req, res) {
       filter.bank_id = bankId
     }
 
+    // shortcut: the list shows the first 300 customers by name with no paging; narrow by bank or agent, and add paging when a bank passes about 250.
     const customers = await Customer.find(filter)
       .populate('bank_id', 'bank_name')
       .populate({ path: 'agent_id', populate: { path: 'user_id', select: 'userID name' } })

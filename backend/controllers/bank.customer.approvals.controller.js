@@ -9,7 +9,7 @@ import { deletePhotoIfReplaced } from '../utils/s3.js'
 import { emitToAgent, emitToBank } from '../realtime/socket.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { sendIfSchemeUnavailable, touchEnrollableSchemes } from '../utils/enrolment.js'
-import { DEFAULT_MONTHLY_TARGET, findOwnBank } from './bank.common.js'
+import { DEFAULT_MONTHLY_TARGET, effectiveStatus, findOwnBank } from './bank.common.js'
 
 export async function approveCustomerEnrollment(req, res) {
   try {
@@ -27,6 +27,10 @@ export async function approveCustomerEnrollment(req, res) {
         return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
       }
 
+      // Only a pending enrollment can be approved; a stale screen must not re-approve or overwrite a decision.
+      if (effectiveStatus(customer) !== 'P') {
+        return res.status(HTTP_STATUS.CONFLICT).json({ message: 'This enrollment was already decided.' })
+      }
       customer.status = 'A'
       customer.is_approved = true
       customer.approval_status = 'APPROVED'
@@ -84,6 +88,10 @@ export async function rejectCustomerEnrollment(req, res) {
         return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
       }
 
+      if (effectiveStatus(customer) !== 'P') {
+        return res.status(HTTP_STATUS.CONFLICT).json({ message: 'This enrollment was already decided.' })
+      }
+      const previousStatus = customer.status
       customer.status = 'R'
       customer.is_approved = false
       customer.approval_status = 'REJECTED'
@@ -98,7 +106,7 @@ export async function rejectCustomerEnrollment(req, res) {
         document_id: customer._id,
         description: `Bank rejected enrollment for merchant "${customer.name}": ${reason}`,
         changed_field: 'status',
-        previous_value: customer.status,
+        previous_value: previousStatus,
         new_value: 'R',
         updated_by: req.auth.sub,
       }], { session })

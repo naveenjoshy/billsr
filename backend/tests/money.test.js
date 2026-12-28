@@ -331,6 +331,21 @@ describe('createAgentTransaction withdrawal limit check', () => {
     assert.equal(createMock.mock.calls.length, 0)
   })
 
+  it('refuses a post when the scheme was deleted before the entry got its lock, without writing a transaction', async () => {
+    stubActiveContext({ lastBalance: 500 })
+    jest.spyOn(Scheme, 'findById').mockImplementation(() => makeChainableQuery(null))
+    const createMock = jest.spyOn(Transaction, 'create')
+
+    const req = {
+      auth: { sub: ids.userId },
+      body: { customerId: ids.customerId, schemeId: ids.schemeId, amount: 200, type: 'D', mode: 'C' },
+    }
+    const res = createMockRes()
+    await createAgentTransaction(req, res)
+    assert.equal(res.statusCode, 400)
+    assert.equal(createMock.mock.calls.length, 0)
+  })
+
   it('returns existing transaction idempotently when clientTxId was already recorded', async () => {
     stubActiveContext({ lastBalance: 500 })
     const existingId = new mongoose.Types.ObjectId()

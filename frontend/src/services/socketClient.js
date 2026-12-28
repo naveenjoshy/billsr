@@ -3,6 +3,8 @@ import { io } from 'socket.io-client'
 import { isSessionGone } from '../utils/loginRenewal'
 
 let socket = null
+// Fired after the browser reconnects on purpose, so screens can reload what they missed.
+export const SOCKET_RESYNC_EVENT = 'billsr:socket-resync'
 let refreshingSocketAuth = false
 
 export function getSocket() {
@@ -42,6 +44,7 @@ async function renewLogin() {
   try {
     await axios.post('/api/auth/refresh', {}, { withCredentials: true })
     socket.disconnect()
+    socket.once('connect', () => window.dispatchEvent(new Event(SOCKET_RESYNC_EVENT)))
     socket.connect()
   } catch (err) {
     // Only a 401 means the login is gone; other failures try again on the next tick.

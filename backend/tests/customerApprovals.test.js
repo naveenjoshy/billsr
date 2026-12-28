@@ -2,6 +2,7 @@ import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
 import {
+  approveCustomerEnrollment,
   approveCustomerUpdate,
   rejectCustomerEnrollment,
   rejectCustomerUpdate,
@@ -152,6 +153,39 @@ describe('approval, rejection and busy-lock paths', () => {
     assert.equal(stored.status, 'R')
     assert.equal(stored.approval_status, 'REJECTED')
     assert.equal(stored.rejection_reason, 'Missing KYC')
+  })
+
+  it('refuses to reject an enrollment that is already active, and leaves it active', async () => {
+    const userId = new mongoose.Types.ObjectId().toString()
+    const bankId = stubBank(userId)
+    const audit = jest.spyOn(AuditLog, 'create').mockImplementation(async (doc) => doc)
+    const stored = storeCustomer({ status: 'A', is_approved: true }, bankId)
+
+    const res = createMockRes()
+    await rejectCustomerEnrollment({ auth: { sub: userId }, params: { id: String(stored._id) }, body: { reason: 'Stale screen' } }, res)
+
+    assert.equal(res.statusCode, 409)
+    assert.equal(stored.status, 'A')
+    assert.equal(audit.mock.calls.length, 0)
+  })
+
+  it('refuses to approve a rejected enrollment, and a reject records the pending status it came from', async () => {
+    const userId = new mongoose.Types.ObjectId().toString()
+    const bankId = stubBank(userId)
+    jest.spyOn(AuditLog, 'create').mockImplementation(async (doc) => doc)
+    const rejected = storeCustomer({ status: 'R', is_approved: false }, bankId)
+
+    const approveRes = createMockRes()
+    await approveCustomerEnrollment({ auth: { sub: userId }, params: { id: String(rejected._id) } }, approveRes)
+    assert.equal(approveRes.statusCode, 409)
+    assert.equal(rejected.status, 'R')
+
+    const pending = storeCustomer({ status: 'P', is_approved: false }, bankId)
+    const audit = AuditLog.create.mock.calls
+    const rejectRes = createMockRes()
+    await rejectCustomerEnrollment({ auth: { sub: userId }, params: { id: String(pending._id) }, body: { reason: 'Missing KYC' } }, rejectRes)
+    assert.equal(rejectRes.statusCode, 200)
+    assert.equal(audit[audit.length - 1][0][0].previous_value, 'P')
   })
 
   it('answers 503 and changes nothing when the customer lock stays busy', async () => {
