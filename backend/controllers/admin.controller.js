@@ -3,6 +3,7 @@ import mongoose from 'mongoose'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
+import { withAuditTransaction } from '../utils/auditTx.js'
 import { Bank } from '../models/Bank.js'
 import { User } from '../models/User.js'
 import { Customer } from '../models/Customer.js'
@@ -118,8 +119,10 @@ async function saveWithAudit(req, bank, justification, changes) {
   }))
   bank.set('audit_trail.modified_at', new Date())
   bank.set('audit_trail.modified_by', actor)
-  await bank.save()
-  await AuditLog.insertMany(logs)
+  await withAuditTransaction(async (session) => {
+    await bank.save({ session })
+    await AuditLog.insertMany(logs, { session })
+  })
 }
 
 export async function onboardBank(req, res) {

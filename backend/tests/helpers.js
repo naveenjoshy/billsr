@@ -17,6 +17,6 @@ export function createMockRes() {
 
 // Returns a named object (not `this`) so tests can wrap a method and call the original.
 export function chain(result) {
-  const q = { sort: () => q, limit: () => q, populate: () => q, select: () => q, lean: async () => result }
+  const q = { sort: () => q, limit: () => q, populate: () => q, select: () => q, session: () => q, lean: async () => result }
   return q
 }

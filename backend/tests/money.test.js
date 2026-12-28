@@ -205,6 +205,11 @@ describe('createAgentTransaction withdrawal limit check', () => {
     assert.equal(res.statusCode, 201)
     assert.equal(createMock.mock.calls.length, 1)
     const createdPayload = createMock.mock.calls[0][0][0]
+    // The posting's audit row is written in the same transaction, with the receipt number.
+    assert.equal(AuditLog.create.mock.calls.length, 1)
+    const [[auditRow]] = AuditLog.create.mock.calls
+    assert.equal(auditRow[0].collection_name, 'transactions')
+    assert.equal(auditRow[0].new_value.receipt_no, createdPayload.receipt_no)
     assert.deepEqual(createdPayload.balance_snapshot, { opening_bal: 500, new_balance: 300 })
     assert.equal(res.body.transaction.newBalance, 300)
   })

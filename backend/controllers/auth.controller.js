@@ -5,6 +5,7 @@ import { Buffer } from 'node:buffer'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
+import { withAuditTransaction } from '../utils/auditTx.js'
 import { Bank } from '../models/Bank.js'
 import { OtpChallenge } from '../models/OtpChallenge.js'
 import { Session, SESSION_COOKIE_OPTS, SESSION_INACTIVITY_MS } from '../models/Session.js'
@@ -326,22 +327,25 @@ export async function setFirstPassword(req, res) {
     user.first_login_at = now
     user.last_login_at = now
     user.set('audit_trail.modified_at', now)
-    await user.save()
-
-    if (user.role === 'Agent') {
-      await Agent.updateOne(
-        { user_id: user._id },
-        { password_reset_flag: false, last_password_change_date: now },
-      )
-    }
     // Only the event is logged: never the password or its hash.
-    await AuditLog.create({
-      bank_id: (await Agent.findOne({ user_id: user._id }).select('bank_id').lean())?.bank_id ?? null,
-      collection_name: 'users',
-      document_id: user._id,
-      description: `Password set on first login for ${user.userID}`,
-      changed_field: 'password',
-      updated_by: user._id,
+    const bankId = (await Agent.findOne({ user_id: user._id }).select('bank_id').lean())?.bank_id ?? null
+    await withAuditTransaction(async (session) => {
+      await user.save({ session })
+      if (user.role === 'Agent') {
+        await Agent.updateOne(
+          { user_id: user._id },
+          { password_reset_flag: false, last_password_change_date: now },
+          { session },
+        )
+      }
+      await AuditLog.create([{
+        bank_id: bankId,
+        collection_name: 'users',
+        document_id: user._id,
+        description: `Password set on first login for ${user.userID}`,
+        changed_field: 'password',
+        updated_by: user._id,
+      }], { session })
     })
 
     const sid = await createFreshSession(user._id, req.auth.sid)
@@ -495,18 +499,21 @@ export async function resetPassword(req, res) {
 
     user.password_hash = await bcrypt.hash(newPassword, 12)
     user.set('audit_trail.modified_at', new Date())
-    await user.save()
+    // Only the event is logged: never the password or its hash.
+    const bankId = (await Agent.findOne({ user_id: user._id }).select('bank_id').lean())?.bank_id ?? null
+    await withAuditTransaction(async (session) => {
+      await user.save({ session })
+      await AuditLog.create([{
+        bank_id: bankId,
+        collection_name: 'users',
+        document_id: user._id,
+        description: `Password reset with email OTP for ${user.userID}`,
+        changed_field: 'password',
+        updated_by: user._id,
+      }], { session })
+    })
 
     await Session.deleteMany({ user_id: user._id }).catch(() => null)
-    // Only the event is logged: never the password or its hash.
-    await AuditLog.create({
-      bank_id: (await Agent.findOne({ user_id: user._id }).select('bank_id').lean())?.bank_id ?? null,
-      collection_name: 'users',
-      document_id: user._id,
-      description: `Password reset with email OTP for ${user.userID}`,
-      changed_field: 'password',
-      updated_by: user._id,
-    })
 
     return res.status(HTTP_STATUS.OK).json({ message: MESSAGES.AUTH.PASSWORD_RESET_SUCCESS })
   } catch (error) {

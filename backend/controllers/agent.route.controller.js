@@ -2,6 +2,7 @@ import mongoose from 'mongoose'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
+import { withAuditTransaction } from '../utils/auditTx.js'
 import { Customer } from '../models/Customer.js'
 import { Route } from '../models/Route.js'
 
@@ -21,15 +22,18 @@ export async function createAgentRoute(req, res) {
     if (!name) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Route name is required.' })
     const description = String(req.body.description ?? '').trim()
 
-    const route = await Route.create({ agent_id: agent._id, bank_id: agent.bank_id, name, description })
-    await AuditLog.create({
-      bank_id: agent.bank_id,
-      collection_name: 'routes',
-      document_id: route._id,
-      description: `Route "${name}" created`,
-      changed_field: 'route',
-      new_value: { name, description },
-      updated_by: req.auth.sub,
+    const route = await withAuditTransaction(async (session) => {
+      const [created] = await Route.create([{ agent_id: agent._id, bank_id: agent.bank_id, name, description }], { session })
+      await AuditLog.create([{
+        bank_id: agent.bank_id,
+        collection_name: 'routes',
+        document_id: created._id,
+        description: `Route "${name}" created`,
+        changed_field: 'route',
+        new_value: { name, description },
+        updated_by: req.auth.sub,
+      }], { session })
+      return created
     })
     return res.status(HTTP_STATUS.CREATED).json({ route: toRouteView(route) })
   } catch (error) {
@@ -60,26 +64,33 @@ export async function setAgentRouteCustomers(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Some customers are not assigned to you.' })
     }
 
+    // One transaction: the route change, the moves out of other routes, and the audit row all save together.
     // A customer belongs to one route at a time: moving them here removes them from the other routes.
-    const otherRoutes = await Route.find({ agent_id: agent._id, _id: { $ne: route._id }, customer_ids: { $in: customerIds } }).select('name customer_ids').lean()
-    await Route.updateMany(
-      { agent_id: agent._id, _id: { $ne: route._id } },
-      { $pull: { customer_ids: { $in: customerIds } } },
-    )
-    const previousIds = (route.customer_ids || []).map(String)
-    route.customer_ids = customerIds
-    await route.save()
-    await AuditLog.create({
-      bank_id: agent.bank_id,
-      collection_name: 'routes',
-      document_id: route._id,
-      description: `Route "${route.name}" customers changed (${customerIds.length} now)`,
-      changed_field: 'customer_ids',
-      previous_value: { customer_ids: previousIds, moved_from: otherRoutes.map((r) => ({ name: r.name, customer_ids: r.customer_ids.map(String) })) },
-      new_value: { customer_ids: customerIds },
-      updated_by: req.auth.sub,
+    const saved = await withAuditTransaction(async (session) => {
+      const current = await Route.findOne({ _id: route._id }).session(session)
+      const otherRoutes = await Route.find({ agent_id: agent._id, _id: { $ne: current._id }, customer_ids: { $in: customerIds } })
+        .select('name customer_ids').session(session).lean()
+      await Route.updateMany(
+        { agent_id: agent._id, _id: { $ne: current._id } },
+        { $pull: { customer_ids: { $in: customerIds } } },
+        { session },
+      )
+      const previousIds = (current.customer_ids || []).map(String)
+      current.customer_ids = customerIds
+      await current.save({ session })
+      await AuditLog.create([{
+        bank_id: agent.bank_id,
+        collection_name: 'routes',
+        document_id: current._id,
+        description: `Route "${current.name}" customers changed (${customerIds.length} now)`,
+        changed_field: 'customer_ids',
+        previous_value: { customer_ids: previousIds, moved_from: otherRoutes.map((r) => ({ name: r.name, customer_ids: r.customer_ids.map(String) })) },
+        new_value: { customer_ids: customerIds },
+        updated_by: req.auth.sub,
+      }], { session })
+      return current
     })
-    return res.json({ route: toRouteView(route) })
+    return res.json({ route: toRouteView(saved) })
   } catch (error) {
     console.error('setAgentRouteCustomers error:', error)
     return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.GENERAL.SERVER_ERROR })

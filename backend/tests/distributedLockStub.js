@@ -17,6 +17,14 @@ export function stubDistributedTxLock() {
   }))
 }
 
+// Lets handlers that run a transaction (withAuditTransaction) run in unit tests without a database.
+export function stubTransactionSession() {
+  jest.spyOn(mongoose, 'startSession').mockImplementation(async () => ({
+    withTransaction: async (fn) => fn(),
+    endSession: async () => {},
+  }))
+}
+
 export function restoreDistributedTxLock() {
   jest.restoreAllMocks()
   if (originalReadyState) Object.defineProperty(mongoose.connection, 'readyState', originalReadyState)

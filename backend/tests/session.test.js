@@ -13,6 +13,7 @@ import { Session, SESSION_INACTIVITY_MS } from '../models/Session.js'
 import { User } from '../models/User.js'
 import { hashOtpCode } from '../utils/otp.js'
 import { createMockRes } from './helpers.js'
+import { stubTransactionSession } from './distributedLockStub.js'
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret_for_unit_tests'
 process.env.OTP_SECRET = process.env.OTP_SECRET || 'test_otp_secret_for_unit_tests'
@@ -32,6 +33,7 @@ function makeChainableQuery(result) {
 }
 
 describe('session management', () => {
+  beforeEach(() => stubTransactionSession())
   afterEach(() => jest.restoreAllMocks())
 
   it('regenerates session ID on login and sets HttpOnly, Secure, SameSite=Strict cookies with 10m access and 7d refresh maxAge', async () => {

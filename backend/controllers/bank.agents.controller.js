@@ -3,6 +3,7 @@ import mongoose from 'mongoose'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
+import { withAuditTransaction } from '../utils/auditTx.js'
 import { Customer } from '../models/Customer.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
@@ -291,17 +292,18 @@ export async function updateAgentLimit(req, res) {
       modified_at: new Date(),
     }
 
-    await agent.save()
-
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'agents',
-      document_id: agent._id,
-      description: `Cash holding parameters updated (limit: ${previousLimit} -> ${agent.cash_holding_limit}, days: ${previousDays} -> ${agent.cash_holding_days})`,
-      changed_field: 'cash_holding_limit',
-      previous_value: { limit: previousLimit, holdingDays: previousDays },
-      new_value: { limit: agent.cash_holding_limit, holdingDays: agent.cash_holding_days },
-      updated_by: req.auth.sub,
+    await withAuditTransaction(async (session) => {
+      await agent.save({ session })
+      await AuditLog.create([{
+        bank_id: bank._id,
+        collection_name: 'agents',
+        document_id: agent._id,
+        description: `Cash holding parameters updated (limit: ${previousLimit} -> ${agent.cash_holding_limit}, days: ${previousDays} -> ${agent.cash_holding_days})`,
+        changed_field: 'cash_holding_limit',
+        previous_value: { limit: previousLimit, holdingDays: previousDays },
+        new_value: { limit: agent.cash_holding_limit, holdingDays: agent.cash_holding_days },
+        updated_by: req.auth.sub,
+      }], { session })
     })
 
     emitToAgent(agent._id, 'agent:updated', {
@@ -316,6 +318,16 @@ export async function updateAgentLimit(req, res) {
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.BANK.AGENT_LIMIT_UPDATE_FAILED })
   }
 }
+
+// The agent profile fields an approval can change, as one snapshot for the audit row.
+const agentProfileSnapshot = (user, agent) => ({
+  name: user.name,
+  email: user.email,
+  phone_no: agent.phone_no,
+  address: agent.address,
+  agent_id_type: agent.agent_id_type ?? '',
+  agent_id_number: agent.agent_id_number ?? '',
+})
 
 export async function approveAgentUpdate(req, res) {
   try {
@@ -341,14 +353,7 @@ export async function approveAgentUpdate(req, res) {
     }
 
     const pending = agent.pending_update
-    const previous = {
-      name: user.name,
-      email: user.email,
-      phone_no: agent.phone_no,
-      address: agent.address,
-      agent_id_type: agent.agent_id_type ?? '',
-      agent_id_number: agent.agent_id_number ?? '',
-    }
+    const previous = agentProfileSnapshot(user, agent)
     if (pending.email && pending.email !== user.email) {
       const clash = await User.findOne({ email: pending.email, _id: { $ne: user._id } }).lean()
       if (clash) {
@@ -360,7 +365,6 @@ export async function approveAgentUpdate(req, res) {
     }
     if (pending.name) user.name = pending.name
     user.set('audit_trail.modified_at', new Date())
-    await user.save()
 
     if (pending.phone_no) agent.phone_no = pending.phone_no
     if (pending.address) agent.address = pending.address
@@ -372,25 +376,20 @@ export async function approveAgentUpdate(req, res) {
       modified_by: req.auth.sub,
       modified_at: new Date(),
     }
-    await agent.save()
-
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'agents',
-      document_id: agent._id,
-      action: 'APPROVE',
-      description: `Bank approved profile details update for agent ${user.name} (${user.userID})`,
-      changed_field: 'pending_update',
-      previous_value: previous,
-      new_value: {
-        name: user.name,
-        email: user.email,
-        phone_no: agent.phone_no,
-        address: agent.address,
-        agent_id_type: agent.agent_id_type ?? '',
-        agent_id_number: agent.agent_id_number ?? '',
-      },
-      updated_by: req.auth.sub,
+    await withAuditTransaction(async (session) => {
+      await user.save({ session })
+      await agent.save({ session })
+      await AuditLog.create([{
+        bank_id: bank._id,
+        collection_name: 'agents',
+        document_id: agent._id,
+        action: 'APPROVE',
+        description: `Bank approved profile details update for agent ${user.name} (${user.userID})`,
+        changed_field: 'pending_update',
+        previous_value: previous,
+        new_value: agentProfileSnapshot(user, agent),
+        updated_by: req.auth.sub,
+      }], { session })
     })
 
     res.json({ message: `Approved profile update for ${user.name}.` })
@@ -426,17 +425,18 @@ export async function rejectAgentUpdate(req, res) {
       modified_by: req.auth.sub,
       modified_at: new Date(),
     }
-    await agent.save()
-
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'agents',
-      document_id: agent._id,
-      action: 'REJECT',
-      description: `Bank rejected profile details update for agent ${agent.user_id?.name || ''} (${agent.user_id?.userID || ''}): ${reason}`,
-      changed_field: 'pending_update',
-      previous_value: rejected,
-      updated_by: req.auth.sub,
+    await withAuditTransaction(async (session) => {
+      await agent.save({ session })
+      await AuditLog.create([{
+        bank_id: bank._id,
+        collection_name: 'agents',
+        document_id: agent._id,
+        action: 'REJECT',
+        description: `Bank rejected profile details update for agent ${agent.user_id?.name || ''} (${agent.user_id?.userID || ''}): ${reason}`,
+        changed_field: 'pending_update',
+        previous_value: rejected,
+        updated_by: req.auth.sub,
+      }], { session })
     })
 
     res.json({ message: `Rejected profile update for ${agent.user_id?.name || 'agent'}.` })
@@ -483,17 +483,18 @@ export async function updateAgent(req, res) {
       modified_at: new Date(),
     }
 
-    await agent.save()
-
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'agents',
-      document_id: agent._id,
-      description: `Agent details updated (${changedFields.join(', ')})`,
-      changed_field: changedFields.join(','),
-      previous_value: Object.fromEntries(changedFields.map((key) => [key, previous[key]])),
-      new_value: Object.fromEntries(changedFields.map((key) => [key, changes[key]])),
-      updated_by: req.auth.sub,
+    await withAuditTransaction(async (session) => {
+      await agent.save({ session })
+      await AuditLog.create([{
+        bank_id: bank._id,
+        collection_name: 'agents',
+        document_id: agent._id,
+        description: `Agent details updated (${changedFields.join(', ')})`,
+        changed_field: changedFields.join(','),
+        previous_value: Object.fromEntries(changedFields.map((key) => [key, previous[key]])),
+        new_value: Object.fromEntries(changedFields.map((key) => [key, changes[key]])),
+        updated_by: req.auth.sub,
+      }], { session })
     })
 
     void Promise.all([
@@ -554,18 +555,19 @@ export async function setAgentSuspension(req, res) {
       modified_by: req.auth.sub,
       modified_at: new Date(),
     }
-    await agent.save()
-
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'agents',
-      document_id: agent._id,
-      action: suspend ? 'SUSPEND' : 'ACTIVATE',
-      description: `${agent.user_id?.name || 'Agent'} (${agent.user_id?.userID || ''}) was ${suspend ? 'suspended' : 'reactivated'}: ${trimmedReason}`,
-      changed_field: 'status',
-      previous_value: previousStatus,
-      new_value: nextStatus,
-      updated_by: req.auth.sub,
+    await withAuditTransaction(async (session) => {
+      await agent.save({ session })
+      await AuditLog.create([{
+        bank_id: bank._id,
+        collection_name: 'agents',
+        document_id: agent._id,
+        action: suspend ? 'SUSPEND' : 'ACTIVATE',
+        description: `${agent.user_id?.name || 'Agent'} (${agent.user_id?.userID || ''}) was ${suspend ? 'suspended' : 'reactivated'}: ${trimmedReason}`,
+        changed_field: 'status',
+        previous_value: previousStatus,
+        new_value: nextStatus,
+        updated_by: req.auth.sub,
+      }], { session })
     })
 
     const customerCount = await Customer.countDocuments({ agent_id: agent._id, bank_id: bank._id })
@@ -685,28 +687,27 @@ export async function reallocateAgentCustomers(req, res) {
     }
 
     const now = new Date()
-    const updateResult = await Customer.updateMany(filter, {
-      $set: {
-        agent_id: targetAgent._id,
-        'audit_trail.modified_at': now,
-        'audit_trail.modified_by': req.auth.sub,
-      },
-    })
-
-    const count = updateResult.modifiedCount
-
     const justification = typeof reason === 'string' && reason.trim() ? reason.trim() : 'Customer route reallocation'
-
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'customers',
-      document_id: targetAgent._id,
-      action: 'REALLOCATE',
-      description: `Reallocated ${count} customer(s) from ${sourceAgent.user_id?.name || 'Source Agent'} (${sourceAgent.user_id?.userID || ''}) to ${targetAgent.user_id?.name || 'Target Agent'} (${targetAgent.user_id?.userID || ''}). Note: ${justification}`,
-      changed_field: 'agent_id',
-      previous_value: String(sourceAgent._id),
-      new_value: String(targetAgent._id),
-      updated_by: req.auth.sub,
+    const count = await withAuditTransaction(async (session) => {
+      const { modifiedCount: count } = await Customer.updateMany(filter, {
+        $set: {
+          agent_id: targetAgent._id,
+          'audit_trail.modified_at': now,
+          'audit_trail.modified_by': req.auth.sub,
+        },
+      }, { session })
+      await AuditLog.create([{
+        bank_id: bank._id,
+        collection_name: 'customers',
+        document_id: targetAgent._id,
+        action: 'REALLOCATE',
+        description: `Reallocated ${count} customer(s) from ${sourceAgent.user_id?.name || 'Source Agent'} (${sourceAgent.user_id?.userID || ''}) to ${targetAgent.user_id?.name || 'Target Agent'} (${targetAgent.user_id?.userID || ''}). Note: ${justification}`,
+        changed_field: 'agent_id',
+        previous_value: String(sourceAgent._id),
+        new_value: String(targetAgent._id),
+        updated_by: req.auth.sub,
+      }], { session })
+      return count
     })
 
     const [remainingSource, newTargetCount] = await Promise.all([

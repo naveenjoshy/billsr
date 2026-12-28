@@ -7,9 +7,11 @@ import { AuditLog } from '../models/AuditLog.js'
 import { Customer } from '../models/Customer.js'
 import { Route } from '../models/Route.js'
 import { chain, createMockRes } from './helpers.js'
+import { stubTransactionSession } from './distributedLockStub.js'
 
 
 describe('setAgentRouteCustomers', () => {
+  beforeEach(() => stubTransactionSession())
   afterEach(() => jest.restoreAllMocks())
 
   const agentId = new mongoose.Types.ObjectId()
@@ -25,7 +27,7 @@ describe('setAgentRouteCustomers', () => {
   it('rejects customers that are not assigned to the agent and saves nothing', async () => {
     jest.spyOn(Agent, 'findOne').mockImplementation(() => ({ lean: async () => ({ _id: agentId, bank_id: new mongoose.Types.ObjectId() }) }))
     const route = mockRoute()
-    jest.spyOn(Route, 'findOne').mockImplementation(async () => route)
+    jest.spyOn(Route, 'findOne').mockImplementation(() => Object.assign(Promise.resolve(route), { session: async () => route }))
     jest.spyOn(Customer, 'countDocuments').mockImplementation(async () => 1) // only one of the two ids is this agent's
     const pull = jest.spyOn(Route, 'updateMany').mockImplementation(async () => ({}))
 
@@ -51,7 +53,7 @@ describe('setAgentRouteCustomers', () => {
   it('saves the new order and pulls those customers out of other routes', async () => {
     jest.spyOn(Agent, 'findOne').mockImplementation(() => ({ lean: async () => ({ _id: agentId, bank_id: new mongoose.Types.ObjectId() }) }))
     const route = mockRoute()
-    jest.spyOn(Route, 'findOne').mockImplementation(async () => route)
+    jest.spyOn(Route, 'findOne').mockImplementation(() => Object.assign(Promise.resolve(route), { session: async () => route }))
     jest.spyOn(Customer, 'countDocuments').mockImplementation(async () => 2)
     const pull = jest.spyOn(Route, 'updateMany').mockImplementation(async () => ({}))
     jest.spyOn(Route, 'find').mockImplementation(() => chain([]))
