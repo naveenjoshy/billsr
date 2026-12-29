@@ -105,3 +105,7 @@ export const DEFAULT_MONTHLY_TARGET = 15000
 
 // Bank approval status of a customer. Old records may have no status, so fall back to is_approved.
 export const effectiveStatus = (customer) => customer.status || (customer.is_approved !== false ? 'A' : 'P')
+
+// A customer can sign in to the statement page: email proven by code, and approved by the bank (active or deactivated).
+export const canUsePortal = (customer) =>
+  Boolean(customer.email && customer.email_verified && ['A', 'I'].includes(effectiveStatus(customer)))

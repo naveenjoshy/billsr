@@ -9,12 +9,14 @@ import { User } from '../models/User.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
 import { DAY_MS } from './bank.common.js'
 import { blockedSince, isBankBlocked, recordLiftedBlock } from '../utils/bankAccess.js'
-import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
+import { sendLicenseRenewalReminder, sendOnboardingConfirmationEmail } from '../utils/mailer.js'
 import { emitToBank, emitToSuperadmin } from '../realtime/socket.js'
 import { sendIfDuplicateUser } from '../utils/duplicateUser.js'
 
 const EXPIRING_WINDOW_DAYS = 15
 const MAX_EXTENSION_DAYS = 365
+// One renewal reminder per bank per day, so repeated clicks do not fill the bank's inbox.
+const REMINDER_GAP_MS = DAY_MS
 
 // Tells the bank and the superadmins that a bank's status changed.
 function emitBankStatus(bank, serialized) {
@@ -48,6 +50,8 @@ function serializeBank(bank, agentCounts) {
     licenseExpiry: bank.license_expiry,
     graceEnd: bank.compliance_status?.grace_period_end ?? null,
     status: deriveStatus(bank),
+    reminderSentAt: bank.compliance_status?.last_renewal_reminder_sent ?? null,
+    canRemind: !(Date.now() - new Date(bank.compliance_status?.last_renewal_reminder_sent ?? 0).getTime() < REMINDER_GAP_MS),
     agentCount: agentCounts.get(String(bank._id)) ?? 0,
   }
 }
@@ -242,6 +246,8 @@ export async function extendLicense(req, res) {
     bank.license_expiry = newExpiry
     bank.compliance_status.account_status = 'Active'
     bank.compliance_status.grace_period_end = undefined
+    // The new term has had no reminder yet.
+    bank.compliance_status.last_renewal_reminder_sent = undefined
     recordLiftedBlock(bank, since)
 
     await saveWithAudit(req, bank, justification, {
@@ -289,5 +295,64 @@ export async function setSuspension(req, res) {
   } catch (error) {
     console.error('Set suspension error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.BANK.UPDATE_LICENSE_STATUS_FAILED })
+  }
+}
+
+export async function sendRenewalReminder(req, res) {
+  try {
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.BANK.INVALID_ID })
+    }
+    const bank = await Bank.findById(id).populate('user_id', 'userID name email').lean()
+    if (!bank) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.BANK.NOT_FOUND })
+    if (deriveStatus(bank) !== 'expiring') {
+      return res.status(HTTP_STATUS.CONFLICT).json({ message: 'Reminders are only sent for licenses that expire soon.' })
+    }
+    const to = bank.user_id?.email
+    if (!to) return res.status(HTTP_STATUS.CONFLICT).json({ message: 'This bank has no email address.' })
+
+    // Claim the send first, so two clicks at once cannot both send.
+    const now = new Date()
+    const field = 'compliance_status.last_renewal_reminder_sent'
+    const claim = await Bank.updateOne(
+      { _id: bank._id, $or: [{ [field]: null }, { [field]: { $lte: new Date(now - REMINDER_GAP_MS) } }] },
+      { $set: { [field]: now } },
+    )
+    if (!claim.modifiedCount) {
+      return res.status(HTTP_STATUS.CONFLICT).json({ message: 'A reminder was already sent in the last 24 hours.' })
+    }
+
+    const previous = bank.compliance_status.last_renewal_reminder_sent
+    try {
+      await sendLicenseRenewalReminder({
+        to,
+        recipientName: bank.user_id.name,
+        bankName: bank.bank_name,
+        expiryLabel: new Date(bank.license_expiry).toLocaleDateString('en-GB', { timeZone: 'UTC' }),
+      })
+    } catch (mailError) {
+      console.error('Renewal reminder email failed:', mailError)
+      await Bank.updateOne({ _id: bank._id }, previous ? { $set: { [field]: previous } } : { $unset: { [field]: 1 } })
+      return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to email the reminder. Please try again.' })
+    }
+
+    // The mail has gone, so a failed log entry must not report a failed send.
+    await AuditLog.create({
+      bank_id: bank._id,
+      collection_name: 'banks',
+      document_id: bank._id,
+      description: 'License renewal reminder emailed',
+      changed_field: field,
+      previous_value: previous ?? null,
+      new_value: now,
+      updated_by: req.auth.sub,
+    }).catch((error) => console.error('Renewal reminder audit log failed:', error))
+
+    bank.compliance_status.last_renewal_reminder_sent = now
+    res.json({ bank: serializeBank(bank, await loadAgentCounts()) })
+  } catch (error) {
+    console.error('Renewal reminder error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to send the reminder.' })
   }
 }

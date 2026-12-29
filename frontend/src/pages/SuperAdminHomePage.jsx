@@ -6,7 +6,7 @@ import OnboardBank from '../components/OnboardBank'
 import GlobalSecurityLogs from '../components/GlobalSecurityLogs'
 import AdminRecordStatus from '../components/AdminRecordStatus'
 import BankPagination from '../components/BankPagination'
-import { extendBankLicense, getBanks, setBankSuspension } from '../services/adminService'
+import { extendBankLicense, getBanks, sendRenewalReminder, setBankSuspension } from '../services/adminService'
 import { useToast } from '../context/ToastContext'
 import onboardIcon from '../assets/super-admin/onboard.svg'
 import bankStatIcon from '../assets/super-admin/stat-banks.svg'
@@ -279,6 +279,12 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
     )
   }
 
+  const sendNotice = (bank) =>
+    runUpdate(
+      () => sendRenewalReminder(bank._id),
+      () => `Renewal reminder emailed to ${bank.name}.`,
+    )
+
   return (
     <div className="admin-shell">
       <aside className={`admin-sidebar ${mobileNavOpen ? 'is-mobile-open' : ''}`}>
@@ -513,22 +519,32 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
                         </div>
                       </td>
                       <td className="admin-expiry-cell">{formatDate(bank.licenseExpiry)}</td>
-                      <td><StatusBadge status={bank.status} /></td>
+                      <td>
+                        <StatusBadge status={bank.status} />
+                        {bank.status === 'expiring' && bank.reminderSentAt && (
+                          <small className="admin-reminder-note">Reminder sent {formatDateDDMMYYYY(bank.reminderSentAt)}</small>
+                        )}
+                      </td>
                       <td>
                         <div className="admin-row-actions">
                           <button
                             className={`admin-row-action ${['grace', 'expiring', 'expired'].includes(bank.status) ? 'admin-row-action-primary' : ''}`}
                             onClick={(event) => {
                               event.stopPropagation()
+                              if (bank.status === 'expiring') {
+                                sendNotice(bank)
+                                return
+                              }
                               chooseBank(bank, true)
                               setAuthorityModalOpen(true)
                             }}
+                            disabled={bank.status === 'expiring' && (busy || !bank.canRemind)}
                             type="button"
                           >
                             {(bank.status === 'grace' || bank.status === 'expired') && <img src={tableExtendIcon} alt="" />}
                             {bank.status === 'active' && <img src={tableManageIcon} alt="" />}
                             {bank.status === 'expiring' && <img src={tableNoticeIcon} alt="" />}
-                            {statusActions[bank.status]}
+                            {bank.status === 'expiring' && !bank.canRemind ? 'Reminder Sent' : statusActions[bank.status]}
                           </button>
                           {bank.status === 'grace' && (
                             <button

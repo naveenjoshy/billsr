@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { extendLicense, listBanks, onboardBank, setSuspension } from '../controllers/admin.banks.controller.js'
+import { extendLicense, listBanks, onboardBank, sendRenewalReminder, setSuspension } from '../controllers/admin.banks.controller.js'
 import { getGlobalAuditLogs } from '../controllers/admin.audit.controller.js'
 import { listAdminAgents, listAdminCustomers } from '../controllers/admin.controller.js'
 import { listAdminRecords, updateAdminRecordStatus } from '../controllers/admin.records.controller.js'
@@ -14,6 +14,7 @@ router.get('/banks', listBanks)
 router.post('/banks', validateOnboardBank, onboardBank)
 router.post('/banks/:id/extend', adminSchemas.extendLicense, extendLicense)
 router.post('/banks/:id/suspension', adminSchemas.setSuspension, setSuspension)
+router.post('/banks/:id/renewal-reminder', adminSchemas.sendRenewalReminder, sendRenewalReminder)
 
 // Global Audit & Security Logs endpoints
 router.get('/audit-logs', getGlobalAuditLogs)

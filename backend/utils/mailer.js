@@ -92,6 +92,32 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;')
 }
 
+/** Asks a bank to renew its app license before it expires. */
+export async function sendLicenseRenewalReminder({ to, recipientName, bankName, expiryLabel }) {
+  const lines = [
+    `Hello ${recipientName || bankName},`,
+    '',
+    `The Billsr app license for ${bankName} expires on ${expiryLabel}.`,
+    'Please renew it before that date, so your staff and agents can keep using the app without interruption.',
+    'Contact your Billsr administrator to renew.',
+  ]
+  const mailer = getTransporter()
+  if (!mailer) {
+    if (process.env.NODE_ENV === 'development' && process.env.OTP_DEV_LOG === 'true') {
+      console.log(`[MAIL DEV] License renewal reminder for ${to}: ${bankName}, expires ${expiryLabel}`)
+      return { devMode: true }
+    }
+    throw new Error('Email service is not configured. Set SMTP_USER and SMTP_PASS.')
+  }
+  await mailer.transporter.sendMail({
+    from: mailer.from,
+    to,
+    subject: `Billsr license renewal reminder — expires ${expiryLabel}`,
+    text: lines.join('\n'),
+  })
+  return { devMode: false }
+}
+
 /**
  * Send onboarding confirmation email with application link (and credentials when applicable).
  */

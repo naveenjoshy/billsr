@@ -6,6 +6,9 @@ import mongoose from 'mongoose'
 import request from 'supertest'
 import { startReplSet, stopReplSet } from './mongoReplSet.js'
 import customerRoutes from '../routes/customer.routes.js'
+import { getAgentHome } from '../controllers/agent.controller.js'
+import { Agent } from '../models/Agent.js'
+import { createMockRes } from './helpers.js'
 import { Customer } from '../models/Customer.js'
 import { OtpChallenge } from '../models/OtpChallenge.js'
 import { Transaction } from '../models/Transaction.js'
@@ -73,7 +76,36 @@ it('answers a code request the same for unknown emails, and stores a code only f
   const known = await request(app).post('/api/customer/otp/send').send({ email: 'known@example.com' })
   const unknown = await request(app).post('/api/customer/otp/send').send({ email: 'nobody@example.com' })
   assert.deepEqual([known.status, known.body], [unknown.status, unknown.body])
+  // The code is made after the reply.
+  for (let i = 0; i < 100 && !create.mock.calls.length; i += 1) await new Promise((resolve) => setTimeout(resolve, 20))
   assert.equal(create.mock.calls.length, 1)
+})
+
+it('stops accepting a code after five wrong guesses', async () => {
+  const target = 'guess@example.com'
+  await OtpChallenge.create({
+    target, purpose: 'customer_login',
+    code_hash: hashOtpCode({ code: '123456', target, purpose: 'customer_login' }),
+    expires_at: new Date(Date.now() + 60000),
+  })
+  const verify = (code) => request(app).post('/api/customer/otp/verify').send({ email: target, code })
+  for (let i = 0; i < 5; i += 1) assert.equal((await verify('000000')).status, 400)
+  assert.equal((await verify('123456')).status, 400)
+})
+
+it('tells the agent screen which customers can sign in, so only their receipts carry the link', async () => {
+  const userId = id()
+  const agent = await Agent.collection.insertOne({ user_id: userId, bank_id: id() })
+  const base = { agent_id: agent.insertedId }
+  await makeCustomer({ ...base, account_no: 'C1', email: 'yes@example.com', email_verified: true })
+  await makeCustomer({ ...base, account_no: 'C2', email: 'unproven@example.com' })
+  await makeCustomer({ ...base, account_no: 'C3' })
+  const res = createMockRes()
+  await getAgentHome({ auth: { sub: String(userId) } }, res)
+  assert.deepEqual(
+    Object.fromEntries(res.body.customers.map((c) => [c.accountNo, c.portalAccess])),
+    { C1: true, C2: false, C3: false },
+  )
 })
 
 it('runs the financial year from April to March in India', () => {

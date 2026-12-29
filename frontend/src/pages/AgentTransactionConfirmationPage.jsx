@@ -53,6 +53,7 @@ export default function AgentTransactionConfirmationPage({
   onNavigateRoutes,
 }) {
   const recipientPhone = transaction?.phone || customer?.phone || ''
+  const hasStatement = Boolean(customer?.portalAccess)
 
   // Core transaction fields
   const isDeposit = (transaction?.type || 'D') === 'D'
@@ -127,9 +128,10 @@ export default function AgentTransactionConfirmationPage({
         agentName,
         agentPhone,
         bankPhone,
+        hasStatement,
         money,
       }),
-    [bankName, bankPhone, isDuplicate, receiptNo, isDeposit, isCash, amountVal, customerName, customerAcct, schemeName, openingBal, newBal, txDate, agentName, agentPhone],
+    [bankName, bankPhone, isDuplicate, receiptNo, isDeposit, isCash, amountVal, customerName, customerAcct, schemeName, openingBal, newBal, txDate, agentName, agentPhone, hasStatement],
   )
 
   // Handler: Print Slip
@@ -160,6 +162,7 @@ export default function AgentTransactionConfirmationPage({
       receiptNo,
       newBal,
       txDate,
+      hasStatement,
       money,
     })
 

@@ -591,6 +591,19 @@
   text-overflow: ellipsis;
 }
 
+.admin-reminder-note {
+  display: block;
+  white-space: nowrap;
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.admin-row-action:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .admin-status-dot {
   background: currentcolor;
   border-radius: 50%;

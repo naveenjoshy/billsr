@@ -8,6 +8,9 @@ export const extendBankLicense = (id, body) =>
 export const setBankSuspension = (id, suspend, justification) =>
   post(`/api/admin/banks/${id}/suspension`, { suspend, justification })
 
+export const sendRenewalReminder = (id) =>
+  post(`/api/admin/banks/${id}/renewal-reminder`, {})
+
 export const onboardBank = (payload) => post('/api/admin/banks', payload)
 
 export const getGlobalAuditLogs = (params = {}) => {

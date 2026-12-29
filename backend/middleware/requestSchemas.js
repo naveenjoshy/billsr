@@ -40,6 +40,7 @@ export const adminSchemas = {
     days: { type: 'finiteNumber' },
     expiryDate: { type: 'string' },
   }),
+  sendRenewalReminder: requireEmptyBody,
   setSuspension: requireStrictBody({
     justification: { type: 'string', required: true },
     suspend: { type: 'boolean', required: true },

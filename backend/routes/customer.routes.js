@@ -12,10 +12,11 @@ import { portalSchemas } from '../middleware/requestSchemas.js'
 import { emailCodeLimiters } from '../utils/rateLimits.js'
 
 const router = Router()
-// Per address, for sending and checking codes together.
+// Per address, for sending and checking codes together. Mobile networks put many customers behind one address, so
+// this is loose; the per-email limits and the five-guess cap are what stop guessing.
 const codeLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 20,
+  limit: 100,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { message: 'Too many attempts. Please try again later.' },

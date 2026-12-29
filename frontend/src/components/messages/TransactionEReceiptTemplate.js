@@ -21,6 +21,7 @@ export function buildTransactionEReceiptMessage({
   agentName = '—',
   agentPhone = '',
   bankPhone = '',
+  hasStatement = false,
   money = defaultMoney,
 }) {
   const heading = isDuplicate
@@ -43,7 +44,7 @@ export function buildTransactionEReceiptMessage({
     `*Date/Time:* ${txDate}\n` +
     `*Agent:* ${agentName}\n` +
     `*Agent Phone:* ${agentPhone || '—'}\n` +
-    `*View your statement:* ${customerPortalUrl()}\n` +
+    (hasStatement ? `*View your statement:* ${customerPortalUrl()}\n` : '') +
     (isDuplicate ? `--------------------------------\nThis is a duplicate copy.` : '')
   )
 }

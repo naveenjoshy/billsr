@@ -10,7 +10,7 @@ import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl } from '../utils/s3.js'
-import { DAY_MS, effectiveStatus, num, sumBy } from './bank.common.js'
+import { DAY_MS, canUsePortal, effectiveStatus, num, sumBy } from './bank.common.js'
 import { toRouteView } from './agent.route.controller.js'
 import { istDayBounds, istDayKey, istDayStart } from '../utils/istDay.js'
 
@@ -160,6 +160,8 @@ function buildCustomerView(c, { custSchemeGroup, custSchemeBalanceMap, custBalan
     location: toLatLng(c.location),
     phone: c.phone,
     accountNo: c.account_no ?? null,
+    // Receipts carry the statement link only when this customer can sign in.
+    portalAccess: canUsePortal(c),
     balance: bal,
     monthlyTarget: target,
     collectedMonth: collectedMo,
@@ -236,7 +238,7 @@ export async function getAgentHome(req, res) {
       .populate('scheme_id', 'scheme_name')
       .lean(),
     Customer.find({ agent_id: agent._id })
-      .select('name shop_name account_no address phone location status is_approved approval_status pending_update')
+      .select('name shop_name account_no address phone email email_verified location status is_approved approval_status pending_update')
       .sort({ name: 1 })
       .lean(),
     Scheme.find({ bank_id: agent.bank_id, status: 'A' })

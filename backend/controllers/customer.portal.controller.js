@@ -21,7 +21,7 @@ import {
 } from '../utils/otp.js'
 import { istReportRange } from '../utils/istDay.js'
 import { buildCustomerStatement } from '../utils/statement.js'
-import { effectiveStatus, num } from './bank.common.js'
+import { canUsePortal, effectiveStatus, num } from './bank.common.js'
 
 const COOKIE = 'customerToken'
 const SESSION_MS = 30 * 60 * 1000
@@ -39,45 +39,38 @@ async function accountsFor(email) {
     .populate('bank_id', 'bank_name phone')
     .populate({ path: 'agent_id', select: 'phone_no user_id', populate: { path: 'user_id', select: 'name' } })
     .lean()
-  return rows.filter((row) => ['A', 'I'].includes(effectiveStatus(row)))
+  return rows.filter(canUsePortal)
 }
-
-const sentReply = (res) => res.json({
-  message: 'If this email is registered, a login code has been sent to it.',
-  cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
-})
 
 export async function sendPortalOtp(req, res) {
   const target = normalizeEmail(req.body.email)
   if (!isValidEmail(target)) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Please enter a valid email address.' })
   }
-  try {
-    // Every path answers the same, so the reply does not show who is a customer.
-    if (!(await accountsFor(target)).length) return sentReply(res)
-    const last = await OtpChallenge.findOne({ target, purpose: PURPOSE }).sort({ created_at: -1 }).lean()
-    if (last && Date.now() - new Date(last.created_at).getTime() < OTP_RESEND_COOLDOWN_SECONDS * 1000) {
-      return sentReply(res)
-    }
+  // Answered before any lookup, so neither the reply nor its timing shows who is a customer.
+  res.json({ message: 'If this email is registered, a login code has been sent to it.' })
+  await issueLoginCode(target).catch((error) => console.error('Customer login OTP error:', error))
+}
 
-    const code = generateOtpCode()
-    const ttlSeconds = getOtpTtlSeconds()
-    await OtpChallenge.deleteMany({ target, purpose: PURPOSE })
-    const challenge = await OtpChallenge.create({
-      target,
-      purpose: PURPOSE,
-      code_hash: hashOtpCode({ code, target, purpose: PURPOSE }),
-      expires_at: new Date(Date.now() + ttlSeconds * 1000),
-    })
-    // Not awaited, so the reply takes as long whether or not mail is sent.
-    sendEmailOtp({ to: target, code, purpose: PURPOSE, ttlSeconds }).catch((error) => {
-      console.error('Customer login OTP email error:', error)
-      return OtpChallenge.deleteOne({ _id: challenge._id }).catch(() => null)
-    })
-    return sentReply(res)
+async function issueLoginCode(target) {
+  if (!(await accountsFor(target)).length) return
+  const last = await OtpChallenge.findOne({ target, purpose: PURPOSE }).sort({ created_at: -1 }).lean()
+  if (last && Date.now() - new Date(last.created_at).getTime() < OTP_RESEND_COOLDOWN_SECONDS * 1000) return
+
+  const code = generateOtpCode()
+  const ttlSeconds = getOtpTtlSeconds()
+  await OtpChallenge.deleteMany({ target, purpose: PURPOSE })
+  const challenge = await OtpChallenge.create({
+    target,
+    purpose: PURPOSE,
+    code_hash: hashOtpCode({ code, target, purpose: PURPOSE }),
+    expires_at: new Date(Date.now() + ttlSeconds * 1000),
+  })
+  try {
+    await sendEmailOtp({ to: target, code, purpose: PURPOSE, ttlSeconds })
   } catch (error) {
-    console.error('Customer login OTP send error:', error)
-    return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to send the login code.' })
+    await OtpChallenge.deleteOne({ _id: challenge._id }).catch(() => null)
+    throw error
   }
 }
 
@@ -166,10 +159,9 @@ export async function getPortalStatement(req, res) {
     if (!customer) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Account not found.' })
 
     const range = RANGES.includes(req.query.range) ? req.query.range : 'month'
-    const { startDate, endDate, schemeId } = req.query
+    const { startDate, endDate } = req.query
     const { start, end, rangeLabel } = istReportRange(range, startDate, endDate)
-    const schemeFilter = schemeId && mongoose.isValidObjectId(schemeId) ? { scheme_id: schemeId } : {}
-    const statement = await buildCustomerStatement({ customerId: customer._id, schemeFilter, start, end })
+    const statement = await buildCustomerStatement({ customerId: customer._id, start, end })
     res.json({ period: { range, label: rangeLabel, startDate: start.toISOString(), endDate: end.toISOString() }, ...statement })
   } catch (error) {
     console.error('Customer statement error:', error)
