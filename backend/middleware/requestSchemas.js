@@ -206,3 +206,14 @@ export const uploadSchemas = {
     purpose: { type: 'string', required: true },
   }),
 }
+
+export const portalSchemas = {
+  sendOtp: requireStrictBody({
+    email: { type: 'string', required: true },
+  }),
+  verifyOtp: requireStrictBody({
+    email: { type: 'string', required: true },
+    code: { type: 'string', required: true },
+  }),
+  logout: requireEmptyBody,
+}

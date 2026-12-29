@@ -48,6 +48,8 @@ CustomerSchema.index({ agent_id: 1, status: 1 });
 CustomerSchema.index({ bank_id: 1, status: 1 });
 CustomerSchema.index({ approval_status: 1 });
 CustomerSchema.index({ phone: 1 });
+// Customer portal sign-in looks records up by email, ignoring letter case.
+CustomerSchema.index({ email: 1 }, { collation: { locale: 'en', strength: 2 } });
 CustomerSchema.index({ name: 'text', shop_name: 'text' });
 // Partial filter lets legacy rows without an account number exist (the one-time backfill has been removed)
 CustomerSchema.index(

@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit'
+import rateLimit from 'express-rate-limit'
 import {
   checkUserIdAvailability,
   login,
@@ -12,7 +12,7 @@ import {
 import { resetPassword, sendPasswordResetOtp } from '../controllers/auth.password.controller.js'
 import { requireAuth, requireAuthAllowPending, requireRole } from '../middleware/auth.js'
 import { authSchemas } from '../middleware/requestSchemas.js'
-import { normalizeEmail } from '../utils/otp.js'
+import { emailCodeLimiters } from '../utils/rateLimits.js'
 
 const router = Router()
 const passwordResetLimiter = rateLimit({
@@ -22,21 +22,7 @@ const passwordResetLimiter = rateLimit({
   legacyHeaders: false,
   message: { message: 'Too many password reset attempts. Please try again later.' },
 })
-// Daily caps on reset codes. One address may ask 10 times for an email; all addresses together 50 times, which
-// bounds code guessing while one stranger cannot use up the owner's allowance.
-// Unknown emails are counted too, so the limit does not show which accounts exist.
-const dailyResetLimiter = (limit, keyGenerator) => rateLimit({
-  windowMs: 24 * 60 * 60 * 1000,
-  limit,
-  keyGenerator,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  message: { message: 'Too many password reset attempts. Please try again later.' },
-})
-export const passwordResetAccountLimiters = [
-  dailyResetLimiter(10, (req) => `${ipKeyGenerator(req.ip)}|${normalizeEmail(req.body?.email)}`),
-  dailyResetLimiter(50, (req) => normalizeEmail(req.body?.email)),
-]
+export const passwordResetAccountLimiters = emailCodeLimiters()
 export const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,

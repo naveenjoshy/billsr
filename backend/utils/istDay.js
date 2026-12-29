@@ -56,6 +56,10 @@ export const istReportRange = (range, from, to, now = new Date()) => {
   if (range === 'year') {
     return { start: istDayStart(`${year}-01-01`), end: istDayEnd(`${year}-12-31`), rangeLabel: `This Year (${year})` }
   }
+  if (range === 'financialYear') {
+    const first = Number(todayKey.slice(5, 7)) >= 4 ? Number(year) : Number(year) - 1
+    return { start: istDayStart(`${first}-04-01`), end: istDayEnd(`${first + 1}-03-31`), rangeLabel: `Financial Year ${first}-${String(first + 1).slice(2)}` }
+  }
   if (range === 'custom') {
     const start = istDayBounds(validDay(from)).start
     // Longer than a year would load too many rows into one request, so the range stops one year after its start.

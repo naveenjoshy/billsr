@@ -12,12 +12,18 @@ const OtpChallengeSchema = new mongoose.Schema({
       'agent_onboard',
       'user_email_change',
       'password_reset',
+      'customer_login',
     ],
     required: true,
   },
   code_hash: { type: String, required: true },
   attempts: { type: Number, default: 0 },
-  requested_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  // A customer signing in has no User record.
+  requested_by: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required() { return this.purpose !== 'customer_login' },
+  },
   created_at: { type: Date, default: Date.now },
   expires_at: { type: Date, required: true },
 })

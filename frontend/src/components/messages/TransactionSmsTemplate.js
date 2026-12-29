@@ -1,4 +1,5 @@
 import { money as defaultMoney } from '../../utils/money'
+import { customerPortalUrl } from '../../utils/customerPortal'
 
 /**
  * SMS e-Slip message template for transactions (fresh & duplicate).
@@ -17,8 +18,9 @@ export function buildTransactionSmsMessage({
   money = defaultMoney,
 }) {
   const action = isDeposit ? 'Deposit' : 'Payout'
+  const statement = ` Statement: ${customerPortalUrl()}`
   if (isDuplicate) {
-    return `${bankName} [DUPLICATE]: ${action} of ${money(amount)} confirmed. Slip #${receiptNo}. Customer: ${customerName}.`
+    return `${bankName} [DUPLICATE]: ${action} of ${money(amount)} confirmed. Slip #${receiptNo}. Customer: ${customerName}.${statement}`
   }
-  return `${bankName}: ${action} of ${money(amount)} confirmed for A/c ${customerAcct}. Ref: #${receiptNo}. New Bal: ${money(newBal)}. Txn Date: ${txDate}.`
+  return `${bankName}: ${action} of ${money(amount)} confirmed for A/c ${customerAcct}. Ref: #${receiptNo}. New Bal: ${money(newBal)}. Txn Date: ${txDate}.${statement}`
 }

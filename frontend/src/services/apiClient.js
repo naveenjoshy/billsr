@@ -37,7 +37,9 @@ api.interceptors.response.use(
       status === HTTP_STATUS.UNAUTHORIZED &&
       originalRequest &&
       !originalRequest._retry &&
-      !SKIP_REFRESH_PATHS.has(url)
+      !SKIP_REFRESH_PATHS.has(url) &&
+      // Customer logins are separate, so a 401 there never renews a staff session.
+      !url.startsWith('/api/customer/')
     ) {
       originalRequest._retry = true
 

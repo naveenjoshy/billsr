@@ -1,0 +1,84 @@
+import { jest } from '@jest/globals'
+import assert from 'node:assert/strict'
+import cookieParser from 'cookie-parser'
+import express from 'express'
+import mongoose from 'mongoose'
+import request from 'supertest'
+import { startReplSet, stopReplSet } from './mongoReplSet.js'
+import customerRoutes from '../routes/customer.routes.js'
+import { Customer } from '../models/Customer.js'
+import { OtpChallenge } from '../models/OtpChallenge.js'
+import { Transaction } from '../models/Transaction.js'
+import { hashOtpCode } from '../utils/otp.js'
+import { istReportRange } from '../utils/istDay.js'
+
+process.env.JWT_SECRET ??= 'test-jwt-secret'
+process.env.OTP_SECRET ??= 'test-otp-secret'
+
+const app = express()
+app.use(express.json(), cookieParser())
+app.use('/api/customer', customerRoutes)
+
+let replSet
+beforeAll(async () => { replSet = await startReplSet() }, 120000)
+afterAll(async () => { await stopReplSet(replSet) })
+afterEach(() => jest.restoreAllMocks())
+
+const id = () => new mongoose.Types.ObjectId()
+const makeCustomer = (fields) => Customer.create({
+  agent_id: id(), bank_id: id(), name: 'Meera', phone: '9000000000', status: 'A', ...fields,
+})
+
+it('signs a customer in by email code and shows only their own statement', async () => {
+  const own = await makeCustomer({ account_no: 'A1', email: 'meera@example.com', email_verified: true })
+  const other = await makeCustomer({ account_no: 'A2', email: 'other@example.com', email_verified: true })
+  const unverified = await makeCustomer({ account_no: 'A3', email: 'meera@example.com', email_verified: false })
+  await Transaction.collection.insertOne({
+    customer_id: own._id, scheme_id: id(), bank_id: own.bank_id, agent_id: own.agent_id, receipt_no: 'R1',
+    transact_amt: mongoose.Types.Decimal128.fromString('250'), transact_type: 'D', transact_mode: 'C',
+    transaction_status: 'A', collect_date: new Date(),
+  })
+  await OtpChallenge.create({
+    target: 'meera@example.com', purpose: 'customer_login',
+    code_hash: hashOtpCode({ code: '123456', target: 'meera@example.com', purpose: 'customer_login' }),
+    expires_at: new Date(Date.now() + 60000),
+  })
+
+  assert.equal((await request(app).get('/api/customer/me')).status, 401)
+  const wrong = await request(app).post('/api/customer/otp/verify').send({ email: 'meera@example.com', code: '000000' })
+  assert.equal(wrong.status, 400)
+
+  const login = await request(app).post('/api/customer/otp/verify').send({ email: 'Meera@Example.com', code: '123456' })
+  assert.equal(login.status, 200)
+  const cookie = login.headers['set-cookie']
+  // The code works once.
+  assert.equal((await request(app).post('/api/customer/otp/verify').send({ email: 'meera@example.com', code: '123456' })).status, 400)
+
+  const me = await request(app).get('/api/customer/me').set('Cookie', cookie)
+  assert.deepEqual(me.body.accounts.map((a) => a.accountNo), ['A1'])
+
+  const statement = await request(app).get(`/api/customer/accounts/${own._id}/statement`).set('Cookie', cookie)
+  assert.equal(statement.body.period.range, 'month')
+  assert.equal(statement.body.summary.receipts.total, 250)
+  for (const stranger of [other, unverified]) {
+    const res = await request(app).get(`/api/customer/accounts/${stranger._id}/statement`).set('Cookie', cookie)
+    assert.equal(res.status, 404)
+  }
+})
+
+it('answers a code request the same for unknown emails, and stores a code only for customers', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {})
+  await makeCustomer({ account_no: 'B1', email: 'known@example.com', email_verified: true })
+  const create = jest.spyOn(OtpChallenge, 'create')
+  const known = await request(app).post('/api/customer/otp/send').send({ email: 'known@example.com' })
+  const unknown = await request(app).post('/api/customer/otp/send').send({ email: 'nobody@example.com' })
+  assert.deepEqual([known.status, known.body], [unknown.status, unknown.body])
+  assert.equal(create.mock.calls.length, 1)
+})
+
+it('runs the financial year from April to March in India', () => {
+  const march = istReportRange('financialYear', null, null, new Date('2027-03-31T23:00:00+05:30'))
+  const april = istReportRange('financialYear', null, null, new Date('2027-04-01T01:00:00+05:30'))
+  assert.equal(march.rangeLabel, 'Financial Year 2026-27')
+  assert.equal(april.start.toISOString(), new Date('2027-04-01T00:00:00+05:30').toISOString())
+})

@@ -12,6 +12,7 @@ import bankRoutes from './routes/bank.routes.js';
 import agentRoutes from './routes/agent.routes.js';
 import uploadRoutes from './routes/upload.routes.js';
 import otpRoutes from './routes/otp.routes.js';
+import customerRoutes from './routes/customer.routes.js';
 import { HTTP_STATUS } from './constants/httpConstants.js';
 
 // Builds the Express app without listening or connecting to the database,
@@ -46,6 +47,7 @@ export function createApp() {
   app.use('/api/agent', agentRoutes);
   app.use('/api/uploads', uploadRoutes);
   app.use('/api/otp', otpRoutes);
+  app.use('/api/customer', customerRoutes);
 
   // API documentation (Swagger UI). Only on when explicitly in development, so a missing NODE_ENV never exposes the route map.
   if (process.env.NODE_ENV === 'development') {

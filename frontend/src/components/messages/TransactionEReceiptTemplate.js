@@ -1,4 +1,5 @@
 import { money as defaultMoney } from '../../utils/money'
+import { customerPortalUrl } from '../../utils/customerPortal'
 
 /**
  * Digital E-Receipt message template (WhatsApp & message preview).
@@ -42,6 +43,7 @@ export function buildTransactionEReceiptMessage({
     `*Date/Time:* ${txDate}\n` +
     `*Agent:* ${agentName}\n` +
     `*Agent Phone:* ${agentPhone || '—'}\n` +
+    `*View your statement:* ${customerPortalUrl()}\n` +
     (isDuplicate ? `--------------------------------\nThis is a duplicate copy.` : '')
   )
 }

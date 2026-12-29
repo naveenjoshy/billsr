@@ -39,6 +39,7 @@ const PURPOSE_LABELS = {
   agent_onboard: 'agent onboarding',
   user_email_change: 'updating your account email address',
   password_reset: 'resetting your password',
+  customer_login: 'signing in to view your statements',
 }
 
 /**
