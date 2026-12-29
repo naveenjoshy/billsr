@@ -22,24 +22,9 @@ import {
 
 const RESET_INTERVAL_MS = 24 * 60 * 60 * 1000
 
+// Stored emails are trimmed and lowercased by the schema, so this uses the email index.
 async function findActiveUserByEmail(email) {
-  return User.findOne({
-    $expr: {
-      $and: [
-        {
-          $eq: [
-            {
-              $toLower: {
-                $trim: { input: { $ifNull: ['$email', ''] } },
-              },
-            },
-            normalizeEmail(email),
-          ],
-        },
-        { $ne: ['$is_active', false] },
-      ],
-    },
-  })
+  return User.findOne({ email: normalizeEmail(email), is_active: { $ne: false } })
 }
 
 export async function sendPasswordResetOtp(req, res) {

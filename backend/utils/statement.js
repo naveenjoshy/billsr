@@ -1,11 +1,12 @@
 import { Transaction } from '../models/Transaction.js'
-import { computeReportOpening, roundMoney } from './schemeOpening.js'
+import { applyEntry, balanceOn, loadSchemeStates, roundMoney, startsNewCycle } from './schemeOpening.js'
 import { istDayLabel } from './istDay.js'
 
 // One customer's statement for a period: opening balance, entries with running balance, and totals.
 export async function buildCustomerStatement({ customerId, schemeFilter = {}, start, end }) {
-  // Opening balance at the start of the selected period
-  const openingBalance = await computeReportOpening({ customerId, schemeFilter, start, end })
+  // Balances at the start of the selected period, per scheme: each resets on its own.
+  const schemeStates = await loadSchemeStates({ customerId, schemeFilter, start })
+  const openingBalance = balanceOn(schemeStates, start)
 
   // Fetch transactions in range
   const txList = await Transaction.find({
@@ -14,11 +15,10 @@ export async function buildCustomerStatement({ customerId, schemeFilter = {}, st
     ...schemeFilter,
   })
     .sort({ collect_date: 1, _id: 1 })
-    .populate('scheme_id', 'scheme_name')
+    .populate('scheme_id', 'scheme_name reset_opening_monthly')
     .populate({ path: 'agent_id', populate: { path: 'user_id', select: 'name userID' } })
     .lean()
 
-  let runningBal = openingBalance
   let cashReceipts = 0
   let transferReceipts = 0
   let cashPayments = 0
@@ -39,8 +39,15 @@ export async function buildCustomerStatement({ customerId, schemeFilter = {}, st
     if (isCancelled) {
       cancelledCount++
     } else {
+      const sid = String(t.scheme_id?._id ?? t.scheme_id)
+      const state = schemeStates.get(sid) ?? { balance: 0, reset: Boolean(t.scheme_id?.reset_opening_monthly) }
+      const before = startsNewCycle(state.lastDate, t.collect_date, state.reset) ? 0 : state.balance
+      schemeStates.set(sid, {
+        ...state,
+        balance: applyEntry(before, { transact_type: isDeposit ? 'D' : 'W', transact_amt: amt }),
+        lastDate: t.collect_date,
+      })
       if (isDeposit) {
-        runningBal = roundMoney(runningBal + amt)
         if (isCash) {
           cashReceipts = roundMoney(cashReceipts + amt)
           cashReceiptCount++
@@ -49,7 +56,6 @@ export async function buildCustomerStatement({ customerId, schemeFilter = {}, st
           transferReceiptCount++
         }
       } else {
-        runningBal = roundMoney(Math.max(runningBal - amt, 0))
         if (isCash) {
           cashPayments = roundMoney(cashPayments + amt)
           cashPaymentCount++
@@ -75,7 +81,7 @@ export async function buildCustomerStatement({ customerId, schemeFilter = {}, st
       mode: isCash ? 'Cash' : 'Transfer',
       transactMode: t.transact_mode || 'C',
       amount: amt,
-      runningBalance: runningBal,
+      runningBalance: balanceOn(schemeStates, d),
       status: isCancelled ? 'Cancelled' : isPending ? 'Pending Cancellation' : 'Completed',
       statusCode: t.transaction_status,
       collectedBy: t.agent_id?.user_id?.name || 'Agent',
@@ -85,7 +91,8 @@ export async function buildCustomerStatement({ customerId, schemeFilter = {}, st
   const totalReceipts = cashReceipts + transferReceipts
   const totalPayments = cashPayments + transferPayments
   const netDifference = totalReceipts - totalPayments
-  const closingBalance = openingBalance + netDifference
+  // As of the end of the period, or now when the period is still open.
+  const closingBalance = balanceOn(schemeStates, new Date(Math.min(end.getTime(), Date.now())))
 
   return {
     openingBalance,

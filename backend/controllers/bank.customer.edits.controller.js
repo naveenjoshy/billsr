@@ -11,6 +11,7 @@ import { sendIfLockBusy, withLeases, withTxLock } from '../utils/txLock.js'
 import { sendIfSchemeUnavailable, touchEnrollableSchemes } from '../utils/enrolment.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { DEFAULT_MONTHLY_TARGET, findOwnBank } from './bank.common.js'
+import { recordMove } from '../utils/customerMoves.js'
 
 export async function updateBankCustomer(req, res) {
   try {
@@ -120,6 +121,7 @@ export async function updateBankCustomer(req, res) {
           return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Cannot reallocate customers to a suspended agent' })
         }
         if (targetAgent) {
+          await recordMove([customer._id], customer.agent_id, session)
           customer.agent_id = targetAgent._id
         }
       }

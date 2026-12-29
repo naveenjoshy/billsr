@@ -6,6 +6,7 @@ import { Customer } from '../models/Customer.js'
 import { findOwnBank } from './bank.common.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { emitToAgent, emitToBank } from '../realtime/socket.js'
+import { recordMove } from '../utils/customerMoves.js'
 
 export async function reallocateSingleCustomer(req, res) {
   try {
@@ -35,6 +36,9 @@ export async function reallocateSingleCustomer(req, res) {
       const targetAgentName = targetAgent.user_id?.name || 'Target Agent'
 
       const previousAgentId = customer.agent_id?._id || customer.agent_id
+      if (previousAgentId && String(previousAgentId) !== String(targetAgent._id)) {
+        await recordMove([customer._id], previousAgentId, session)
+      }
       customer.agent_id = targetAgent._id
       customer.audit_trail.modified_at = new Date()
       customer.audit_trail.modified_by = req.auth.sub

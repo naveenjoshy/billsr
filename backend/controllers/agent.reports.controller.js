@@ -5,10 +5,11 @@ import { Bank } from '../models/Bank.js'
 import { User } from '../models/User.js'
 import { Customer } from '../models/Customer.js'
 import { Transaction } from '../models/Transaction.js'
-import { computeReportOpening, roundMoney } from '../utils/schemeOpening.js'
+import { roundMoney } from '../utils/schemeOpening.js'
+import { buildCustomerStatement } from '../utils/statement.js'
 import { toLatLng } from '../utils/geo.js'
 import { sumBy } from './bank.common.js'
-import { istDayBounds, istDayKey, istDayLabel, istReportRange } from '../utils/istDay.js'
+import { istDayBounds, istDayKey, istReportRange } from '../utils/istDay.js'
 
 export async function getAgentLedger(req, res) {
   try {
@@ -207,86 +208,7 @@ export async function getCustomerTransactionReport(req, res) {
     // Scheme filter if specified
     const schemeFilter = schemeId && mongoose.isValidObjectId(schemeId) ? { scheme_id: schemeId } : {}
 
-    // Opening balance at the start of the selected period
-    const openingBalance = await computeReportOpening({ customerId: customer._id, schemeFilter, start, end })
-
-    // Fetch transactions in range
-    const txList = await Transaction.find({
-      customer_id: customer._id,
-      collect_date: { $gte: start, $lte: end },
-      ...schemeFilter,
-    })
-      .sort({ collect_date: 1, _id: 1 })
-      .populate('scheme_id', 'scheme_name')
-      .lean()
-
-    let runningBal = openingBalance
-    let cashReceipts = 0
-    let transferReceipts = 0
-    let cashPayments = 0
-    let transferPayments = 0
-    let cashReceiptCount = 0
-    let transferReceiptCount = 0
-    let cashPaymentCount = 0
-    let transferPaymentCount = 0
-    let cancelledCount = 0
-
-    const formattedTransactions = txList.map((t) => {
-      const isCancelled = t.transaction_status === 'C'
-      const isPending = t.transaction_status === 'P'
-      const amt = Number(t.transact_amt) || 0
-      const isDeposit = (t.transact_type || 'D') === 'D'
-      const isCash = (t.transact_mode || 'C') === 'C'
-
-      if (isCancelled) {
-        cancelledCount++
-      } else {
-        if (isDeposit) {
-          runningBal = roundMoney(runningBal + amt)
-          if (isCash) {
-            cashReceipts = roundMoney(cashReceipts + amt)
-            cashReceiptCount++
-          } else {
-            transferReceipts = roundMoney(transferReceipts + amt)
-            transferReceiptCount++
-          }
-        } else {
-          runningBal = roundMoney(Math.max(runningBal - amt, 0))
-          if (isCash) {
-            cashPayments = roundMoney(cashPayments + amt)
-            cashPaymentCount++
-          } else {
-            transferPayments = roundMoney(transferPayments + amt)
-            transferPaymentCount++
-          }
-        }
-      }
-
-      const txDate = t.collect_date
-      const d = txDate ? new Date(txDate) : new Date()
-
-      return {
-        _id: String(t._id),
-        receiptNo: t.receipt_no,
-        date: istDayLabel(d),
-        time: d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true }),
-        rawDate: d.toISOString(),
-        scheme: t.scheme_id?.scheme_name || null,
-        type: isDeposit ? 'CR' : 'DR',
-        transactType: t.transact_type,
-        mode: isCash ? 'Cash' : 'Transfer',
-        transactMode: t.transact_mode || 'C',
-        amount: amt,
-        runningBalance: runningBal,
-        status: isCancelled ? 'Cancelled' : isPending ? 'Pending Cancellation' : 'Completed',
-        statusCode: t.transaction_status,
-      }
-    })
-
-    const totalReceipts = cashReceipts + transferReceipts
-    const totalPayments = cashPayments + transferPayments
-    const netDifference = totalReceipts - totalPayments
-    const closingBalance = openingBalance + netDifference
+    const statement = await buildCustomerStatement({ customerId: customer._id, schemeFilter, start, end })
 
     res.json({
       bank: {
@@ -311,30 +233,7 @@ export async function getCustomerTransactionReport(req, res) {
         startDate: start.toISOString(),
         endDate: end.toISOString(),
       },
-      openingBalance,
-      summary: {
-        receipts: {
-          cash: cashReceipts,
-          transfer: transferReceipts,
-          total: totalReceipts,
-          count: cashReceiptCount + transferReceiptCount,
-          cashCount: cashReceiptCount,
-          transferCount: transferReceiptCount,
-        },
-        payments: {
-          cash: cashPayments,
-          transfer: transferPayments,
-          total: totalPayments,
-          count: cashPaymentCount + transferPaymentCount,
-          cashCount: cashPaymentCount,
-          transferCount: transferPaymentCount,
-        },
-        netDifference,
-        closingBalance,
-        totalTransactions: txList.length,
-        cancelledCount,
-      },
-      transactions: formattedTransactions,
+      ...statement,
     })
   } catch (error) {
     console.error('getCustomerTransactionReport error:', error)

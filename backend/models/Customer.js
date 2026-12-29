@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 const CustomerSchema = new mongoose.Schema({
   agent_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Agent', required: true },
   bank_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Bank', required: true },
+  // Recent earlier agents, for collections they saved offline before the move (see utils/customerMoves.js).
+  previous_agents: [{ _id: false, agent_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Agent' }, moved_at: Date }],
   account_no: { type: String, trim: true, required: true }, // unique customer ID within a bank
   type: { type: String },
   name: { type: String, required: true, trim: true },

@@ -1,10 +1,13 @@
 import axios from 'axios'
 import { io } from 'socket.io-client'
+import { startIdleWatch } from '../utils/idleWatch'
 import { isSessionGone } from '../utils/loginRenewal'
 
 let socket = null
 // Fired after the browser reconnects on purpose, so screens can reload what they missed.
 export const SOCKET_RESYNC_EVENT = 'billsr:socket-resync'
+// Fired after an unused page has been signed out, so the app can show the login screen.
+export const IDLE_LOGOUT_EVENT = 'billsr:idle-logout'
 let refreshingSocketAuth = false
 
 export function getSocket() {
@@ -55,6 +58,25 @@ async function renewLogin() {
 function stopRenewing() {
   clearInterval(renewTimer)
   renewTimer = null
+  stopIdleWatch?.()
+  stopIdleWatch = null
+}
+
+let stopIdleWatch = null
+let signingOut = false
+
+// Renewing alone would keep an untouched page signed in for ever.
+async function signOutIdle() {
+  if (signingOut) return
+  signingOut = true
+  try {
+    await axios.post('/api/auth/logout', {}, { withCredentials: true })
+    window.dispatchEvent(new Event(IDLE_LOGOUT_EVENT))
+  } catch {
+    // Offline: the saved screens stay usable, and the next check tries again.
+  } finally {
+    signingOut = false
+  }
 }
 
 export function connectSocket() {
@@ -63,6 +85,7 @@ export function connectSocket() {
     s.connect()
   }
   renewTimer ??= setInterval(renewLogin, LOGIN_RENEW_MS)
+  stopIdleWatch ??= startIdleWatch(signOutIdle)
   return s
 }
 

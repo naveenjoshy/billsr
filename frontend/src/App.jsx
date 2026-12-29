@@ -19,7 +19,7 @@ const BankCustomersPage = lazy(() => import('./pages/BankCustomersPage'))
 const AgentHomePage = lazy(() => import('./pages/AgentHomePage'))
 import { UserUpdateContext } from './context/UserUpdateContext'
 import { clearAgentSnapshots, isSignedOutResult } from './utils/offlineCollections'
-import { connectSocket, disconnectSocket } from './services/socketClient'
+import { connectSocket, disconnectSocket, IDLE_LOGOUT_EVENT } from './services/socketClient'
 import { useSocketEvent } from './hooks/useSocketEvent'
 import './App.css'
 
@@ -66,6 +66,15 @@ function App() {
     }
     return () => disconnectSocket()
   }, [isAuthenticated])
+
+  useEffect(() => {
+    const onIdle = () => {
+      handleLoggedOut()
+      dispatch(setAccessMessage('Signed out after 10 minutes without activity. Please sign in again.'))
+    }
+    window.addEventListener(IDLE_LOGOUT_EVENT, onIdle)
+    return () => window.removeEventListener(IDLE_LOGOUT_EVENT, onIdle)
+  }, [dispatch, handleLoggedOut])
 
   useSocketEvent('session:revoked', (payload) => {
     handleLoggedOut()

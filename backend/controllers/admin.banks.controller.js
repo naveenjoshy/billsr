@@ -129,7 +129,6 @@ async function saveWithAudit(req, bank, justification, changes) {
 export async function onboardBank(req, res) {
   const { user: userInput, bank: bankInput, emailVerificationToken } = req.onboarding
   const actor = req.auth.sub
-  let user
   try {
     if (
       !verifyEmailVerificationToken(emailVerificationToken, {
@@ -159,39 +158,45 @@ export async function onboardBank(req, res) {
       })
     }
 
-    user = await User.create({
-      userID: userInput.userID,
-      name: userInput.name,
-      email: userInput.email,
-      email_verified: true,
-      email_verified_at: new Date(),
-      password_hash: await bcrypt.hash(userInput.password, 12),
-      role: 'Bank',
-    })
+    const password_hash = await bcrypt.hash(userInput.password, 12)
 
-    const bank = await Bank.create({
-      user_id: user._id,
-      bank_name: bankInput.bank_name,
-      address: bankInput.address,
-      phone: bankInput.phone,
-      name_ceo: bankInput.name_ceo,
-      designation: bankInput.designation,
-      license_expiry: bankInput.license_expiry,
-      compliance_status: {
-        account_status: bankInput.account_status ?? 'Active',
-        grace_period_end: bankInput.grace_period_end,
-      },
-      audit_trail: { created_by: actor, modified_by: actor },
-    })
+    // The login, the bank and the audit row save together, or not at all.
+    const bank = await withAuditTransaction(async (session) => {
+      const [user] = await User.create([{
+        userID: userInput.userID,
+        name: userInput.name,
+        email: userInput.email,
+        email_verified: true,
+        email_verified_at: new Date(),
+        password_hash,
+        role: 'Bank',
+      }], { session })
 
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'banks',
-      document_id: bank._id,
-      description: 'Bank onboarded',
-      changed_field: 'bank',
-      new_value: { bank_name: bank.bank_name, userID: user.userID },
-      updated_by: actor,
+      const [bank] = await Bank.create([{
+        user_id: user._id,
+        bank_name: bankInput.bank_name,
+        address: bankInput.address,
+        phone: bankInput.phone,
+        name_ceo: bankInput.name_ceo,
+        designation: bankInput.designation,
+        license_expiry: bankInput.license_expiry,
+        compliance_status: {
+          account_status: bankInput.account_status ?? 'Active',
+          grace_period_end: bankInput.grace_period_end,
+        },
+        audit_trail: { created_by: actor, modified_by: actor },
+      }], { session })
+
+      await AuditLog.create([{
+        bank_id: bank._id,
+        collection_name: 'banks',
+        document_id: bank._id,
+        description: 'Bank onboarded',
+        changed_field: 'bank',
+        new_value: { bank_name: bank.bank_name, userID: user.userID },
+        updated_by: actor,
+      }], { session })
+      return bank
     })
 
     sendOnboardingConfirmationEmail({
@@ -209,8 +214,6 @@ export async function onboardBank(req, res) {
     await bank.populate('user_id', 'userID')
     res.status(HTTP_STATUS.CREATED).json({ bank: serializeBank(bank.toObject(), agentCounts) })
   } catch (error) {
-    // Without a transaction, remove the login record so no orphan user remains.
-    if (user) await User.deleteOne({ _id: user._id }).catch(() => {})
     if (sendIfDuplicateUser(error, res)) return
     console.error('Onboard bank error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.BANK.ONBOARD_FAILED })

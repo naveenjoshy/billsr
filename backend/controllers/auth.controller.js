@@ -469,6 +469,14 @@ export async function updateProfile(req, res) {
       })
     }
 
+    const bank = user.role === 'Bank' ? await Bank.findOne({ user_id: user._id }) : null
+    const snapshot = () => ({
+      name: user.name,
+      email: user.email,
+      ...(bank && { bank_name: bank.bank_name, phone: bank.phone, address: bank.address }),
+    })
+    const previous = snapshot()
+
     if (emailChanged) {
       user.email_verified = true
       user.email_verified_at = new Date()
@@ -476,18 +484,28 @@ export async function updateProfile(req, res) {
     user.name = output.name
     user.email = output.email
     user.set('audit_trail.modified_at', new Date())
-    await user.save()
-
-    if (user.role === 'Bank') {
-      const bank = await Bank.findOne({ user_id: user._id })
-      if (bank) {
-        if (cleanBankName) bank.bank_name = cleanBankName
-        if (cleanPhone) bank.phone = cleanPhone
-        if (cleanAddress) bank.address = cleanAddress
-        bank.set('audit_trail.modified_at', new Date())
-        await bank.save()
-      }
+    if (bank) {
+      if (cleanBankName) bank.bank_name = cleanBankName
+      if (cleanPhone) bank.phone = cleanPhone
+      if (cleanAddress) bank.address = cleanAddress
+      bank.set('audit_trail.modified_at', new Date())
     }
+
+    // The login, the bank details and the audit row save together, or not at all.
+    await withAuditTransaction(async (session) => {
+      await user.save({ session })
+      if (bank) await bank.save({ session })
+      await AuditLog.create([{
+        bank_id: bank?._id ?? null,
+        collection_name: bank ? 'banks' : 'users',
+        document_id: bank?._id ?? user._id,
+        description: `${user.role} ${user.name} (${user.userID}) updated their profile`,
+        changed_field: 'profile',
+        previous_value: previous,
+        new_value: snapshot(),
+        updated_by: user._id,
+      }], { session })
+    })
 
     const roleDetails = await loadRoleDetails(user)
     res.json({

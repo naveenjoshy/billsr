@@ -1,18 +1,24 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from '@jest/globals'
 import mongoose from 'mongoose'
+import { reallocateAgentCustomers } from '../controllers/bank.agent.reallocation.controller.js'
+import { createAgentTransaction } from '../controllers/agent.transactions.controller.js'
 import { updateAdminRecordStatus } from '../controllers/admin.records.controller.js'
 import { updateProfile } from '../controllers/auth.controller.js'
 import { listBankCustomers } from '../controllers/bank.customer.directory.controller.js'
 import { toAuditEvent } from '../controllers/bank.common.js'
 import { getMonthlyConsolidatedReport } from '../controllers/bank.reports.controller.js'
 import { Agent } from '../models/Agent.js'
+import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'
 import { Customer } from '../models/Customer.js'
+import { CustomerScheme } from '../models/CustomerScheme.js'
+import { Route } from '../models/Route.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { checkAccountNo, dropLegacyAccountIndex } from '../utils/accountNo.js'
 import { issueEmailVerificationToken } from '../utils/otp.js'
+import { buildCustomerStatement } from '../utils/statement.js'
 import { startReplSet, stopReplSet } from './mongoReplSet.js'
 import { createMockRes } from './helpers.js'
 
@@ -121,6 +127,61 @@ describe('audit fixes', () => {
 
     expect(res.body.user.phone).toBe('9123456789')
     expect((await Bank.findById(bank._id).lean()).phone).toBe('9123456789')
+  })
+
+  it('records a bank profile change in the audit log', async () => {
+    const { owner, bank } = await seed()
+    const emailVerificationToken = issueEmailVerificationToken({ email: owner.email, purpose: 'user_email_change', requestedBy: String(owner._id) })
+    const res = createMockRes()
+    await updateProfile({ auth: { sub: String(owner._id) }, body: { name: 'Owner', email: owner.email, phone: '9123456780', emailVerificationToken } }, res)
+
+    expect(res.statusCode).toBe(200)
+    const row = await AuditLog.findOne({ document_id: bank._id, changed_field: 'profile' }).sort({ updated_date: -1 }).lean()
+    expect(row.new_value.phone).toBe('9123456780')
+  })
+
+  it('accepts a collection the old agent saved before the customer was moved, and nothing later', async () => {
+    const data = await seed()
+    const { owner, bank, agent, customer, scheme } = data
+    await Agent.updateOne({ _id: agent._id }, { receipt_code: 'AAA' })
+    const next = await Agent.create({ user_id: id(), bank_id: bank._id, phone_no: '9999999998', address: 'Address', cash_holding_days: 2, cash_holding_limit: 10000 })
+    await CustomerScheme.create({ customer_id: customer._id, scheme_id: scheme._id, scheme_opening_amount: 0, monthly_target: 1, remittance_periodicity: 'D' })
+    const route = await Route.create({ agent_id: agent._id, bank_id: bank._id, name: 'North', customer_ids: [customer._id] })
+    const collectedAt = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+
+    const move = (body) => {
+      const res = createMockRes()
+      return reallocateAgentCustomers({ auth: { sub: String(owner._id) }, body: { sourceAgentId: String(agent._id), targetAgentId: String(next._id), ...body } }, res).then(() => res)
+    }
+    expect((await move({ customerIds: [] })).statusCode).toBe(400)
+    expect((await move({})).statusCode).toBe(200)
+    expect((await Route.findById(route._id).lean()).customer_ids).toHaveLength(0)
+
+    const upload = async (clientTxId, transactTime) => {
+      const res = createMockRes()
+      await createAgentTransaction({ auth: { sub: String(agent.user_id) }, body: { customerId: String(customer._id), schemeId: String(scheme._id), amount: 500, clientTxId, transactTime } }, res)
+      return res
+    }
+    expect((await upload('before-move', collectedAt)).statusCode).toBe(201)
+    expect((await upload('after-move', new Date().toISOString())).statusCode).toBe(404)
+  })
+
+  it('starts a monthly-reset scheme again at zero inside a statement of several months', async () => {
+    const data = await seed()
+    await Scheme.updateOne({ _id: data.scheme._id }, { reset_opening_monthly: true })
+    const post = (n, date, amount) => Transaction.create({
+      bank_id: data.bank._id, customer_id: data.customer._id, agent_id: data.agent._id, scheme_id: data.scheme._id,
+      receipt_no: `REC-${n}`, client_tx_id: `client-${n}`, transact_type: 'D', transact_amt: amount, transaction_status: 'A',
+      collect_date: new Date(date), balance_snapshot: { opening_bal: 0, new_balance: amount },
+    })
+    await post(1, '2026-01-10T05:00:00Z', 500)
+    await post(2, '2026-02-10T05:00:00Z', 200)
+
+    const year = await buildCustomerStatement({ customerId: data.customer._id, start: new Date('2026-01-01'), end: new Date('2026-02-28') })
+    expect(year.transactions.map((t) => t.runningBalance)).toEqual([500, 200])
+    expect(year.summary.closingBalance).toBe(200)
+    const march = await buildCustomerStatement({ customerId: data.customer._id, start: new Date('2026-03-01'), end: new Date('2026-03-31') })
+    expect(march.openingBalance).toBe(0)
   })
 
   it('labels audit rows the same way on the bank and admin screens', () => {

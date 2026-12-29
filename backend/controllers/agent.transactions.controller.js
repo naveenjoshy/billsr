@@ -164,7 +164,7 @@ async function resolveScheme(agent, schemeId, enrolledCustomerSchemes) {
 }
 
 // Runs inside the customer-and-scheme lock and transaction: reads the running balance, checks it, and writes the entry.
-async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enrolledCustomerSchemes, type, mode, transactAmount, txTime, clientTxId }) {
+async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enrolledCustomerSchemes, type, mode, transactAmount, txTime: collectedAt, clientTxId, movedAway }) {
   const lastTx = await Transaction.findOne({
     customer_id: customerId,
     scheme_id: finalSchemeId,
@@ -175,8 +175,12 @@ async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enro
     .lean()
 
   // The running balance comes from the newest row, so an entry older than it would be left out of the balance.
+  let txTime = collectedAt
   if (lastTx && txTime < lastTx.collect_date) {
-    return {
+    // The new agent collected before this one uploaded. The money was taken, so it is recorded right after.
+    // shortcut: across a month change it then counts in the later month; recalculate later rows instead if that happens.
+    if (movedAway) txTime = new Date(new Date(lastTx.collect_date).getTime() + 1)
+    else return {
       errorStatus: HTTP_STATUS.BAD_REQUEST,
       errorMessage: 'This entry is earlier than the latest entry for this customer and scheme.',
     }
@@ -255,12 +259,13 @@ async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enro
   const receiptNo = buildReceiptNo({ txTime, agentCode: agent.receipt_code, seq: await nextReceiptSequence(session, agent.bank_id) })
   // Entries this old only get through after a bank block, so the audit trail says so.
   const lateNote = Date.now() - txTime.getTime() > DAY_MS ? `, collected ${istDayLabel(txTime)} and accepted after a bank access block` : ''
+  const movedNote = movedAway ? `, collected ${collectedAt.toISOString()} before the customer moved to another agent` : ''
   const [transaction] = await Transaction.create([{ ...txPayload, receipt_no: receiptNo }], { session })
   await AuditLog.create([{
     bank_id: agent.bank_id,
     collection_name: 'transactions',
     document_id: transaction._id,
-    description: `Posted receipt ${receiptNo} (type ${type}, amount ${transactAmount}) for customer ${customerId}${lateNote}`,
+    description: `Posted receipt ${receiptNo} (type ${type}, amount ${transactAmount}) for customer ${customerId}${lateNote}${movedNote}`,
     changed_field: 'transaction',
     new_value: { receipt_no: receiptNo, transact_type: type, transact_amt: transactAmount, transact_mode: mode, customer_id: String(customerId), scheme_id: String(finalSchemeId) },
     updated_by: agent.user_id,
@@ -303,7 +308,16 @@ export async function createAgentTransaction(req, res) {
   if (timed.error) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: timed.error })
 
   // Verify customer belongs to this agent
-  const customer = await Customer.findOne({ _id: customerId, agent_id: agent._id })
+  let customer = await Customer.findOne({ _id: customerId, agent_id: agent._id })
+  // A customer moved after this collection was taken: the earlier agent can still upload it.
+  const movedAway = !customer
+  if (movedAway) {
+    customer = await Customer.findOne({
+      _id: customerId,
+      bank_id: agent.bank_id,
+      previous_agents: { $elemMatch: { agent_id: agent._id, moved_at: { $gt: timed.txTime } } },
+    })
+  }
   if (!customer) {
     return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found or not assigned to you.' })
   }
@@ -344,6 +358,7 @@ export async function createAgentTransaction(req, res) {
         transactAmount,
         txTime: checked.txTime,
         clientTxId,
+        movedAway,
       })))
     })
   } catch (err) {
@@ -372,6 +387,7 @@ export async function createAgentTransaction(req, res) {
     }
     emitToBank(agent.bank_id, 'transaction:created', payload)
     emitToAgent(agent._id, 'transaction:created', payload)
+    if (movedAway) emitToAgent(customer.agent_id, 'transaction:created', payload)
   }
 
   res.status(idempotentHit ? HTTP_STATUS.OK : HTTP_STATUS.CREATED).json({

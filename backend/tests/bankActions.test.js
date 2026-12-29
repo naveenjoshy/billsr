@@ -15,6 +15,7 @@ import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'
 import { Customer } from '../models/Customer.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
+import { Route } from '../models/Route.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { TxLock } from '../models/TxLock.js'
@@ -24,6 +25,7 @@ import { createMockRes } from './helpers.js'
 function makeChainableQuery(resolvedValue) {
   const query = {
     select() { return this },
+    session() { return this },
     populate() { return this },
     lean() { return Promise.resolve(resolvedValue) },
     then(resolve, reject) {
@@ -38,6 +40,10 @@ function stubBankContext() {
   const bankId = new mongoose.Types.ObjectId()
   jest.spyOn(Bank, 'findOne').mockImplementation(() => makeChainableQuery({ _id: bankId, user_id: userId, bank_name: 'Test Bank' }))
   jest.spyOn(AuditLog, 'create').mockImplementation(async (doc) => doc)
+  // A move also remembers the earlier agent and clears their routes.
+  jest.spyOn(Customer, 'find').mockImplementation(() => makeChainableQuery([]))
+  jest.spyOn(Customer, 'updateMany').mockImplementation(async () => ({ modifiedCount: 0 }))
+  jest.spyOn(Route, 'updateMany').mockImplementation(async () => ({ modifiedCount: 0 }))
   return { userId, bankId }
 }
 

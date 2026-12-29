@@ -4,6 +4,7 @@ import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Customer } from '../models/Customer.js'
 import { withAuditTransaction } from '../utils/auditTx.js'
+import { recordMove } from '../utils/customerMoves.js'
 import { findOwnBank } from './bank.common.js'
 
 export async function reallocateAgentCustomers(req, res) {
@@ -41,7 +42,8 @@ export async function reallocateAgentCustomers(req, res) {
 
     // Determine filter for customers to update
     const filter = { agent_id: sourceAgent._id, bank_id: bank._id }
-    if (Array.isArray(customerIds) && customerIds.length > 0) {
+    // Every customer moves only when no list is sent; an empty list moves nobody.
+    if (customerIds != null) {
       const validIds = customerIds.filter((cid) => mongoose.isValidObjectId(cid))
       if (validIds.length === 0) {
         return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'No valid customer IDs provided' })
@@ -52,6 +54,8 @@ export async function reallocateAgentCustomers(req, res) {
     const now = new Date()
     const justification = typeof reason === 'string' && reason.trim() ? reason.trim() : 'Customer route reallocation'
     const count = await withAuditTransaction(async (session) => {
+      const movedIds = (await Customer.find(filter).select('_id').session(session).lean()).map((c) => c._id)
+      await recordMove(movedIds, sourceAgent._id, session)
       const { modifiedCount: count } = await Customer.updateMany(filter, {
         $set: {
           agent_id: targetAgent._id,
