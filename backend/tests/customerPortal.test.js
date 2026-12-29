@@ -108,6 +108,16 @@ it('tells the agent screen which customers can sign in, so only their receipts c
   )
 })
 
+it('replies to a code request without waiting for the customer lookup', async () => {
+  let release
+  const held = new Promise((resolve) => { release = resolve })
+  const query = { collation: () => query, populate: () => query, lean: () => held }
+  jest.spyOn(Customer, 'find').mockReturnValue(query)
+  const res = await request(app).post('/api/customer/otp/send').send({ email: 'slow@example.com' })
+  assert.equal(res.status, 200)
+  release([])
+}, 10000)
+
 it('runs the financial year from April to March in India', () => {
   const march = istReportRange('financialYear', null, null, new Date('2027-03-31T23:00:00+05:30'))
   const april = istReportRange('financialYear', null, null, new Date('2027-04-01T01:00:00+05:30'))

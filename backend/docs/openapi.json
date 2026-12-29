@@ -29,6 +29,9 @@
     },
     {
       "name": "Uploads"
+    },
+    {
+      "name": "Customer"
     }
   ],
   "paths": {
@@ -3602,6 +3605,248 @@
           }
         ]
       }
+    },
+    "/api/admin/banks/{bankId}/renewal-reminder": {
+      "post": {
+        "tags": [
+          "Super Admin"
+        ],
+        "summary": "Email a license renewal reminder",
+        "operationId": "post_Send_renewal_reminder",
+        "description": "Takes an empty body.",
+        "parameters": [
+          {
+            "name": "bankId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "409": {
+            "description": "License is not expiring soon, the bank has no email, or a reminder went in the last 24 hours"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/customer/otp/send": {
+      "post": {
+        "tags": [
+          "Customer"
+        ],
+        "summary": "Email a login code",
+        "operationId": "post_Customer_send_code",
+        "description": "Answers the same whether or not the email belongs to a customer.",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "email": "customer@example.com"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/customer/otp/verify": {
+      "post": {
+        "tags": [
+          "Customer"
+        ],
+        "summary": "Sign in with the emailed code",
+        "operationId": "post_Customer_verify_code",
+        "description": "Sets the customerToken cookie for 30 minutes.",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "email": "customer@example.com",
+                "code": "123456"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/customer/logout": {
+      "post": {
+        "tags": [
+          "Customer"
+        ],
+        "summary": "Sign out",
+        "operationId": "post_Customer_logout",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Signed out"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/customer/me": {
+      "get": {
+        "tags": [
+          "Customer"
+        ],
+        "summary": "Profile and accounts",
+        "operationId": "get_Customer_profile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "customerCookie": []
+          }
+        ]
+      }
+    },
+    "/api/customer/accounts/{accountId}/statement": {
+      "get": {
+        "tags": [
+          "Customer"
+        ],
+        "summary": "Account statement",
+        "operationId": "get_Customer_statement",
+        "description": "The dates apply to the custom range, which is capped at one year.",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "today",
+                "week",
+                "month",
+                "financialYear",
+                "custom"
+              ],
+              "default": "month"
+            }
+          },
+          {
+            "name": "startDate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "endDate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "customerCookie": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -3615,6 +3860,11 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT"
+      },
+      "customerCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "customerToken"
       }
     },
     "responses": {

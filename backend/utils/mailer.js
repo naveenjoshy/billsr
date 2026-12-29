@@ -23,6 +23,10 @@ function getTransporter() {
       host: cfg.host,
       port: cfg.port,
       secure: cfg.secure,
+      // A hung mail server must fail while the person waiting can still be told.
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 20000,
       auth: {
         user: cfg.user,
         pass: cfg.pass,

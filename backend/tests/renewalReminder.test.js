@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
 import { startReplSet, stopReplSet } from './mongoReplSet.js'
 import { createMockRes } from './helpers.js'
-import { sendRenewalReminder } from '../controllers/admin.banks.controller.js'
+import { extendLicense, sendRenewalReminder } from '../controllers/admin.banks.controller.js'
 import { Bank } from '../models/Bank.js'
 import { User } from '../models/User.js'
 
@@ -40,4 +40,14 @@ it('emails an expiring bank once a day and leaves it unsent when the mail fails'
   assert.match(log.mock.calls[0][0], /bank@example\.com/)
   assert.equal((await send()).statusCode, 409)
   assert.equal(log.mock.calls.length, 1)
+
+  // A new license term starts with no reminder recorded.
+  const res = createMockRes()
+  await extendLicense({
+    params: { id: String(bank._id) },
+    auth: { sub: String(new mongoose.Types.ObjectId()) },
+    body: { days: 365, justification: 'Renewed' },
+  }, res)
+  assert.equal(res.body.bank.reminderSentAt, null)
+  assert.equal(await sentAt(), undefined)
 })
