@@ -296,3 +296,9 @@ sudo nginx -t && sudo systemctl reload nginx
 | Login cookies don't stick | Site not on HTTPS, or `CLIENT_URL` doesn't match the site address |
 | `/socket.io` returns HTML | Nginx is serving the React app for that path (step 6) |
 | GPS or camera doesn't work | Site not on HTTPS (step 7) |
+
+---
+
+## Database backup
+
+The free Atlas tier takes no backups. Follow [Daily database backup](Free_Tier_Deployment_Oracle.md#daily-database-backup); the steps are the same on this server.

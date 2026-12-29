@@ -1,6 +1,5 @@
 import axios from 'axios'
 import { io } from 'socket.io-client'
-import { startIdleWatch } from '../utils/idleWatch'
 import { isSessionGone } from '../utils/loginRenewal'
 
 let socket = null
@@ -58,15 +57,12 @@ async function renewLogin() {
 function stopRenewing() {
   clearInterval(renewTimer)
   renewTimer = null
-  stopIdleWatch?.()
-  stopIdleWatch = null
 }
 
-let stopIdleWatch = null
 let signingOut = false
 
 // Renewing alone would keep an untouched page signed in for ever.
-async function signOutIdle() {
+export async function signOutIdle() {
   if (signingOut) return
   signingOut = true
   try {
@@ -85,7 +81,6 @@ export function connectSocket() {
     s.connect()
   }
   renewTimer ??= setInterval(renewLogin, LOGIN_RENEW_MS)
-  stopIdleWatch ??= startIdleWatch(signOutIdle)
   return s
 }
 

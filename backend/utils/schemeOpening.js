@@ -26,6 +26,18 @@ export const applyEntry = (bal, t) => {
 /** Applies deposits (D) and withdrawals (W) in order, starting from `opening`. */
 export const replayBalance = (txs, opening) => txs.reduce(applyEntry, roundMoney(opening))
 
+/**
+ * For the balance lists: `rows` are each customer and scheme's newest entry ({ _id: { scheme_id }, last_date, [field] }).
+ * A monthly-reset scheme whose newest entry is from an earlier month now stands at 0.
+ */
+export async function zeroPastCycles(rows, field, now = new Date()) {
+  const stale = rows.filter((r) => r.last_date && monthKey(r.last_date) !== monthKey(now))
+  if (stale.length === 0) return rows
+  const schemes = await Scheme.find({ _id: { $in: stale.map((r) => r._id.scheme_id) }, reset_opening_monthly: true }).select('_id').lean()
+  const resets = new Set(schemes.map((s) => String(s._id)))
+  return rows.map((r) => (startsNewCycle(r.last_date, now, resets.has(String(r._id.scheme_id))) ? { ...r, [field]: 0 } : r))
+}
+
 /** Total across schemes on a date. A monthly-reset scheme counts 0 once its month has passed. */
 export const balanceOn = (schemeStates, date) => roundMoney(
   [...schemeStates.values()].reduce((sum, s) => sum + (startsNewCycle(s.lastDate, date, s.reset) ? 0 : s.balance), 0),

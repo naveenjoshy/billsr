@@ -581,3 +581,31 @@ Use an AWS key that can only read the old bucket. Delete it after the copy.
 | Live updates don't work | The `/socket.io/` block is missing from nginx (step 11). |
 | `dig` still shows the AWS IP | DNS change not propagated yet, or TTL still high (step 12). |
 | Certbot fails | DNS does not yet point at the Oracle IP, or port 80 is blocked (step 4). |
+
+---
+
+## Daily database backup
+
+The free Atlas tier (M0) takes no backups. Set this up before real money is recorded.
+
+1. Install [MongoDB Database Tools](https://www.mongodb.com/try/download/database-tools) on the server (pick the build for its operating system and processor). This gives you `mongodump` and `mongorestore`.
+2. Open the schedule with `crontab -e` and add this line. It runs every night at 01:00 server time, keeps 30 days, and only your user can read the files. (`%` must be written as `\%` in a schedule.)
+
+```
+0 1 * * * umask 077; mkdir -p ~/db-backups && mongodump --uri="$(grep '^MONGODB_URI=' /var/www/billsr/backend/.env.local | cut -d= -f2-)" --gzip --archive=$HOME/db-backups/billsr-$(date +\%F).gz && find ~/db-backups -name '*.gz' -mtime +30 -delete
+```
+
+3. Copy the files off the server regularly (a lost server takes its backups with it). From your own computer:
+
+```bash
+scp -r ubuntu@<server-ip>:db-backups ./billsr-db-backups
+```
+
+4. Test a restore once, into a separate database so live data is not touched:
+
+```bash
+mongorestore --uri="<connection string>" --gzip --archive=billsr-<date>.gz --nsFrom='billsr.*' --nsTo='billsr_restore_test.*'
+```
+
+Check the record counts in `billsr_restore_test`, then delete that database in Atlas.
+

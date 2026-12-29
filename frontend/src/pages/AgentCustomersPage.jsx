@@ -962,6 +962,12 @@ export default function AgentCustomersPage({
                               {money(reportData.summary?.netDifference)}
                             </span>
                           </div>
+                          {reportData.summary?.resetAmount > 0 && (
+                            <div className="summary-item">
+                              <span className="summary-item-label">Reset at start of month</span>
+                              <span className="summary-item-val text-rust">-{money(reportData.summary.resetAmount)}</span>
+                            </div>
+                          )}
                           <div className="summary-item summary-item-highlight is-closing">
                             <span className="summary-item-label">Closing Passbook Balance</span>
                             <span className="summary-item-val text-emerald">

@@ -1,3 +1,4 @@
+import { istDayKey } from './dateFormat.js'
 const DB_NAME = 'billsr-offline-db'
 const DB_VERSION = 1
 const SNAPSHOT_STORE = 'snapshots'
@@ -105,11 +106,26 @@ export async function clearAgentSnapshots() {
   }
 }
 
+const monthOf = (date) => istDayKey(date).slice(0, 7)
+
+// A saved copy from an earlier month still holds old balances. Monthly-reset schemes start the new month at 0.
+export function resetPastMonthBalances(data, savedAt, now = new Date()) {
+  if (!data?.customers || monthOf(savedAt) === monthOf(now)) return data
+  return {
+    ...data,
+    customers: data.customers.map((c) => {
+      const enrolledSchemes = c.enrolledSchemes?.map((s) => (s.resetsMonthly ? { ...s, balance: 0 } : s))
+      return { ...c, enrolledSchemes, ...(c.enrolledSchemes?.[0]?.resetsMonthly && { balance: 0 }) }
+    }),
+  }
+}
+
 export async function loadAgentHomeSnapshot(user) {
   const userKey = getOfflineUserKey(user)
   try {
     const record = await withStore(SNAPSHOT_STORE, 'readonly', (store) => store.get(userKey))
-    return record || null
+    if (!record) return null
+    return { ...record, data: resetPastMonthBalances(record.data, record.updatedAt) }
   } catch {
     return null
   }
@@ -197,15 +213,22 @@ export function applyOutboxToAgentHome(data, outboxItems = []) {
   let withdrawalDelta = 0
   const customerDeltas = new Map()
   const schemeDeltas = new Map()
+  const resetting = new Set(
+    (data.customers || []).flatMap((c) =>
+      (c.enrolledSchemes || []).filter((s) => s.resetsMonthly).map((s) => `${c._id}:${s.schemeId || s._id}`)),
+  )
+  const thisMonth = monthOf(new Date())
 
   for (const item of pendingItems) {
     const { customerId, schemeId, amount, type, mode } = item.payload || {}
     const amt = Number(amount) || 0
     if (!amt) continue
     const signed = type === 'D' ? amt : -amt
+    // An entry from an earlier month counts for cash in hand, but not for this month's balance.
+    const oldCycle = resetting.has(`${customerId}:${schemeId}`) && monthOf(item.payload.transactTime || item.createdAt) !== thisMonth
 
-    customerDeltas.set(customerId, (customerDeltas.get(customerId) || 0) + signed)
-    if (schemeId) {
+    if (!oldCycle) customerDeltas.set(customerId, (customerDeltas.get(customerId) || 0) + signed)
+    if (schemeId && !oldCycle) {
       const key = `${customerId}:${schemeId}`
       schemeDeltas.set(key, (schemeDeltas.get(key) || 0) + signed)
     }

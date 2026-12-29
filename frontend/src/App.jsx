@@ -19,7 +19,8 @@ const BankCustomersPage = lazy(() => import('./pages/BankCustomersPage'))
 const AgentHomePage = lazy(() => import('./pages/AgentHomePage'))
 import { UserUpdateContext } from './context/UserUpdateContext'
 import { clearAgentSnapshots, isSignedOutResult } from './utils/offlineCollections'
-import { connectSocket, disconnectSocket, IDLE_LOGOUT_EVENT } from './services/socketClient'
+import { AGENT_IDLE_LIMIT_MS, IDLE_LIMIT_MS, startIdleWatch } from './utils/idleWatch'
+import { connectSocket, disconnectSocket, signOutIdle, IDLE_LOGOUT_EVENT } from './services/socketClient'
 import { useSocketEvent } from './hooks/useSocketEvent'
 import './App.css'
 
@@ -67,10 +68,16 @@ function App() {
     return () => disconnectSocket()
   }, [isAuthenticated])
 
+  const idleLimitMs = currentUser?.role === 'Agent' ? AGENT_IDLE_LIMIT_MS : IDLE_LIMIT_MS
+  useEffect(() => {
+    if (!isAuthenticated) return undefined
+    return startIdleWatch(signOutIdle, { limitMs: idleLimitMs })
+  }, [isAuthenticated, idleLimitMs])
+
   useEffect(() => {
     const onIdle = () => {
       handleLoggedOut()
-      dispatch(setAccessMessage('Signed out after 10 minutes without activity. Please sign in again.'))
+      dispatch(setAccessMessage('Signed out because the app was not used. Please sign in again.'))
     }
     window.addEventListener(IDLE_LOGOUT_EVENT, onIdle)
     return () => window.removeEventListener(IDLE_LOGOUT_EVENT, onIdle)

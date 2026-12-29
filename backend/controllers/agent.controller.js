@@ -13,6 +13,7 @@ import { getPhotoUrl } from '../utils/s3.js'
 import { DAY_MS, canUsePortal, effectiveStatus, num, sumBy } from './bank.common.js'
 import { toRouteView } from './agent.route.controller.js'
 import { istDayBounds, istDayKey, istDayStart } from '../utils/istDay.js'
+import { zeroPastCycles } from '../utils/schemeOpening.js'
 
 function formatHomeTransaction(t) {
   if (!t) return null
@@ -123,6 +124,8 @@ function buildCustomerView(c, { custSchemeGroup, custSchemeBalanceMap, custBalan
         permittedOperation: cs.scheme_id.permitted_operation || 'A',
         receiptConfig: cs.scheme_id.receipt_config || null,
         balance: sBal,
+        // Lets the phone's saved copy zero this balance when a new month starts.
+        ...(cs.scheme_id.reset_opening_monthly && custSchemeBalanceMap.has(`${cid}_${sId}`) && { resetsMonthly: true }),
         monthlyTarget: mTarget,
         collectedMonth: mCollected,
         targetPct: mPct,
@@ -273,6 +276,7 @@ export async function getAgentHome(req, res) {
             $group: {
               _id: { customer_id: '$customer_id', scheme_id: '$scheme_id' },
               new_balance: { $first: '$balance_snapshot.new_balance' },
+              last_date: { $first: '$collect_date' },
             },
           },
         ]).allowDiskUse(true)
@@ -287,7 +291,7 @@ export async function getAgentHome(req, res) {
     if (!custSchemeGroup.has(cid)) custSchemeGroup.set(cid, [])
     custSchemeGroup.get(cid).push(cs)
   })
-  const { custSchemeBalanceMap, custBalanceMap } = indexLatestBalances(latestTxs)
+  const { custSchemeBalanceMap, custBalanceMap } = indexLatestBalances(await zeroPastCycles(latestTxs, 'new_balance'))
 
   const completedTxItems = todayDocs.map(formatHomeTransaction)
   const lastTransaction = todayDocs.length > 0 ? completedTxItems[0] : formatHomeTransaction(latestOverallTxDoc)

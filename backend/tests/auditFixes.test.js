@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeAll, afterAll, afterEach } from '@jest/globals'
+import { jest, describe, it, expect, beforeAll, afterAll, afterEach } from '@jest/globals'
 import mongoose from 'mongoose'
 import { reallocateAgentCustomers } from '../controllers/bank.agent.reallocation.controller.js'
 import { createAgentTransaction } from '../controllers/agent.transactions.controller.js'
+import { onboardBank } from '../controllers/admin.banks.controller.js'
 import { updateAdminRecordStatus } from '../controllers/admin.records.controller.js'
 import { updateProfile } from '../controllers/auth.controller.js'
 import { listBankCustomers } from '../controllers/bank.customer.directory.controller.js'
@@ -180,8 +181,24 @@ describe('audit fixes', () => {
     const year = await buildCustomerStatement({ customerId: data.customer._id, start: new Date('2026-01-01'), end: new Date('2026-02-28') })
     expect(year.transactions.map((t) => t.runningBalance)).toEqual([500, 200])
     expect(year.summary.closingBalance).toBe(200)
+    expect(year.summary.resetAmount).toBe(500)
     const march = await buildCustomerStatement({ customerId: data.customer._id, start: new Date('2026-03-01'), end: new Date('2026-03-31') })
     expect(march.openingBalance).toBe(0)
+  })
+
+  it('leaves no user or bank behind when the onboarding audit row fails', async () => {
+    const actor = String(id())
+    const user = { userID: 'NEWBANK', name: 'New', email: 'new@example.com', password: 'Secret#12345' }
+    const emailVerificationToken = issueEmailVerificationToken({ email: user.email, purpose: 'bank_onboard', requestedBy: actor })
+    jest.spyOn(AuditLog, 'create').mockRejectedValueOnce(new Error('audit down'))
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    const res = createMockRes()
+    await onboardBank({ auth: { sub: actor }, onboarding: { user, bank: { bank_name: 'New Bank', address: 'A', phone: '9000000001', license_expiry: new Date('2030-01-01') }, emailVerificationToken } }, res)
+    jest.restoreAllMocks()
+
+    expect(res.statusCode).toBe(500)
+    expect(await User.countDocuments({ userID: 'NEWBANK' })).toBe(0)
+    expect(await Bank.countDocuments({ bank_name: 'New Bank' })).toBe(0)
   })
 
   it('labels audit rows the same way on the bank and admin screens', () => {

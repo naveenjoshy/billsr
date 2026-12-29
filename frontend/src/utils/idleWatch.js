@@ -1,5 +1,7 @@
 // Calls onIdle once nobody has used the app for limitMs. The last use is kept in storage, so all open tabs share it.
 export const IDLE_LIMIT_MS = 10 * 60 * 1000
+// Agents work where the signal drops, and cannot sign in again without it, so theirs covers a working day.
+export const AGENT_IDLE_LIMIT_MS = 8 * 60 * 60 * 1000
 const KEY = 'billsr:lastActivity'
 const CHECK_MS = 30 * 1000
 const EVENTS = ['pointerdown', 'keydown', 'touchstart', 'wheel', 'scroll']

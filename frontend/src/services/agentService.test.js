@@ -28,6 +28,7 @@ describe('agentService', () => {
     const [path, options] = request.mock.calls.at(-1)
     expect(path).toBe('/api/agent/transact')
     expect(options.method).toBe('POST')
+    expect(options.timeout).toBe(20000)
     expect(JSON.parse(options.body)).toEqual({ customerId: 'c1', amount: 100, clientTxId: 'generated-id' })
   })
 

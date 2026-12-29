@@ -94,6 +94,9 @@ export async function buildCustomerStatement({ customerId, schemeFilter = {}, st
   // As of the end of the period, or now when the period is still open.
   const closingBalance = balanceOn(schemeStates, new Date(Math.min(end.getTime(), Date.now())))
 
+  // What monthly-reset schemes dropped on the 1st, so opening + received - paid - reset equals closing.
+  const resetAmount = Math.max(roundMoney(openingBalance + netDifference - closingBalance), 0)
+
   return {
     openingBalance,
     summary: {
@@ -114,6 +117,7 @@ export async function buildCustomerStatement({ customerId, schemeFilter = {}, st
         transferCount: transferPaymentCount,
       },
       netDifference,
+      resetAmount,
       closingBalance,
       totalTransactions: txList.length,
       cancelledCount,

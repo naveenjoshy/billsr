@@ -34,6 +34,8 @@ export const getAgentTransaction = (id) => request(`/api/agent/transactions/${id
 export const createAgentTransaction = (data) =>
   request('/api/agent/transact', {
     method: 'POST',
+    // On a very weak signal this gives up, and the entry is saved on the phone instead.
+    timeout: 20000,
     body: JSON.stringify({
       ...data,
       clientTxId: data?.clientTxId || generateClientTxId(),

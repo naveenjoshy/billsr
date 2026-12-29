@@ -9,6 +9,7 @@ import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl } from '../utils/s3.js'
 import { escapeRegex } from '../utils/regex.js'
 import { DEFAULT_MONTHLY_TARGET, effectiveStatus, findOwnBank } from './bank.common.js'
+import { zeroPastCycles } from '../utils/schemeOpening.js'
 
 export async function getPendingCustomerApprovalsCount(req, res) {
   try {
@@ -330,6 +331,7 @@ export async function listBankCustomers(req, res) {
               $group: {
                 _id: { customer_id: '$customer_id', scheme_id: '$scheme_id' },
                 new_balance: { $first: '$balance_snapshot.new_balance' },
+                last_date: { $first: '$collect_date' },
               },
             },
           ]).allowDiskUse(true)
@@ -354,7 +356,7 @@ export async function listBankCustomers(req, res) {
         : Promise.resolve([]),
     ])
 
-    const indexes = indexCustomerDetails(customerSchemes, latestSchemeBalances, customerTxStats)
+    const indexes = indexCustomerDetails(customerSchemes, await zeroPastCycles(latestSchemeBalances, 'new_balance'), customerTxStats)
     const formattedCustomers = (await Promise.all(customers.map((c) => buildCustomerDirectoryRow(c, indexes))))
       .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
 

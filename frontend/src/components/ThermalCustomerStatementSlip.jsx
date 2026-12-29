@@ -107,6 +107,12 @@ export default function ThermalCustomerStatementSlip({
         <div className="tp-divider">--------------------------------</div>
         <div className="tp-row">
         </div>
+        {reportData.summary?.resetAmount > 0 && (
+          <div className="tp-row">
+            <span>Reset at start of month:</span>
+            <span>-{money(reportData.summary.resetAmount)}</span>
+          </div>
+        )}
         <div className="tp-row tp-bold tp-closing">
           <span>CLOSING BAL:</span>
           <span>{money(reportData.summary?.closingBalance)}</span>

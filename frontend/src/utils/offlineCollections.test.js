@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyOutboxToAgentHome, isSignedOutResult } from './offlineCollections.js'
+import { applyOutboxToAgentHome, isSignedOutResult, resetPastMonthBalances } from './offlineCollections.js'
 
 const pending = (type, amount, mode = 'C', extra = {}) => ({
   clientTxId: `tx-${type}-${amount}-${mode}`,
@@ -69,4 +69,12 @@ describe('isSignedOutResult', () => {
   it('is false for a network error, so the offline copy is kept', () => {
     assert.equal(isSignedOutResult({ type: 'auth/checkSession/rejected', error: { message: 'Network Error' } }), false)
   })
+})
+
+it('a saved copy from last month starts monthly-reset schemes at zero', () => {
+  const data = { customers: [{ _id: 'c1', balance: 200, enrolledSchemes: [{ schemeId: 's1', balance: 200, resetsMonthly: true }, { schemeId: 's2', balance: 50 }] }] }
+  const [customer] = resetPastMonthBalances(data, '2026-09-30T10:00:00Z', new Date('2026-09-30T19:00:00Z')).customers
+  assert.equal(customer.balance, 0)
+  assert.deepEqual(customer.enrolledSchemes.map((s) => s.balance), [0, 50])
+  assert.equal(resetPastMonthBalances(data, '2026-09-30T10:00:00Z', new Date('2026-09-30T11:00:00Z')), data)
 })

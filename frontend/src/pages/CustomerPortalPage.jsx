@@ -148,6 +148,7 @@ function Statement({ account, onExpired }) {
             <div><dt>Opening</dt><dd>{money(data.openingBalance)}</dd></div>
             <div><dt>Deposits</dt><dd>{money(data.summary.receipts.total)}</dd></div>
             <div><dt>Withdrawals</dt><dd>{money(data.summary.payments.total)}</dd></div>
+            {data.summary.resetAmount > 0 && <div><dt>Month reset</dt><dd>-{money(data.summary.resetAmount)}</dd></div>}
             <div><dt>Closing</dt><dd>{money(data.summary.closingBalance)}</dd></div>
           </dl>
           {data.transactions.length === 0 ? (

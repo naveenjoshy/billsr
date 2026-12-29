@@ -26,7 +26,7 @@ Version 7.0 aligns this document with the current build:
 ### 3.1 Authentication & Access Control
 
 * **Role-based access.** Three roles: `Superadmin`, `Bank`, `Agent`. All roles sign in on one login screen with email and password.
-* **Sessions.** Login issues a short-lived access token and an httpOnly refresh cookie. Sessions are stored server-side and expire after 10 minutes of inactivity.
+* **Sessions.** Login issues a short-lived access token and an httpOnly refresh cookie. Sessions are stored server-side and expire after 10 minutes of inactivity. An open page renews its session; it signs itself out after 10 minutes without use (8 hours for agents, who work where the signal drops).
 * **Brute-force protection.** Login attempts are rate-limited in memory with periodic cleanup of expired entries.
 * **First login and resets.** Newly provisioned agents must set a password on first login (`password_reset_flag`). Password reset uses an email OTP.
 * **Account suspension.** `users.is_active` is the source of truth for whether a user can sign in. Suspending an agent sets this flag and records a reason. Suspending a bank changes its compliance status and does not by itself block sign-in (see 3.2).

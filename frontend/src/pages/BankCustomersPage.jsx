@@ -2000,6 +2000,12 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
                             {money(reportData.summary?.netDifference)}
                           </span>
                         </div>
+                        {reportData.summary?.resetAmount > 0 && (
+                          <div className="bcp-summary-row">
+                            <span className="bcp-summary-label">Reset at start of month</span>
+                            <span className="bcp-summary-val text-rust">-{money(reportData.summary.resetAmount)}</span>
+                          </div>
+                        )}
                         <div className="bcp-summary-row bcp-summary-highlight is-closing">
                           <span className="bcp-summary-label">Closing Passbook Balance</span>
                           <span className="bcp-summary-val text-emerald">
@@ -2096,6 +2102,12 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
                       </div>
                       <div className="bcp-th-divider" />
 
+                      {reportData.summary?.resetAmount > 0 && (
+                        <div className="bcp-th-row">
+                          <span>Reset at start of month:</span>
+                          <span>-{money(reportData.summary.resetAmount)}</span>
+                        </div>
+                      )}
                       <div className="bcp-th-row bcp-th-bold bcp-th-lg">
                         <span>CLOSING BALANCE:</span>
                         <span>{money(reportData.summary?.closingBalance)}</span>

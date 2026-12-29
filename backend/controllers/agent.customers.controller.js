@@ -18,6 +18,7 @@ import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
 import { emitToBank } from '../realtime/socket.js'
 import { istDayKey, istDayStart } from '../utils/istDay.js'
 import { effectiveStatus } from './bank.common.js'
+import { zeroPastCycles } from '../utils/schemeOpening.js'
 
 export async function onboardCustomer(req, res) {
   const agent = await Agent.findOne({ user_id: req.auth.sub })
@@ -450,6 +451,7 @@ export async function getAgentCustomersList(req, res) {
           $group: {
             _id: { customer_id: '$customer_id', scheme_id: '$scheme_id' },
             balance: { $first: '$balance_snapshot.new_balance' },
+            last_date: { $first: '$collect_date' },
           },
         },
       ]),
@@ -463,7 +465,7 @@ export async function getAgentCustomersList(req, res) {
     })
 
     const schemeBalMap = new Map(
-      latestBalances.map((b) => [`${b._id.customer_id}_${b._id.scheme_id}`, Number(b.balance)]),
+      (await zeroPastCycles(latestBalances, 'balance')).map((b) => [`${b._id.customer_id}_${b._id.scheme_id}`, Number(b.balance)]),
     )
     const custStatsMap = new Map(txTotals.map(({ _id, ...stats }) => [String(_id), stats]))
 
