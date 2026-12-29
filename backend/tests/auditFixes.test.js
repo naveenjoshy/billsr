@@ -122,6 +122,15 @@ describe('audit fixes', () => {
     expect(res.body.customers.map((c) => c.name)).toEqual(['Shop Waiting'])
   })
 
+  it('keeps a customer waiting for approval above an approved one earlier in the alphabet', async () => {
+    const data = await seed()
+    await Customer.create({ bank_id: data.bank._id, agent_id: data.agent._id, name: 'Zara', account_no: '1002', phone: '9', status: 'P' })
+    const res = createMockRes()
+    await listBankCustomers({ auth: { sub: String(data.owner._id) }, query: {} }, res)
+
+    expect(res.body.customers.map((c) => c.name)).toEqual(['Zara', 'Shop One'])
+  })
+
   it('saves a new bank phone number', async () => {
     const { owner, bank } = await seed()
     const emailVerificationToken = issueEmailVerificationToken({ email: owner.email, purpose: 'user_email_change', requestedBy: String(owner._id) })

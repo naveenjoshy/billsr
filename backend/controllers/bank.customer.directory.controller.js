@@ -357,8 +357,8 @@ export async function listBankCustomers(req, res) {
     ])
 
     const indexes = indexCustomerDetails(customerSchemes, await zeroPastCycles(latestSchemeBalances, 'new_balance'), customerTxStats)
-    const formattedCustomers = (await Promise.all(customers.map((c) => buildCustomerDirectoryRow(c, indexes))))
-      .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
+    // The database already ordered the page: waiting for approval first, then by name.
+    const formattedCustomers = await Promise.all(customers.map((c) => buildCustomerDirectoryRow(c, indexes)))
 
     const formattedAgents = bankAgents
       .map((ag) => ({

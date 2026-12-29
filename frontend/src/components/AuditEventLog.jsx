@@ -22,6 +22,7 @@ const TYPE_OPTIONS = [
 export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
   const [events, setEvents] = useState(initialEvents)
   const [loading, setLoading] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [datePreset, setDatePreset] = useState('all')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -52,6 +53,7 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
     let active = true
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true)
+    setLoadFailed(false)
 
     // The chosen dates go to the server: it returns only the newest 100, so filtering here alone would miss older days.
     const daysBack = { today: 0, '7days': 7, '30days': 30 }[datePreset]
@@ -68,6 +70,7 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
         }
       })
       .catch(() => {
+        if (active) setLoadFailed(true)
         if (active && initialEvents.length > 0) {
           setEvents(initialEvents)
         }
@@ -367,7 +370,13 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
             </div>
           )}
 
-          {!loading && filteredEvents.length === 0 && (
+          {!loading && loadFailed && (
+            <div className="ael-state-empty" role="alert">
+              Could not load history, so this list may be incomplete. Close this box and open it again.
+            </div>
+          )}
+
+          {!loading && !loadFailed && filteredEvents.length === 0 && (
             <div className="ael-state-empty">
               <svg viewBox="0 0 20 20" fill="currentColor" className="ael-empty-icon">
                 <path
