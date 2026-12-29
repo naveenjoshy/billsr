@@ -6,6 +6,7 @@ import { useToast } from '../context/ToastContext'
 import {
   getOfflineUserKey,
   listOfflineTransactions,
+  describeFailedEntries,
   OUTBOX_UPDATED_EVENT,
   removeOfflineTransaction,
   syncOfflineTransactions,
@@ -50,8 +51,8 @@ export default function AgentHeader({
     if (failed.length === 0) return refreshOutboxCounts()
     const ok = window.confirm(
       `Discard ${failed.length} failed collection${failed.length > 1 ? 's' : ''}?\n\n` +
-        'These were NOT recorded. Record them again on the transaction page if the customer still paid.\n\n' +
-        `Reason: ${failed[0].errorMessage || 'unknown'}`,
+        'These were NOT recorded. Note them down first, then record again any the customer still paid.\n\n' +
+        describeFailedEntries(failed),
     )
     if (!ok) return
     await Promise.all(failed.map((i) => removeOfflineTransaction(i.clientTxId)))

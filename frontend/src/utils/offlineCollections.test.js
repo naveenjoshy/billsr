@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyOutboxToAgentHome, isSignedOutResult, resetPastMonthBalances } from './offlineCollections.js'
+import { applyOutboxToAgentHome, isSignedOutResult, resetPastMonthBalances, describeFailedEntries } from './offlineCollections.js'
 
 const pending = (type, amount, mode = 'C', extra = {}) => ({
   clientTxId: `tx-${type}-${amount}-${mode}`,
@@ -77,4 +77,16 @@ it('a saved copy from last month starts monthly-reset schemes at zero', () => {
   assert.equal(customer.balance, 0)
   assert.deepEqual(customer.enrolledSchemes.map((s) => s.balance), [0, 50])
   assert.equal(resetPastMonthBalances(data, '2026-09-30T10:00:00Z', new Date('2026-09-30T11:00:00Z')), data)
+})
+
+it('names the customer, amount, time and reason of every refused entry', () => {
+  const entry = (name, amount, type, errorMessage) => ({
+    payload: { amount, type, mode: 'C', transactTime: '2026-10-03T05:30:00Z' },
+    meta: { customerName: name, accountNo: '1001', schemeName: 'Daily' },
+    errorMessage,
+  })
+  const text = describeFailedEntries([entry('Asha', 1500, 'D', 'Too old'), entry('Ravi', 200, 'W', 'No balance')])
+  for (const part of ['Asha, A/c 1001, Daily', 'Deposit ₹1,500 cash', '11:00', 'Reason: Too old', 'Ravi', 'Withdrawal ₹200 cash', 'Reason: No balance']) {
+    assert.ok(text.includes(part), part)
+  }
 })

@@ -203,6 +203,16 @@ async function updateOfflineTransaction(clientTxId, patch) {
  * Applies queued pending transactions optimistically onto a cached or live
  * getAgentHome() payload so customer balances and cash-in-hand stay accurate offline.
  */
+// One line per refused entry. Discarding deletes the only copy, so the agent must see whose money each one was.
+export function describeFailedEntries(items) {
+  return items.map(({ payload = {}, meta = {}, createdAt, errorMessage }) => {
+    const when = new Date(payload.transactTime || createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })
+    const who = [meta.customerName || meta.shopName || 'Unknown customer', meta.accountNo && `A/c ${meta.accountNo}`, meta.schemeName].filter(Boolean).join(', ')
+    const what = `${payload.type === 'W' ? 'Withdrawal' : 'Deposit'} ₹${Number(payload.amount || 0).toLocaleString('en-IN')} ${payload.mode === 'T' ? 'transfer' : 'cash'}`
+    return `${who}\n${what}, ${when}\nReason: ${errorMessage || 'unknown'}`
+  }).join('\n\n')
+}
+
 export function applyOutboxToAgentHome(data, outboxItems = []) {
   if (!data || !Array.isArray(outboxItems)) return data
   const pendingItems = outboxItems.filter((item) => item.status === 'pending')
