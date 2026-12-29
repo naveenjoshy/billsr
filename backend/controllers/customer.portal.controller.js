@@ -91,10 +91,11 @@ async function takeCode(target) {
   return `Please wait ${wait}s before requesting another code.`
 }
 
-// A code that never went out does not count, and may be asked for again at once.
+// A code that never went out does not count, and may be asked for again at once. The time is set back rather than
+// erased, because the hourly reset is measured from it.
 const returnCode = (target) => CustomerLoginLimit.updateOne(
   { _id: `${target}|${istDayKey(new Date())}`, codes: { $gt: 0 } },
-  { $inc: { codes: -1 }, $unset: { sent_at: '' } },
+  { $inc: { codes: -1 }, $set: { sent_at: new Date(Date.now() - OTP_RESEND_COOLDOWN_SECONDS * 1000) } },
 )
 
 export async function sendPortalOtp(req, res) {

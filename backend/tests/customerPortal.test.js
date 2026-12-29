@@ -131,7 +131,7 @@ it('does not count a code that could not be sent', async () => {
   jest.spyOn(console, 'error').mockImplementation(() => {})
   const email = 'down@example.com'
   await makeCustomer({ account_no: 'D1', email, email_verified: true })
-  jest.spyOn(OtpChallenge, 'create').mockRejectedValue(new Error('mail down'))
+  jest.spyOn(OtpChallenge, 'create').mockRejectedValueOnce(new Error('mail down'))
   assert.equal((await request(app).post('/api/customer/otp/send').send({ email })).status, 200)
   let row
   for (let i = 0; i < 100; i += 1) {
@@ -139,7 +139,10 @@ it('does not count a code that could not be sent', async () => {
     if (row?.codes === 0) break
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
-  assert.deepEqual([row.codes, row.sent_at], [0, undefined])
+  assert.equal(row.codes, 0)
+  // The time is kept, so the hourly reset still applies, and the next request is not made to wait.
+  assert.ok(row.sent_at)
+  assert.equal((await request(app).post('/api/customer/otp/send').send({ email })).status, 200)
 })
 
 it('allows five sign-ins a day for one email', async () => {
