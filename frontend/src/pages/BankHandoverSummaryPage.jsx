@@ -214,17 +214,17 @@ export default function BankHandoverSummaryPage({ user, onNavigate, onUserUpdate
           <article className="bank-kpi">
             <p className="bank-kpi-label">CONFIRMED HANDOVERS</p>
             <p className="bank-kpi-value">{filtered.length}</p>
-            <span className="bank-kpi-foot">Recorded agent handovers</span>
+            <span className="bank-kpi-foot">All unverified, plus latest 50 verified</span>
           </article>
           <article className="bank-kpi">
             <p className="bank-kpi-label">TOTAL CASH HANDED OVER</p>
             <p className="bank-kpi-value">{money(totalHandedOver)}</p>
-            <span className="bank-kpi-foot">Net cash settled across periods</span>
+            <span className="bank-kpi-foot">Net cash in the handovers listed</span>
           </article>
           <article className="bank-kpi">
             <p className="bank-kpi-label">GROSS CASH COLLECTED</p>
             <p className="bank-kpi-value">{money(totalCollectedCash)}</p>
-            <span className="bank-kpi-foot">Before cash payouts</span>
+            <span className="bank-kpi-foot">Listed handovers, before payouts</span>
           </article>
           <article className="bank-kpi">
             <p className="bank-kpi-label">CURRENT CASH IN FIELD</p>

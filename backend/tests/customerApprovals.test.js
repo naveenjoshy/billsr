@@ -140,6 +140,19 @@ describe('approval, rejection and busy-lock paths', () => {
     assert.equal(audit.mock.calls[0][0][0].previous_value.name, 'Rejected Name')
   })
 
+  it('refuses to reject an update when none is waiting, and records nothing', async () => {
+    const userId = new mongoose.Types.ObjectId().toString()
+    const bankId = stubBank(userId)
+    const audit = jest.spyOn(AuditLog, 'create').mockImplementation(async (doc) => doc)
+    const stored = storeCustomer({ pending_update: null }, bankId)
+
+    const res = createMockRes()
+    await rejectCustomerUpdate({ auth: { sub: userId }, params: { id: String(stored._id) } }, res)
+
+    assert.equal(res.statusCode, 400)
+    assert.equal(audit.mock.calls.length, 0)
+  })
+
   it('rejecting an enrollment marks the customer rejected and keeps the given reason', async () => {
     const userId = new mongoose.Types.ObjectId().toString()
     const bankId = stubBank(userId)

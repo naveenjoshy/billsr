@@ -33,6 +33,20 @@ async function agentHoldings(bankId) {
   )
 }
 
+// Every handover still waiting for the bank, however old, plus the latest 50 verified ones.
+// shortcut: the waiting ones are not paged; page them if a bank leaves hundreds unverified.
+async function handoversToShow(bankId) {
+  const find = (filter) => Handover.find({ bank_id: bankId, ...filter })
+    .sort({ confirmed_at: -1, to_date: -1 })
+    .populate({ path: 'agent_id', populate: { path: 'user_id', select: 'userID name' } })
+    .lean()
+  const [waiting, verified] = await Promise.all([
+    find({ bank_verified: { $ne: true } }),
+    find({ bank_verified: true }).limit(50),
+  ])
+  return [...waiting, ...verified].sort((a, b) => new Date(b.confirmed_at) - new Date(a.confirmed_at))
+}
+
 export async function getDashboard(req, res) {
   try {
     const bank = await findOwnBank(req, res)
@@ -95,14 +109,7 @@ export async function getDashboard(req, res) {
       ]),
       agentHoldings(bank._id),
       User.findById(req.auth.sub).select('name').lean(),
-      Handover.find({ bank_id: bank._id })
-        .sort({ confirmed_at: -1, to_date: -1 })
-        .limit(50)
-        .populate({
-          path: 'agent_id',
-          populate: { path: 'user_id', select: 'userID name' },
-        })
-        .lean(),
+      handoversToShow(bank._id),
     ])
 
     const byType = Object.fromEntries(today.map((row) => [row._id, row]))

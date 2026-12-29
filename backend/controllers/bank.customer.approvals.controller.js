@@ -300,6 +300,11 @@ export async function rejectCustomerUpdate(req, res) {
         return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
       }
 
+      // A stale screen must not record a rejection after the change was already decided.
+      if (!customer.pending_update) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'No pending updates found for this customer.' })
+      }
+
       const rejectedUpdate = customer.pending_update
       customer.pending_update = null
       customer.approval_status = 'APPROVED'

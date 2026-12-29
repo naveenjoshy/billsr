@@ -50,4 +50,25 @@ describe('getDashboard against a real MongoDB replica set', () => {
     assert.equal(res.body.kpis.deposits, 100)
     assert.equal(res.body.kpis.transactionCount, 1)
   })
+
+  it('keeps an old unverified handover on the list behind 50 newer verified ones', async () => {
+    const userId = new mongoose.Types.ObjectId()
+    const bankId = new mongoose.Types.ObjectId()
+    await mongoose.connection.collection('banks').insertOne({
+      _id: bankId, user_id: userId, bank_name: 'Busy Bank', license_expiry: new Date(Date.now() + 90 * 86400e3),
+    })
+    const row = (minute, verified) => ({
+      bank_id: bankId, agent_id: new mongoose.Types.ObjectId(), bank_verified: verified,
+      to_date: new Date(Date.UTC(2026, 0, 1, 0, minute)), confirmed_at: new Date(Date.UTC(2026, 0, 1, 0, minute)),
+    })
+    await mongoose.connection.collection('handovers').insertMany([
+      row(0, false), ...Array.from({ length: 51 }, (_, i) => row(i + 1, true)),
+    ])
+
+    const res = createMockRes()
+    await getDashboard({ auth: { sub: String(userId) }, query: {} }, res)
+
+    assert.equal(res.body.handovers.length, 51)
+    assert.equal(res.body.handovers.at(-1).bankVerified, false)
+  })
 })
