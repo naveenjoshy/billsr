@@ -9,11 +9,12 @@ import { loginLimiter } from '../routes/auth.routes.js'
 import { requireAuth } from '../middleware/auth.js'
 import { OtpChallenge } from '../models/OtpChallenge.js'
 import { Agent } from '../models/Agent.js'
+import { Bank } from '../models/Bank.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Session, SESSION_INACTIVITY_MS } from '../models/Session.js'
 import { User } from '../models/User.js'
 import { OTP_MAX_ATTEMPTS, hashOtpCode } from '../utils/otp.js'
-import { createMockRes } from './helpers.js'
+import { chain, createMockRes } from './helpers.js'
 import { stubTransactionSession } from './distributedLockStub.js'
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret_for_unit_tests'
@@ -34,7 +35,12 @@ function makeChainableQuery(result) {
 }
 
 describe('session management', () => {
-  beforeEach(() => stubTransactionSession())
+  beforeEach(() => {
+    stubTransactionSession()
+    // No linked bank, so the suspended-bank check lets these logins through.
+    jest.spyOn(Bank, 'findOne').mockImplementation(() => chain(null))
+    jest.spyOn(Agent, 'findOne').mockImplementation(() => chain(null))
+  })
   afterEach(() => jest.restoreAllMocks())
 
   it('regenerates session ID on login and sets HttpOnly, Secure, SameSite=Strict cookies with 10m access and 7d refresh maxAge', async () => {
@@ -360,7 +366,7 @@ describe('session management', () => {
     // The code is burned after its guesses run out: another address cannot keep guessing it.
     const otherIpRes = createMockRes()
     await resetPassword({ ip: '198.51.100.20', body: { ...attacker.body, otp: '654321' } }, otherIpRes)
-    assert.equal(otherIpRes.statusCode, 429)
+    assert.equal(otherIpRes.statusCode, 400)
     assert.equal(deleteChallengeMock.mock.calls.length, 1)
   })
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { csvCell } from '../utils/csv'
 import { getBankAuditEvents } from '../services/bankService'
 import './AuditEventLog.css'
 import { istDayEnd, istDayKey, istDayStart } from '../utils/dateFormat'
@@ -148,14 +149,9 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
   const handleExportCSV = () => {
     if (!filteredEvents.length) return
     const headers = ['Event ID', 'Date', 'Time', 'Type', 'Source', 'Description']
-    const rows = filteredEvents.map((e) => [
-      e.id,
-      `"${e.date || ''}"`,
-      `"${e.time || ''}"`,
-      `"${e.type || 'info'}"`,
-      `"${e.source || ''}"`,
-      `"${(e.description || '').replace(/"/g, '""')}"`,
-    ])
+    const rows = filteredEvents.map((e) =>
+      [e.id, e.date, e.time, e.type || 'info', e.source, e.description].map(csvCell),
+    )
 
     const csvContent =
       'data:text/csv;charset=utf-8,' +

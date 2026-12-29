@@ -11,8 +11,9 @@ import { User } from '../models/User.js'
 import { fieldFromSchema, NAME, USER_ID, validateEmailFormat, validateSection } from '../middleware/validate.js'
 import { escapeRegex } from '../utils/regex.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
-import { MAX_FAILED_LOGINS, MAX_FAILED_LOGINS_PER_ACCOUNT, clearFailures, isLocked, recordFailure } from '../utils/loginLockout.js'
+import { MAX_FAILED_LOGINS, MAX_FAILED_LOGINS_PER_ACCOUNT, clearFailures, isKnownLogin, isLocked, recordFailure, rememberLogin } from '../utils/loginLockout.js'
 import { passwordStrengthError } from '../utils/passwordPolicy.js'
+import { bankAccessError } from '../utils/bankAccess.js'
 
 const ACCESS_COOKIE = 'accessToken'
 const REFRESH_COOKIE = 'refreshToken'
@@ -150,7 +151,7 @@ export async function login(req, res) {
 
   const failureKey = `login|${req.ip}|${identifier.toLowerCase()}`
   const accountKey = `login|account|${identifier.toLowerCase()}`
-  if (isLocked(failureKey) || isLocked(accountKey, MAX_FAILED_LOGINS_PER_ACCOUNT)) {
+  if (isLocked(failureKey) || (!isKnownLogin(failureKey) && isLocked(accountKey, MAX_FAILED_LOGINS_PER_ACCOUNT))) {
     return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({
       message: 'Too many failed login attempts. Please try again later.',
     })
@@ -177,6 +178,12 @@ export async function login(req, res) {
 
   clearFailures(failureKey)
   clearFailures(accountKey)
+  rememberLogin(failureKey)
+  // Checked only after the password, so it tells a stranger nothing about the account.
+  const blocked = await bankAccessError(user._id, user.role)
+  if (blocked) {
+    return res.status(blocked.errorStatus).json({ message: blocked.errorMessage, code: blocked.errorCode })
+  }
   const oldSid = extractSessionIdFromReq(req)
 
   if (!user.first_login_at) {
@@ -225,6 +232,11 @@ export async function refreshToken(req, res) {
     const user = await User.findById(payload.sub).select('userID name email role is_active')
     if (!user || !user.is_active) {
       return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.UNAUTHORIZED_ACCESS })
+    }
+
+    const blocked = await bankAccessError(user._id, user.role)
+    if (blocked) {
+      return res.status(blocked.errorStatus).json({ message: blocked.errorMessage, code: blocked.errorCode })
     }
 
     const sid = await createFreshSession(user._id, payload.sid, RENEWAL_GRACE_MS)

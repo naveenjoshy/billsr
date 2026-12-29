@@ -297,7 +297,7 @@ export async function syncOfflineTransactions(user, submitFn) {
           const remaining = (await listOfflineTransactions(user)).filter((i) => i.status === 'pending').length
           return { syncedCount, failedCount, remainingCount: remaining, stoppedOffline: true }
         }
-        if (err?.status === 401) {
+        if (err?.status === 401 || err?.status === 403) {
           const remaining = (await listOfflineTransactions(user)).filter((i) => i.status === 'pending').length
           return { syncedCount, failedCount, remainingCount: remaining, authRequired: true }
         }

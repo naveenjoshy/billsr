@@ -77,7 +77,7 @@ export async function sendEmailOtpController(req, res) {
   } catch (error) {
     console.error('sendEmailOtpController error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
-      message: error?.message || 'Unable to send verification email.',
+      message: 'Unable to send verification email.',
     })
   }
 }

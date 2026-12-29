@@ -33,7 +33,7 @@ The Super Admin is the platform developer. The role has global scope across all 
 
 **Endpoints:** `GET /api/admin/banks`, `POST /api/admin/banks`, `POST /api/admin/banks/:id/extend`, `POST /api/admin/banks/:id/suspension`.
 
-**Limits:** suspending a bank changes its compliance status but does not block its users (see the TRD, Section 10).
+**Access rule:** a suspended bank, or an expired licence with no current grace period, blocks the bank and its agents.
 
 ### SA-2. Agent and Customer Directory (cross-bank)
 **Purpose:** view agents and customers across all banks.
@@ -240,6 +240,7 @@ The agent works in the field, mainly on a phone-sized screen. Each module is a t
 **Endpoints:** `POST /api/auth/first-login-password`.
 
 ### SH-3. Forgot Password
+**Limit:** an agent or bank login can reset its password once in 24 hours.
 **Features:** request a one-time code by email, then set a new password. The request response does not reveal whether the email exists.
 **Endpoints:** `POST /api/auth/password-reset/send-otp`, `POST /api/auth/password-reset`.
 

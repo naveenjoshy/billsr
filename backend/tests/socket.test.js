@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken'
 import mongoose from 'mongoose'
 import { io as connectClient } from 'socket.io-client'
 import { Agent } from '../models/Agent.js'
+import { Bank } from '../models/Bank.js'
 import { Session } from '../models/Session.js'
 import { User } from '../models/User.js'
 import { chain } from './helpers.js'
@@ -36,6 +37,7 @@ describe('socket realtime gate', () => {
   })
 
   beforeEach(() => {
+    jest.spyOn(Bank, 'findOne').mockImplementation(() => chain(null))
     jest.spyOn(User, 'findById').mockImplementation(() => chain({ is_active: true }))
     jest.spyOn(Session, 'findOne').mockImplementation(() => chain({ last_activity_at: new Date() }))
     jest.spyOn(Agent, 'findOne').mockImplementation(() => chain({ _id: agentId }))

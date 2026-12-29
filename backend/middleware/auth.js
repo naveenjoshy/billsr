@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Session, SESSION_COOKIE_OPTS, SESSION_INACTIVITY_MS } from '../models/Session.js'
 import { User } from '../models/User.js'
+import { bankAccessError } from '../utils/bankAccess.js'
 
 const SESSION_TOUCH_MS = 60 * 1000
 
@@ -34,6 +35,9 @@ export async function verifyTokenAndSession(token, { allowPending = false, touch
 
   const error = loginError(decoded, user, session, { allowPending })
   if (error) return error
+
+  const blocked = await bankAccessError(decoded.sub, decoded.role)
+  if (blocked) return blocked
 
   // shortcut: the session slides at most once a minute, so an idle user can be logged out up to a minute early; raise SESSION_TOUCH_MS if that matters.
   if (touchSession && now - session.last_activity_at >= SESSION_TOUCH_MS) {

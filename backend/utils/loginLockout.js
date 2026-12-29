@@ -27,3 +27,13 @@ export const recordFailure = (key) => {
 }
 
 export const clearFailures = (key) => failedAttempts.delete(key)
+
+// Addresses that have signed in to an account before. They skip the account-wide lock, so strangers
+// guessing from elsewhere cannot keep the owner out. The per-address lock still applies to them.
+// shortcut: in memory and capped, so a restart forgets them; persist if owners still get locked out
+const knownLogins = new Set()
+export const isKnownLogin = (key) => knownLogins.has(key)
+export const rememberLogin = (key) => {
+  knownLogins.add(key)
+  if (knownLogins.size > 10000) knownLogins.delete(knownLogins.values().next().value)
+}

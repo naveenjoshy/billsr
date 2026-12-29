@@ -160,7 +160,7 @@ Read access: Super Admin through `GET /api/admin/audit-logs`; Bank Admin through
 | Requirement from v1.0 | Status | Notes |
 | :--- | :--- | :--- |
 | Unified login by email and password, role-based routing | **Implemented** | Login returns the user; the client routes by role. |
-| Bank license tracking, grace periods, Super Admin extension and suspension | **Partial** | Expiry, grace, and status are stored, extended, and shown on dashboards. They do not block bank or agent requests. |
+| Bank license tracking, grace periods, Super Admin extension and suspension | **Implemented** | A suspended bank, or an expired licence with no current grace period, blocks bank and agent login, requests and live updates with `403`. |
 | Daily CRON job to suspend expired banks and send reminders | **Not implemented** | No scheduler exists in the code. `last_renewal_reminder_sent` is stored but nothing sends reminders. |
 | Agent cash-holding limit enforcement (403 lockout) | **Not implemented as a block** | Limits and holding days are enforced as alerts. Collections are accepted. This was a deliberate product change (see README). |
 | Customer KYC with photos and ID, stored in S3 | **Implemented** | Presigned read URLs. |
@@ -198,14 +198,13 @@ Read access: Super Admin through `GET /api/admin/audit-logs`; Bank Admin through
 
 ### 13. Open Items
 
-1. **Enforce bank licence and suspension.** Add middleware that checks `license_expiry` and `compliance_status.account_status` on bank and agent requests, and returns `403`. Decide the grace-period rule first.
-2. **Scheduled jobs.** Add a daily job to move expired banks to `Grace` or `Suspended` and to send renewal reminders. Needs a scheduler (for example node-cron or an external cron calling an internal endpoint).
-3. **Audit coverage.** Review every write route and confirm it calls the audit writer, or move audit writing into shared middleware.
-4. **Shared rate-limit store** if the API runs on more than one instance.
-5. **Bluetooth printing.** Decide whether printing stays in the browser (print dialog) or moves to a native or Bluetooth module. Then build and test the ESC/POS path.
-6. **Frontend tests.** Add component and end-to-end tests for the agent and bank flows.
-7. **Remove `Agent.status`** after the migration that moves suspension to `users.is_active`.
-8. **Security headers.** Verify whether a hardening middleware is needed.
+1. **Scheduled jobs.** Add a daily job to move expired banks to `Grace` or `Suspended` and to send renewal reminders. Needs a scheduler (for example node-cron or an external cron calling an internal endpoint).
+2. **Audit coverage.** Review every write route and confirm it calls the audit writer, or move audit writing into shared middleware.
+3. **Shared rate-limit store** if the API runs on more than one instance.
+4. **Bluetooth printing.** Decide whether printing stays in the browser (print dialog) or moves to a native or Bluetooth module. Then build and test the ESC/POS path.
+5. **Frontend tests.** Add component and end-to-end tests for the agent and bank flows.
+6. **Remove `Agent.status`** after the migration that moves suspension to `users.is_active`.
+7. **Security headers.** Verify whether a hardening middleware is needed.
 
 ---
 

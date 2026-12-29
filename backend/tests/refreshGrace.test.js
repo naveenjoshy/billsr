@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken'
 import mongoose from 'mongoose'
 import { refreshToken } from '../controllers/auth.controller.js'
 import { verifyTokenAndSession } from '../middleware/auth.js'
+import { Agent } from '../models/Agent.js'
 import { Session } from '../models/Session.js'
 import { User } from '../models/User.js'
 import { chain } from './helpers.js'
@@ -26,6 +27,7 @@ describe('token renewal keeps the old session briefly', () => {
     jest.spyOn(User, 'findById').mockImplementation(() => ({
       select: async () => ({ _id: userId, userID: 'A1', name: 'Asha', email: 'a@x.test', role: 'Agent', is_active: true }),
     }))
+    jest.spyOn(Agent, 'findOne').mockImplementation(() => chain(null))
     jest.spyOn(Session, 'create').mockImplementation(async (doc) => doc)
     const update = jest.spyOn(Session, 'updateOne').mockImplementation(async () => ({ modifiedCount: 1 }))
     const remove = jest.spyOn(Session, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))

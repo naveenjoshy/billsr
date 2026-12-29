@@ -20,6 +20,8 @@ import {
   verifyOtpHash,
 } from '../utils/otp.js'
 
+const RESET_INTERVAL_MS = 24 * 60 * 60 * 1000
+
 async function findActiveUserByEmail(email) {
   return User.findOne({
     $expr: {
@@ -64,15 +66,13 @@ export async function sendPasswordResetOtp(req, res) {
       .sort({ created_at: -1 })
       .lean()
 
-    if (existing) {
-      const elapsedSec = Math.floor((Date.now() - new Date(existing.created_at).getTime()) / 1000)
-      if (elapsedSec < OTP_RESEND_COOLDOWN_SECONDS) {
-        const waitSec = OTP_RESEND_COOLDOWN_SECONDS - elapsedSec
-        return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({
-          message: `Please wait ${waitSec}s before requesting another OTP.`,
-          retryAfterSeconds: waitSec,
-        })
-      }
+    // Inside the cooldown nothing new is sent, but the reply matches the unknown-email one.
+    if (existing && Date.now() - new Date(existing.created_at).getTime() < OTP_RESEND_COOLDOWN_SECONDS * 1000) {
+      return res.status(HTTP_STATUS.OK).json({
+        message: 'If an active account exists for that email, a verification OTP has been sent.',
+        expiresInSeconds: ttlSeconds,
+        cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+      })
     }
 
     const code = generateOtpCode()
@@ -159,11 +159,10 @@ export async function resetPassword(req, res) {
       { $inc: { attempts: 1 } },
       { returnDocument: 'after' },
     )
+    // Every bad-code reply is the same, so it does not show whether the account exists.
     if (!claimed) {
       await OtpChallenge.deleteOne({ _id: challenge._id })
-      return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({
-        message: 'Too many invalid attempts. Please request a new OTP.',
-      })
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid or expired OTP.' })
     }
 
     const valid = verifyOtpHash({
@@ -173,13 +172,24 @@ export async function resetPassword(req, res) {
       expectedHash: challenge.code_hash,
     })
     if (!valid) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid OTP.' })
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid or expired OTP.' })
     }
 
     clearFailures(failureKey)
-    await OtpChallenge.deleteOne({ _id: challenge._id })
+    // Told only to someone holding a valid code, so it does not reveal accounts to strangers.
+    if (['Agent', 'Bank'].includes(user.role) && Date.now() - user.password_reset_at?.getTime() < RESET_INTERVAL_MS) {
+      return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({
+        message: 'The password can be reset only once a day. Please try again later.',
+      })
+    }
+    // Only the request that removes the code goes on, so parallel requests cannot reset twice.
+    const { deletedCount } = await OtpChallenge.deleteOne({ _id: challenge._id })
+    if (!deletedCount) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid or expired OTP.' })
+    }
 
     user.password_hash = await bcrypt.hash(newPassword, 12)
+    user.password_reset_at = new Date()
     user.set('audit_trail.modified_at', new Date())
     // Only the event is logged: never the password or its hash.
     const bankId = (await Agent.findOne({ user_id: user._id }).select('bank_id').lean())?.bank_id ?? null
