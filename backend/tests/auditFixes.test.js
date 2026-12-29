@@ -48,12 +48,35 @@ describe('audit fixes', () => {
   it('refuses to cancel a deposit that a later withdrawal depends on, and changes nothing', async () => {
     const data = await seed()
     const deposit = await entry(data, 1, 'D', 500)
-    await entry(data, 2, 'W', 500)
+    const withdrawal = await entry(data, 2, 'W', 500)
+    await Transaction.updateOne({ _id: withdrawal._id }, { balance_snapshot: { opening_bal: 500, new_balance: 0 } })
     const res = createMockRes()
     await updateAdminRecordStatus({ params: { kind: 'receipts', id: String(deposit._id) }, body: { status: 'C', reason: 'Wrong' }, auth: { sub: String(id()) } }, res)
 
     expect(res.statusCode).toBe(409)
     expect((await Transaction.findById(deposit._id).lean()).transaction_status).toBe('A')
+  })
+
+  it('lets a deposit be cancelled when a later withdrawal was already uncovered before', async () => {
+    const data = await seed()
+    const deposit = await entry(data, 1, 'D', 100)
+    // Old data: the withdrawal is bigger than the balance it was made from.
+    await entry(data, 2, 'W', 500)
+    const res = createMockRes()
+    await updateAdminRecordStatus({ params: { kind: 'receipts', id: String(deposit._id) }, body: { status: 'C', reason: 'Wrong' }, auth: { sub: String(id()) } }, res)
+
+    expect(res.statusCode).toBe(200)
+  })
+
+  it('says why a cancelled withdrawal cannot be restored', async () => {
+    const data = await seed()
+    const withdrawal = await entry(data, 1, 'W', 500, 'C')
+    await Transaction.updateOne({ _id: withdrawal._id }, { balance_snapshot: { opening_bal: 500, new_balance: 0 } })
+    const res = createMockRes()
+    await updateAdminRecordStatus({ params: { kind: 'receipts', id: String(withdrawal._id) }, body: { status: 'A', reason: 'Undo' }, auth: { sub: String(id()) } }, res)
+
+    expect(res.statusCode).toBe(409)
+    expect(res.body.message).toBe('There is not enough balance to restore this withdrawal.')
   })
 
   it('counts a receipt waiting for cancellation in the monthly report', async () => {
@@ -109,5 +132,6 @@ describe('audit fixes', () => {
     expect(type('Route "A" created')).toBe('info')
     expect(type('Bank approved onboarding for "Clock House"')).toBe('info')
     expect(type('Bank approved onboarding for "Warner Stores"')).toBe('info')
+    expect(type('Bank approved onboarding for "Lock Stock Traders"')).toBe('info')
   })
 })

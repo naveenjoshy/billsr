@@ -29,8 +29,9 @@ const SESSION_MS = 30 * 60 * 1000
 const COOKIE_OPTS = { httpOnly: true, sameSite: 'strict', secure: true, path: '/api/customer' }
 const PURPOSE = 'customer_login'
 const RANGES = ['today', 'week', 'month', 'financialYear', 'custom']
-// The first code and three new ones; a sign-in starts the count again.
+// The first code and three new ones; a sign-in, or an hour without a new code, starts the count again.
 const MAX_CODES = 4
+const CODE_RESET_MS = 60 * 60 * 1000
 const MAX_DAILY_LOGINS = 5
 const DAY_LIMIT_MESSAGE = 'You have reached today\'s limit for this email. Please try again tomorrow.'
 // Own key, so a customer's login can never pass as a staff login.
@@ -68,6 +69,8 @@ async function countToday(target, filter, update) {
 async function takeCode(target) {
   const now = Date.now()
   const cooledBefore = new Date(now - OTP_RESEND_COOLDOWN_SECONDS * 1000)
+  const id = `${target}|${istDayKey(new Date())}`
+  await CustomerLoginLimit.updateOne({ _id: id, sent_at: { $lte: new Date(now - CODE_RESET_MS) } }, { $set: { codes: 0 } })
   const counted = await countToday(
     target,
     {
@@ -78,11 +81,21 @@ async function takeCode(target) {
     { $inc: { codes: 1 }, $set: { sent_at: new Date(now) } },
   )
   if (counted) return null
-  const row = await CustomerLoginLimit.findById(`${target}|${istDayKey(new Date())}`).lean()
-  if (!row || row.codes >= MAX_CODES || row.logins >= MAX_DAILY_LOGINS) return DAY_LIMIT_MESSAGE
+  const row = await CustomerLoginLimit.findById(id).lean()
+  if (!row || row.logins >= MAX_DAILY_LOGINS) return DAY_LIMIT_MESSAGE
+  if (row.codes >= MAX_CODES) {
+    const minutes = Math.max(1, Math.ceil((row.sent_at.getTime() + CODE_RESET_MS - now) / 60000))
+    return `You have asked for too many codes. Please try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`
+  }
   const wait = Math.max(1, Math.ceil((row.sent_at.getTime() + OTP_RESEND_COOLDOWN_SECONDS * 1000 - now) / 1000))
   return `Please wait ${wait}s before requesting another code.`
 }
+
+// A code that never went out does not count, and may be asked for again at once.
+const returnCode = (target) => CustomerLoginLimit.updateOne(
+  { _id: `${target}|${istDayKey(new Date())}`, codes: { $gt: 0 } },
+  { $inc: { codes: -1 }, $unset: { sent_at: '' } },
+)
 
 export async function sendPortalOtp(req, res) {
   const target = normalizeEmail(req.body.email)
@@ -98,7 +111,10 @@ export async function sendPortalOtp(req, res) {
   }
   // Answered before any customer lookup, so neither the reply nor its timing shows who is a customer.
   res.json({ message: 'If this email is registered, a login code has been sent to it.' })
-  await issueLoginCode(target).catch((error) => console.error('Customer login OTP error:', error))
+  await issueLoginCode(target).catch(async (error) => {
+    console.error('Customer login OTP error:', error)
+    await returnCode(target).catch((refundError) => console.error('Customer login limit error:', refundError))
+  })
 }
 
 async function issueLoginCode(target) {

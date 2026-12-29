@@ -98,12 +98,15 @@ it('stops accepting a code after five wrong guesses', async () => {
 it('sends one code and three new ones, waits between them, and a sign-in starts the count again', async () => {
   const email = 'retry@example.com'
   const send = () => request(app).post('/api/customer/otp/send').send({ email })
-  const waitOut = () => CustomerLoginLimit.updateMany({}, { $set: { sent_at: new Date(0) } })
+  // Two minutes ago: past the short wait, well inside the hour.
+  const waitOut = () => CustomerLoginLimit.updateMany({}, { $set: { sent_at: new Date(Date.now() - 2 * 60000) } })
   assert.equal((await send()).status, 200)
   assert.match((await send()).body.message, /Please wait/)
   for (let i = 0; i < 3; i += 1) { await waitOut(); assert.equal((await send()).status, 200) }
   await waitOut()
-  assert.match((await send()).body.message, /try again tomorrow/)
+  assert.match((await send()).body.message, /try again in 58 minutes/)
+  await CustomerLoginLimit.updateMany({}, { $set: { sent_at: new Date(Date.now() - 61 * 60000) } })
+  assert.equal((await send()).status, 200)
 
   await OtpChallenge.deleteMany({ target: email })
   await OtpChallenge.create({
@@ -113,6 +116,30 @@ it('sends one code and three new ones, waits between them, and a sign-in starts 
   })
   assert.equal((await request(app).post('/api/customer/otp/verify').send({ email, code: '123456' })).status, 200)
   assert.equal((await send()).status, 200)
+})
+
+it('never blocks an email for the day just for asking often', async () => {
+  const email = 'tapper@example.com'
+  const send = () => request(app).post('/api/customer/otp/send').send({ email })
+  assert.equal((await send()).status, 200)
+  for (let i = 0; i < 60; i += 1) assert.match((await send()).body.message, /Please wait/)
+  await CustomerLoginLimit.updateMany({}, { $set: { sent_at: new Date(Date.now() - 2 * 60000) } })
+  assert.equal((await send()).status, 200)
+})
+
+it('does not count a code that could not be sent', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {})
+  const email = 'down@example.com'
+  await makeCustomer({ account_no: 'D1', email, email_verified: true })
+  jest.spyOn(OtpChallenge, 'create').mockRejectedValue(new Error('mail down'))
+  assert.equal((await request(app).post('/api/customer/otp/send').send({ email })).status, 200)
+  let row
+  for (let i = 0; i < 100; i += 1) {
+    row = await CustomerLoginLimit.findOne({ _id: new RegExp(`^${email}`) }).lean()
+    if (row?.codes === 0) break
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  assert.deepEqual([row.codes, row.sent_at], [0, undefined])
 })
 
 it('allows five sign-ins a day for one email', async () => {

@@ -339,7 +339,7 @@ export async function recalculateLaterBalances(cancelledTx, session) {
   })
     .session(session)
     .sort({ collect_date: 1, _id: 1 })
-    .select('_id transact_type transact_amt collect_date')
+    .select('_id transact_type transact_amt collect_date balance_snapshot')
     .lean()
     .cursor()
 
@@ -354,8 +354,13 @@ export async function recalculateLaterBalances(cancelledTx, session) {
   for await (const tx of laterTxs) {
     state ??= await priorBalanceState(custId, schId, cancelledTx, session)
     const openingBal = startsNewCycle(state.prevDate, tx.collect_date, state.resetMonthly) ? 0 : state.runningBal
-    if (tx.transact_type === 'W' && roundMoney(num(tx.transact_amt)) > openingBal) {
-      throw Object.assign(new Error('This change would leave a later withdrawal without enough balance. Cancel that withdrawal first.'), { code: SHORTFALL })
+    // Refused only when this change uncovers it: a withdrawal already uncovered in old data must not block others.
+    const amount = roundMoney(num(tx.transact_amt))
+    if (tx.transact_type === 'W' && amount > openingBal && amount <= roundMoney(num(tx.balance_snapshot?.opening_bal))) {
+      const message = String(tx._id) === String(cancelledTx._id)
+        ? 'There is not enough balance to restore this withdrawal.'
+        : 'This change would leave a later withdrawal without enough balance. Cancel that withdrawal first.'
+      throw Object.assign(new Error(message), { code: SHORTFALL })
     }
     const newBalance = applyEntry(openingBal, tx)
     state.runningBal = newBalance

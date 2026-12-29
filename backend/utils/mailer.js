@@ -30,7 +30,7 @@ function getTransporter() {
       connectionTimeout: 10000,
       greetingTimeout: 10000,
       // Also how long an idle pooled connection stays open.
-      socketTimeout: 60000,
+      socketTimeout: 30000,
       auth: {
         user: cfg.user,
         pass: cfg.pass,

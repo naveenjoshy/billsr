@@ -42,7 +42,11 @@ function CustomerLogin({ onSignedIn }) {
   }
 
   const sendCode = () => run(async () => {
-    const res = await sendCustomerCode(email)
+    const res = await sendCustomerCode(email).catch((error) => {
+      // Refused by a limit: a code already in the inbox still works, and the page may have reloaded since.
+      if (error.status === 429) setCodeSent(true)
+      throw error
+    })
     setCodeSent(true)
     setStatus(res.message)
   })
