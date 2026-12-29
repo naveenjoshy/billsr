@@ -2,6 +2,7 @@ import { jest, describe, it, expect, beforeAll, afterAll, afterEach } from '@jes
 import mongoose from 'mongoose'
 import { reallocateAgentCustomers } from '../controllers/bank.agent.reallocation.controller.js'
 import { createAgentTransaction } from '../controllers/agent.transactions.controller.js'
+import { createAgent } from '../controllers/bank.agents.controller.js'
 import { onboardBank } from '../controllers/admin.banks.controller.js'
 import { updateAdminRecordStatus } from '../controllers/admin.records.controller.js'
 import { updateProfile } from '../controllers/auth.controller.js'
@@ -199,6 +200,23 @@ describe('audit fixes', () => {
     expect(res.statusCode).toBe(500)
     expect(await User.countDocuments({ userID: 'NEWBANK' })).toBe(0)
     expect(await Bank.countDocuments({ bank_name: 'New Bank' })).toBe(0)
+  })
+
+  it('leaves no login or agent behind when the new agent audit row fails', async () => {
+    const { owner } = await seed()
+    const actor = String(owner._id)
+    const user = { userID: 'NEWAGENT', name: 'New', email: 'agent@example.com', password: 'Secret#12345' }
+    const emailVerificationToken = issueEmailVerificationToken({ email: user.email, purpose: 'agent_onboard', requestedBy: actor })
+    const agents = await Agent.countDocuments()
+    jest.spyOn(AuditLog, 'create').mockRejectedValueOnce(new Error('audit down'))
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    const res = createMockRes()
+    await createAgent({ auth: { sub: actor }, newAgent: { user, agent: { phone_no: '9000000002', address: 'A' }, emailVerificationToken } }, res)
+    jest.restoreAllMocks()
+
+    expect(res.statusCode).toBe(500)
+    expect(await User.countDocuments({ userID: 'NEWAGENT' })).toBe(0)
+    expect(await Agent.countDocuments()).toBe(agents)
   })
 
   it('labels audit rows the same way on the bank and admin screens', () => {

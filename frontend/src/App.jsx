@@ -20,6 +20,7 @@ const AgentHomePage = lazy(() => import('./pages/AgentHomePage'))
 import { UserUpdateContext } from './context/UserUpdateContext'
 import { clearAgentSnapshots, isSignedOutResult } from './utils/offlineCollections'
 import { AGENT_IDLE_LIMIT_MS, IDLE_LIMIT_MS, startIdleWatch } from './utils/idleWatch'
+import { LOGIN_EXPIRED_EVENT } from './services/apiClient'
 import { connectSocket, disconnectSocket, signOutIdle, IDLE_LOGOUT_EVENT } from './services/socketClient'
 import { useSocketEvent } from './hooks/useSocketEvent'
 import './App.css'
@@ -82,6 +83,18 @@ function App() {
     window.addEventListener(IDLE_LOGOUT_EVENT, onIdle)
     return () => window.removeEventListener(IDLE_LOGOUT_EVENT, onIdle)
   }, [dispatch, handleLoggedOut])
+
+  // The saved customer list is kept, unlike a sign-out.
+  useEffect(() => {
+    const onExpired = () => {
+      disconnectSocket()
+      dispatch(resetBankNavigation())
+      dispatch(loggedOut())
+      dispatch(setAccessMessage('Your sign-in ended. Please sign in again.'))
+    }
+    window.addEventListener(LOGIN_EXPIRED_EVENT, onExpired)
+    return () => window.removeEventListener(LOGIN_EXPIRED_EVENT, onExpired)
+  }, [dispatch])
 
   useSocketEvent('session:revoked', (payload) => {
     handleLoggedOut()

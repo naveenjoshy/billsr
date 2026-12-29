@@ -433,7 +433,9 @@ export default function AgentTransactionPage({
       // A server error on an older entry is not a network problem, so say what is really holding this one.
       const stuck = cause?.waiting && cause.reason && cause.reason !== 'Server unreachable'
       toast.warning(
-        stuck
+        cause?.status === 401
+          ? 'Your sign-in ended. Collection saved on this phone and will upload after you sign in.'
+          : stuck
           ? `${cause.waiting} earlier collection(s) are still waiting to upload (${cause.reason}). This one is saved and will upload after them.`
           : 'No network connection. Collection saved offline and will sync automatically when back online.',
         'Saved Offline',
@@ -482,7 +484,8 @@ export default function AgentTransactionPage({
         onTransactionSuccess(tx)
       }
     } catch (err) {
-      if (err instanceof Error && err.message === 'Server unreachable') {
+      // An ended sign-in (401) must not lose the entry either.
+      if (err instanceof Error && (err.message === 'Server unreachable' || err.status === 401)) {
         try {
           await saveOfflineFallback(err)
           return

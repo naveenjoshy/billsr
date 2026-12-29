@@ -351,7 +351,11 @@ export async function syncOfflineTransactions(user, submitFn) {
 export async function submitAfterOutbox(user, payload, submitFn) {
   const { remainingCount, authRequired, blockedMessage, reason } = await syncOfflineTransactions(user, submitFn)
   if (remainingCount > 0) {
-    if (authRequired) throw new Error(blockedMessage || 'Please sign in again to upload your saved collections.')
+    if (authRequired) {
+      const error = new Error(blockedMessage || 'Please sign in again to upload your saved collections.')
+      // 401 means only the sign-in ended, so the caller still saves the new entry.
+      throw Object.assign(error, { status: blockedMessage ? 403 : 401 })
+    }
     throw Object.assign(new Error('Server unreachable'), { waiting: remainingCount, reason })
   }
   return submitFn(payload)

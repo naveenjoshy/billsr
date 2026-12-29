@@ -1,6 +1,10 @@
 import axios from 'axios'
 import { HTTP_STATUS } from '../constants/httpConstants'
 import { connectSocket } from './socketClient'
+import { isSessionGone } from '../utils/loginRenewal'
+
+// Fired when a request finds the login gone and it cannot be renewed, so the app can show the sign-in screen.
+export const LOGIN_EXPIRED_EVENT = 'billsr:login-expired'
 
 export const api = axios.create({
   withCredentials: true,
@@ -54,7 +58,8 @@ api.interceptors.response.use(
           return api(originalRequest)
         } catch (refreshErr) {
           isRefreshing = false
-          onRefreshFailed(new Error('Session expired'))
+          onRefreshFailed(refreshErr)
+          if (isSessionGone(refreshErr)) window.dispatchEvent(new Event(LOGIN_EXPIRED_EVENT))
           return Promise.reject(refreshErr)
         }
       }

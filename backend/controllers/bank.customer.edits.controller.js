@@ -12,6 +12,7 @@ import { sendIfSchemeUnavailable, touchEnrollableSchemes } from '../utils/enrolm
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { DEFAULT_MONTHLY_TARGET, findOwnBank } from './bank.common.js'
 import { recordMove } from '../utils/customerMoves.js'
+import { parseLocation } from '../utils/geo.js'
 
 export async function updateBankCustomer(req, res) {
   try {
@@ -44,21 +45,8 @@ export async function updateBankCustomer(req, res) {
         nextAccountNo = acct.value
       }
 
-      const toFiniteNumber = (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? Number(v) : NaN)
-      const hasLat = latitude !== undefined && latitude !== null && String(latitude).trim() !== ''
-      const hasLng = longitude !== undefined && longitude !== null && String(longitude).trim() !== ''
-      let nextLocation
-      if (hasLat || hasLng) {
-        const lat = toFiniteNumber(latitude)
-        const lng = toFiniteNumber(longitude)
-        if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
-          return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid GPS latitude is required.' })
-        }
-        if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
-          return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid GPS longitude is required.' })
-        }
-        nextLocation = { type: 'Point', coordinates: [lng, lat] }
-      }
+      const { location: nextLocation, error: locationError } = parseLocation(latitude, longitude)
+      if (locationError) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: locationError })
 
       const previousEmail = normalizeEmail(customer.email)
       const nextEmail = email !== undefined ? normalizeEmail(email) : previousEmail

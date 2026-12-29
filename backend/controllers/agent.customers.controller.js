@@ -12,7 +12,7 @@ import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
 import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { sendIfLockBusy, withLeases, withTxLock } from '../utils/txLock.js'
 import { schemeLockKey, sendIfSchemeUnavailable, touchEnrollableSchemes } from '../utils/enrolment.js'
-import { toLatLng } from '../utils/geo.js'
+import { parseLocation, toLatLng } from '../utils/geo.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
 import { emitToBank } from '../realtime/socket.js'
@@ -287,21 +287,8 @@ export async function updateAgentCustomer(req, res) {
         nextAccountNo = acct.value
       }
 
-      const toFiniteNumber = (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? Number(v) : NaN)
-      const hasLat = latitude !== undefined && latitude !== null && String(latitude).trim() !== ''
-      const hasLng = longitude !== undefined && longitude !== null && String(longitude).trim() !== ''
-      let nextLocation
-      if (hasLat || hasLng) {
-        const lat = toFiniteNumber(latitude)
-        const lng = toFiniteNumber(longitude)
-        if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
-          return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid GPS latitude is required.' })
-        }
-        if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
-          return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid GPS longitude is required.' })
-        }
-        nextLocation = { type: 'Point', coordinates: [lng, lat] }
-      }
+      const { location: nextLocation, error: locationError } = parseLocation(latitude, longitude)
+      if (locationError) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: locationError })
 
       const previousEmail = normalizeEmail(customer.email)
       const nextEmail = email !== undefined ? normalizeEmail(email) : previousEmail
