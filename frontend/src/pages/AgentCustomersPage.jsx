@@ -237,7 +237,7 @@ export default function AgentCustomersPage({
 
     setIsSavingEdit(true)
     try {
-      await updateAgentCustomer(editingCustomer._id, {
+      const res = await updateAgentCustomer(editingCustomer._id, {
         accountNo: editAccountNo.trim(),
         category: editCategory,
         name: editName.trim(),
@@ -256,7 +256,8 @@ export default function AgentCustomersPage({
         }),
       })
 
-
+      // Agent edits are only queued, so say so: the list keeps the old details until the bank approves.
+      toast.success(res.message, 'Sent for Bank Approval')
       setEditingCustomer(null)
       fetchCustomers()
     } catch (err) {
@@ -475,8 +476,10 @@ export default function AgentCustomersPage({
                         {cust.shopName || 'Individual Account'}
                       </span>
                     </div>
-                    {isPendingApproval && (
-                      <span className="customer-pending-pill">Pending Approval</span>
+                    {(isPendingApproval || cust.pendingUpdate) && (
+                      <span className="customer-pending-pill">
+                        {isPendingApproval ? 'Pending Approval' : 'Edit Pending'}
+                      </span>
                     )}
                     <span className="customer-compact-chevron" aria-hidden="true">›</span>
                   </button>

@@ -450,6 +450,7 @@
 
 .merchant-card-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -459,7 +460,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 1;
+  flex: 1 1 190px;
   min-width: 0;
 }
 
@@ -499,6 +500,7 @@
 
 .merchant-acct-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   font-size: 11px;
   color: var(--tx-text-muted);
@@ -518,6 +520,7 @@
   align-items: flex-end;
   text-align: right;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .merchant-bal-label {
@@ -536,6 +539,8 @@
 
 .merchant-sub-bar {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
   padding-top: 8px;
@@ -583,10 +588,12 @@
 }
 
 .merchant-scheme-select-wrap {
+  max-width: 100%;
   font-size: 11px;
 }
 
 .merchant-scheme-select {
+  max-width: 100%;
   font-size: 11px;
   padding: 2px 6px;
   border-radius: 6px;
@@ -1118,6 +1125,8 @@
 
 .agent-tx-route-select-row select {
   flex: 1;
+  /* A long route name must not widen the page, which pushes the bottom nav off the phone screen. */
+  min-width: 0;
   padding: 6px 8px;
   border: 1px solid #d1d5db;
   border-radius: 8px;

@@ -195,12 +195,16 @@
 
 .succ-merchant-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
 }
 
 .succ-merchant-info {
+  flex: 1 1 190px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -293,8 +297,10 @@
 
 /* Balance Delta Step (Node 4:4424) */
 .succ-balance-delta-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
   align-items: center;
   padding: 10px 0;
   border-top: 1px dashed var(--succ-card-border);
@@ -308,6 +314,7 @@
 }
 
 .succ-balance-col.text-right {
+  margin-left: auto;
   text-align: right;
   align-items: flex-end;
 }

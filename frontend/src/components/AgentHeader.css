@@ -29,7 +29,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
+  flex-shrink: 0;
 }
 
 .agent-unified-brand {
@@ -107,7 +107,29 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+/* Long agent and bank names are cut off instead of pushing the page wider than the phone. */
+.agent-unified-header-right .um-root,
+.agent-unified-header-right .um-trigger,
+.agent-unified-header-right .um-trigger-text {
+  min-width: 0;
+}
+
+.agent-unified-header-right .um-trigger {
+  max-width: 100%;
+}
+
+.agent-unified-header-right .um-trigger-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-offline-pill,
+.agent-sync-pill {
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .agent-offline-pill {

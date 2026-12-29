@@ -175,6 +175,7 @@
   align-items: center;
   gap: 8px;
   flex: 1;
+  min-width: 0;
   justify-content: center;
 }
 
@@ -1098,5 +1099,21 @@
   .agent-ledger-section-card,
   .agent-ledger-summary-report-card {
     display: none !important;
+  }
+}
+
+/* Narrow phones: tighter spacing keeps the full date and the next-day arrow visible. */
+@media (max-width: 359px) {
+  .agent-ledger-date-picker-bar,
+  .agent-ledger-date-input-wrap {
+    gap: 4px;
+  }
+
+  .agent-ledger-date-input {
+    padding: 6px 4px;
+  }
+
+  .agent-ledger-today-chip {
+    padding: 4px;
   }
 }

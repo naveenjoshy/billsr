@@ -49,6 +49,9 @@ export default function CustomerCardModal({
               {customer.phone && (
                 <span className="cust-card-phone">📞 {customer.phone}</span>
               )}
+              {customer.email && (
+                <span className="cust-card-phone">✉️ {customer.email}</span>
+              )}
               {!isApproved && (
                 <span className="cust-card-pending-badge">
                   Pending Approval — Transactions locked until bank approves

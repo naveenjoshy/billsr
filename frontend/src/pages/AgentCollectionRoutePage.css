@@ -123,6 +123,15 @@
   border-radius: 10px;
 }
 
+.route-order-item {
+  flex-wrap: wrap;
+}
+
+/* On narrow phones the buttons drop to their own line instead of squeezing the name. */
+.route-order-item .route-customer-info {
+  flex-basis: 130px;
+}
+
 .route-serial {
   flex: 0 0 26px;
   height: 26px;
@@ -141,6 +150,8 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
+  /* A long single word wraps instead of running under the move and remove buttons. */
+  overflow-wrap: anywhere;
 }
 
 .route-customer-info small {
@@ -152,6 +163,7 @@
 }
 
 .route-order-actions {
+  margin-left: auto;
   display: flex;
   gap: 6px;
 }
