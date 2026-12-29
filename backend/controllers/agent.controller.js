@@ -163,7 +163,6 @@ function buildCustomerView(c, { custSchemeGroup, custSchemeBalanceMap, custBalan
     location: toLatLng(c.location),
     phone: c.phone,
     accountNo: c.account_no ?? null,
-    // Receipts carry the statement link only when this customer can sign in.
     balance: bal,
     monthlyTarget: target,
     collectedMonth: collectedMo,
