@@ -1,5 +1,6 @@
 import { money as defaultMoney } from '../../utils/money'
 import { formatDateDDMMYYYY } from '../../utils/dateFormat'
+import { customerPortalLine } from '../../utils/customerPortal'
 
 /**
  * Bank-side Customer Transaction Statement WhatsApp message template.
@@ -28,6 +29,7 @@ export function buildBankCustomerStatementMessage({ reportData, money = defaultM
     `*Total Records:* ${reportData.summary?.totalTransactions || 0}`,
     `--------------------------------`,
     `_Generated on ${formatDateDDMMYYYY(new Date())} by Billsr._`,
+    customerPortalLine(),
   ]
 
   return lines.join('\n')

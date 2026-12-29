@@ -6,9 +6,7 @@ import mongoose from 'mongoose'
 import request from 'supertest'
 import { startReplSet, stopReplSet } from './mongoReplSet.js'
 import customerRoutes from '../routes/customer.routes.js'
-import { getAgentHome } from '../controllers/agent.controller.js'
 import { Agent } from '../models/Agent.js'
-import { createMockRes } from './helpers.js'
 import { Customer } from '../models/Customer.js'
 import { CustomerLoginLimit } from '../models/CustomerLoginLimit.js'
 import { licenseNotice } from '../utils/bankAccess.js'
@@ -178,20 +176,6 @@ it('warns agents at sign-in only when the bank licence is within 15 days or past
   assert.match(await noticeFor('2027-01-09'), /expired on 09\/01\/2027/)
 })
 
-it('tells the agent screen which customers can sign in, so only their receipts carry the link', async () => {
-  const userId = id()
-  const agent = await Agent.collection.insertOne({ user_id: userId, bank_id: id() })
-  const base = { agent_id: agent.insertedId }
-  await makeCustomer({ ...base, account_no: 'C1', email: 'yes@example.com', email_verified: true })
-  await makeCustomer({ ...base, account_no: 'C2', email: 'unproven@example.com' })
-  await makeCustomer({ ...base, account_no: 'C3' })
-  const res = createMockRes()
-  await getAgentHome({ auth: { sub: String(userId) } }, res)
-  assert.deepEqual(
-    Object.fromEntries(res.body.customers.map((c) => [c.accountNo, c.portalAccess])),
-    { C1: true, C2: false, C3: false },
-  )
-})
 
 it('replies to a code request without waiting for the customer lookup', async () => {
   let release

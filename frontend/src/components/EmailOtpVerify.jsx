@@ -1,9 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { sendEmailOtp, verifyEmailOtp } from '../services/otpService'
 import { useToast } from '../context/ToastContext'
 import './EmailOtpVerify.css'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+// The server trusts a verification for 15 minutes, so it is dropped here a minute earlier.
+const VERIFIED_FOR_MS = 14 * 60 * 1000
+// Kept outside the component: a form can hide this box and show it again while it keeps the token.
+const verifiedTimes = new Map()
 
 export default function EmailOtpVerify({
   email,
@@ -31,6 +36,25 @@ export default function EmailOtpVerify({
     }, 1000)
     return () => clearInterval(timer)
   }, [cooldown])
+
+  const onVerifiedRef = useRef(onVerified)
+  useEffect(() => {
+    onVerifiedRef.current = onVerified
+  })
+
+  useEffect(() => {
+    if (!verificationToken) return undefined
+    const since = verifiedTimes.get(verificationToken) ?? Date.now()
+    // Compared with the clock each time: a sleeping phone pauses timers.
+    const timer = setInterval(() => {
+      if (Date.now() - since < VERIFIED_FOR_MS) return
+      verifiedTimes.delete(verificationToken)
+      setCode('')
+      setErrorState({ email: trimmedEmail, message: 'The email check expired. Send a new code.' })
+      onVerifiedRef.current('')
+    }, 5000)
+    return () => clearInterval(timer)
+  }, [verificationToken, trimmedEmail])
 
   if (!trimmedEmail) return null
 
@@ -67,6 +91,7 @@ export default function EmailOtpVerify({
     try {
       const res = await verifyEmailOtp(trimmedEmail, purpose, cleanCode)
       if (res?.verificationToken) {
+        verifiedTimes.set(res.verificationToken, Date.now())
         onVerified(res.verificationToken)
         toast.success(`${trimmedEmail} verified.`, 'Email Verified')
       }

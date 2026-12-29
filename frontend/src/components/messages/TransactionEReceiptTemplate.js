@@ -1,5 +1,5 @@
 import { money as defaultMoney } from '../../utils/money'
-import { customerPortalUrl } from '../../utils/customerPortal'
+import { customerPortalLine } from '../../utils/customerPortal'
 
 /**
  * Digital E-Receipt message template (WhatsApp & message preview).
@@ -21,7 +21,6 @@ export function buildTransactionEReceiptMessage({
   agentName = '—',
   agentPhone = '',
   bankPhone = '',
-  hasStatement = false,
   money = defaultMoney,
 }) {
   const heading = isDuplicate
@@ -44,7 +43,7 @@ export function buildTransactionEReceiptMessage({
     `*Date/Time:* ${txDate}\n` +
     `*Agent:* ${agentName}\n` +
     `*Agent Phone:* ${agentPhone || '—'}\n` +
-    (hasStatement ? `*View your statement:* ${customerPortalUrl()}\n` : '') +
-    (isDuplicate ? `--------------------------------\nThis is a duplicate copy.` : '')
+    (isDuplicate ? `--------------------------------\nThis is a duplicate copy.\n` : '') +
+    customerPortalLine()
   )
 }

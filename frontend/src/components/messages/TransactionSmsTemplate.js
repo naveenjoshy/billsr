@@ -15,11 +15,10 @@ export function buildTransactionSmsMessage({
   receiptNo = '—',
   newBal = null,
   txDate = '—',
-  hasStatement = false,
   money = defaultMoney,
 }) {
   const action = isDeposit ? 'Deposit' : 'Payout'
-  const statement = hasStatement ? ` Statement: ${customerPortalUrl()}` : ''
+  const statement = ` Statement: ${customerPortalUrl()}`
   if (isDuplicate) {
     return `${bankName} [DUPLICATE]: ${action} of ${money(amount)} confirmed. Slip #${receiptNo}. Customer: ${customerName}.${statement}`
   }

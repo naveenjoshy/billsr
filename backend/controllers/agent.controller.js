@@ -10,7 +10,7 @@ import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl } from '../utils/s3.js'
-import { DAY_MS, canUsePortal, effectiveStatus, num, sumBy } from './bank.common.js'
+import { DAY_MS, effectiveStatus, num, sumBy } from './bank.common.js'
 import { toRouteView } from './agent.route.controller.js'
 import { istDayBounds, istDayKey, istDayStart } from '../utils/istDay.js'
 import { zeroPastCycles } from '../utils/schemeOpening.js'
@@ -164,7 +164,6 @@ function buildCustomerView(c, { custSchemeGroup, custSchemeBalanceMap, custBalan
     phone: c.phone,
     accountNo: c.account_no ?? null,
     // Receipts carry the statement link only when this customer can sign in.
-    portalAccess: canUsePortal(c),
     balance: bal,
     monthlyTarget: target,
     collectedMonth: collectedMo,

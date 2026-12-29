@@ -1,4 +1,5 @@
 import { formatDateTimeDDMMYYYY } from '../../utils/dateFormat'
+import { customerPortalLine } from '../../utils/customerPortal'
 
 /**
  * Agent-side Customer Passbook Statement WhatsApp message template.
@@ -50,6 +51,7 @@ export function buildAgentCustomerStatementMessage({ reportData, agentName = 'â€
   lines.push(`Agent: ${reportData.agent?.name || agentName || 'â€”'}`)
   lines.push(`Generated: ${formatDateTimeDDMMYYYY(new Date())}`)
   lines.push(`Thank you for banking with us!`)
+  lines.push(customerPortalLine())
 
   return lines.join('\n')
 }

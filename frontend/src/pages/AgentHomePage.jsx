@@ -423,10 +423,9 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       txDate,
       agentName: aName,
       agentPhone: aPhone,
-      hasStatement: Boolean(homeData?.customers?.find((c) => c._id === selectedTx.customerId)?.portalAccess),
       money,
     })
-  }, [selectedTx, homeData?.agent, homeData?.customers, user])
+  }, [selectedTx, homeData?.agent, user])
 
   const handleQrDecoded = useCallback(
     (rawText) => {
@@ -473,7 +472,6 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       amount: selectedTx.amount,
       customerName: selectedTx.customer,
       receiptNo: selectedTx.receiptNo,
-      hasStatement: Boolean(homeData?.customers?.find((c) => c._id === selectedTx.customerId)?.portalAccess),
       money,
     })
     if (navigator.clipboard) {
