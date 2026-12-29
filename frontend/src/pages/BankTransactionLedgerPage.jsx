@@ -11,6 +11,7 @@ import {
   cancelBankTransaction,
   getBankDashboard,
   getBankTransactions,
+  getAllBankTransactions,
   getMonthlyConsolidatedReport,
   notifyCancellationsChanged,
   rejectBankCancellation,
@@ -157,23 +158,25 @@ export default function BankTransactionLedgerPage({
     return () => clearTimeout(timer)
   }, [searchInput])
 
+  // What is being looked at, shared by the list and the export.
+  const filters = useMemo(() => ({
+    search,
+    status,
+    type: txnType,
+    mode,
+    scheme,
+    agent,
+    dateRange,
+    startDate: dateRange === 'custom' && startDate ? startDate : undefined,
+    endDate: dateRange === 'custom' && endDate ? endDate : undefined,
+  }), [search, status, txnType, mode, scheme, agent, dateRange, startDate, endDate])
+  const [exporting, setExporting] = useState(false)
+
   // Load Transactions & Summaries
   const fetchLedger = useCallback(async () => {
     setLoading(true)
     try {
-      const data = await getBankTransactions({
-        page,
-        pageSize,
-        search,
-        status,
-        type: txnType,
-        mode,
-        scheme,
-        agent,
-        dateRange,
-        startDate: dateRange === 'custom' && startDate ? startDate : undefined,
-        endDate: dateRange === 'custom' && endDate ? endDate : undefined,
-      })
+      const data = await getBankTransactions({ ...filters, page, pageSize })
       setTxData(data)
       setError('')
     } catch (err) {
@@ -181,7 +184,7 @@ export default function BankTransactionLedgerPage({
     } finally {
       setLoading(false)
     }
-  }, [page, pageSize, search, status, txnType, mode, scheme, agent, dateRange, startDate, endDate])
+  }, [filters, page, pageSize])
 
   useEffect(() => {
     fetchLedger()
@@ -324,8 +327,18 @@ export default function BankTransactionLedgerPage({
   }
 
   // Export CSV handler
-  const handleExportCSV = () => {
-    if (!txData.transactions.length) return
+  const handleExportCSV = async () => {
+    if (!txData.transactions.length || exporting) return
+    setExporting(true)
+    let transactions
+    try {
+      transactions = await getAllBankTransactions(filters)
+    } catch (err) {
+      toast.error(err?.message || 'Unable to export the ledger.', 'Export Failed')
+      return
+    } finally {
+      setExporting(false)
+    }
     const headers = [
       'Transaction ID',
       'Receipt No',
@@ -342,7 +355,7 @@ export default function BankTransactionLedgerPage({
       'Status',
       'Cancellation Reason',
     ]
-    const rows = txData.transactions.map((t) => [
+    const rows = transactions.map((t) => [
       t.transactId,
       t.receiptNo,
       t.collectDate ? new Date(t.collectDate).toISOString() : '',
@@ -464,12 +477,13 @@ export default function BankTransactionLedgerPage({
               type="button"
               className="action-btn-secondary"
               onClick={handleExportCSV}
-              title="Export current audit log to CSV"
+              disabled={exporting}
+              title="Export every matching transaction to CSV"
             >
               <svg viewBox="0 0 20 20" fill="currentColor" className="btn-icon">
                 <path fillRule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clipRule="evenodd" />
               </svg>
-              Export Audit CSV
+              {exporting ? 'Exporting…' : 'Export Audit CSV'}
             </button>
 
             {/* Print Report Button */}

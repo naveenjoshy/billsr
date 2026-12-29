@@ -53,9 +53,15 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true)
 
-    getBankAuditEvents()
+    // The chosen dates go to the server: it returns only the newest 100, so filtering here alone would miss older days.
+    const daysBack = { today: 0, '7days': 7, '30days': 30 }[datePreset]
+    const fromDay = datePreset === 'custom' ? startDate : daysBack === undefined ? '' : istDayKey(new Date(Date.now() - daysBack * 24 * 3600 * 1000))
+    const toDay = datePreset === 'custom' ? endDate : daysBack === undefined ? '' : istDayKey()
+
+    getBankAuditEvents({ startDate: fromDay, endDate: toDay })
       .then((res) => {
-        if (active && res?.events && res.events.length > 0) {
+        // With dates chosen, an empty answer is a real answer.
+        if (active && res?.events && (res.events.length > 0 || fromDay || toDay)) {
           setEvents(res.events)
         } else if (active && initialEvents.length > 0) {
           setEvents(initialEvents)
@@ -73,7 +79,7 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
     return () => {
       active = false
     }
-  }, [isOpen, initialEvents])
+  }, [isOpen, initialEvents, datePreset, startDate, endDate])
 
   // Filter events by date range, type, and search term
   const filteredEvents = useMemo(() => {
@@ -323,6 +329,7 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
             {datePreset !== 'all' && (
               <span className="ael-active-filter-tag"> • Filtered by date</span>
             )}
+            {events.length >= 100 && ' • Only the newest 100 are loaded. Choose dates to see older ones.'}
           </span>
           <div className="ael-meta-actions">
             {(datePreset !== 'all' || typeFilter !== 'all' || searchTerm) && (

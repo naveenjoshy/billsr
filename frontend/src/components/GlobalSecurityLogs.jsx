@@ -305,9 +305,9 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
             className="gsl-btn gsl-btn-secondary"
             onClick={handleExportCSV}
             disabled={logs.length === 0}
-            title="Download CSV report"
+            title="Download the records on this page"
           >
-            <span>↓ Export CSV</span>
+            <span>↓ Export this page</span>
           </button>
           <button
             type="button"

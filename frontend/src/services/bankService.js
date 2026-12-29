@@ -24,6 +24,20 @@ export const getBankTransactions = (query = {}) => {
   return request(`/api/bank/transactions?${params.toString()}`)
 }
 
+// Every page of a ledger query, for export. An entry posted while paging pushes rows down, so repeats are dropped.
+export const getAllBankTransactions = async (query) => {
+  const rows = new Map()
+  let page = 1
+  let totalPages
+  do {
+    const data = await getBankTransactions({ ...query, page, pageSize: 100 })
+    data.transactions.forEach((t) => rows.set(t.transactId, t))
+    totalPages = data.totalPages
+    page += 1
+  } while (page <= totalPages)
+  return [...rows.values()]
+}
+
 export const getMonthlyConsolidatedReport = (month, agentId, schemeId) => {
   const params = new URLSearchParams()
   if (month) params.set('month', month)
