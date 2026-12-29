@@ -1,6 +1,7 @@
 import { jest, describe, it, expect, beforeAll, afterAll, afterEach } from '@jest/globals'
 import mongoose from 'mongoose'
 import { reallocateAgentCustomers } from '../controllers/bank.agent.reallocation.controller.js'
+import { getAgentHome } from '../controllers/agent.controller.js'
 import { createAgentTransaction } from '../controllers/agent.transactions.controller.js'
 import { createAgent } from '../controllers/bank.agents.controller.js'
 import { onboardBank } from '../controllers/admin.banks.controller.js'
@@ -217,6 +218,19 @@ describe('audit fixes', () => {
     expect(res.statusCode).toBe(500)
     expect(await User.countDocuments({ userID: 'NEWAGENT' })).toBe(0)
     expect(await Agent.countDocuments()).toBe(agents)
+  })
+
+  it('sends the agent phone every entry of today, past 100', async () => {
+    const data = await seed()
+    await Promise.all(Array.from({ length: 101 }, (_, i) => Transaction.create({
+      bank_id: data.bank._id, customer_id: id(), agent_id: data.agent._id, scheme_id: data.scheme._id,
+      receipt_no: `TODAY-${i}`, client_tx_id: `today-${i}`, transact_type: 'D', transact_amt: 1,
+      transaction_status: 'A', collect_date: new Date(), balance_snapshot: { opening_bal: 0, new_balance: 1 },
+    })))
+    const res = createMockRes()
+    await getAgentHome({ auth: { sub: String(data.agent.user_id) } }, res)
+
+    expect(res.body.todayTransactions).toHaveLength(101)
   })
 
   it('labels audit rows the same way on the bank and admin screens', () => {

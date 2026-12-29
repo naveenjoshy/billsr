@@ -22,6 +22,20 @@ beforeEach(() => {
 describe('global audit log search for a whole bank', () => {
   afterEach(() => jest.restoreAllMocks())
 
+  it('matches a searched bank\'s own rows by bank_id, not only through its first 500 customers', async () => {
+    const bankId = new mongoose.Types.ObjectId()
+    jest.spyOn(Bank, 'find').mockImplementation(() => chain([{ _id: bankId }]))
+    for (const model of [User, Agent, Customer, Scheme, Transaction]) jest.spyOn(model, 'find').mockImplementation(() => chain([]))
+    const auditFind = jest.spyOn(AuditLog, 'find').mockImplementation(() => chain([]))
+
+    const res = createMockRes()
+    await getGlobalAuditLogs({ query: { search: 'Busy Bank' } }, res)
+
+    assert.equal(res.statusCode, 200)
+    const clauses = auditFind.mock.calls[0][0].$and.flatMap((c) => c.$or ?? [])
+    assert.ok(clauses.some((c) => c.bank_id?.$in?.includes(bankId) && !c.collection_name))
+  })
+
   it('finds bank transactions by bank_id instead of loading every transaction id first', async () => {
     const bankId = new mongoose.Types.ObjectId()
     jest.spyOn(Bank, 'findById').mockImplementation(() => chain({ _id: bankId, user_id: new mongoose.Types.ObjectId() }))

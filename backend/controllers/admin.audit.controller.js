@@ -90,6 +90,8 @@ async function buildAuditQueries({ bankId, agentId, customerId, startDate, endDa
     searchAudit = {
       $or: [
         { description: searchRx },
+        // A matched bank's rows, whatever the caps above left out.
+        { bank_id: { $in: bankIds } },
         { collection_name: 'banks', document_id: { $in: bankIds } },
         { collection_name: 'agents', document_id: { $in: matchAgentIds } },
         { collection_name: 'customers', document_id: { $in: matchCustomerIds } },

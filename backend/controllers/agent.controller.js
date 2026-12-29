@@ -227,9 +227,9 @@ export async function getAgentHome(req, res) {
     })
       .select('transact_type transact_amt')
       .lean(),
+    // All of today's entries: the phone works out from them who is still to be visited.
     Transaction.find({ agent_id: agent._id, collect_date: { $gte: startOfDay, $lte: endOfDay } })
       .sort({ collect_date: -1, _id: -1 })
-      .limit(100)
       .populate('customer_id', 'name shop_name account_no address phone location')
       .populate('scheme_id', 'scheme_name')
       .lean(),
