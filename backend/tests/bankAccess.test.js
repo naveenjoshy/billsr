@@ -3,8 +3,8 @@ import { isBankBlocked } from '../utils/bankAccess.js'
 import { MAX_FAILED_LOGINS_PER_ACCOUNT, isKnownLogin, isLocked, recordFailure, rememberLogin } from '../utils/loginLockout.js'
 
 const now = Date.now()
-const past = new Date(now - 1000)
-const future = new Date(now + 1000)
+const past = new Date(now - 2 * 86400e3)
+const future = new Date(now + 2 * 86400e3)
 const bank = (license_expiry, account_status, grace_period_end) =>
   ({ license_expiry, compliance_status: { account_status, grace_period_end } })
 
@@ -16,6 +16,12 @@ describe('bank access', () => {
     assert.equal(isBankBlocked(bank(past, 'Grace', future), now), false)
     assert.equal(isBankBlocked(bank(past, 'Grace'), now), false)
     assert.equal(isBankBlocked(bank(past, 'Grace', past), now), true)
+  })
+
+  it('keeps a licence valid until its last day ends in India', () => {
+    const lastDay = bank(new Date('2026-12-31'), 'Active')
+    assert.equal(isBankBlocked(lastDay, Date.parse('2026-12-31T23:00:00+05:30')), false)
+    assert.equal(isBankBlocked(lastDay, Date.parse('2027-01-01T00:00:00+05:30')), true)
   })
 
   it('lets a known address past the account-wide lock', () => {

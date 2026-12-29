@@ -37,6 +37,7 @@ const statusActions = {
   active: 'Manage',
   expiring: 'Send Notice',
   suspended: 'Reactivate',
+  expired: 'Extend License',
 }
 
 
@@ -53,6 +54,7 @@ const statusLabels = {
   active: 'Active License',
   expiring: 'Expiring Soon',
   suspended: 'Locked Out',
+  expired: 'License Expired',
 }
 
 function StatusBadge({ status }) {
@@ -61,7 +63,7 @@ function StatusBadge({ status }) {
       {status === 'grace' && <span className="admin-status-dot" />}
       {status === 'active' && <span className="admin-status-dot" />}
       {status === 'expiring' && <span className="admin-status-dot" />}
-      {status === 'suspended' && <img src={tableLockIcon} alt="" />}
+      {(status === 'suspended' || status === 'expired') && <img src={tableLockIcon} alt="" />}
       <span>{statusLabels[status]}</span>
     </span>
   )
@@ -515,7 +517,7 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
                       <td>
                         <div className="admin-row-actions">
                           <button
-                            className={`admin-row-action ${bank.status === 'grace' || bank.status === 'expiring' ? 'admin-row-action-primary' : ''}`}
+                            className={`admin-row-action ${['grace', 'expiring', 'expired'].includes(bank.status) ? 'admin-row-action-primary' : ''}`}
                             onClick={(event) => {
                               event.stopPropagation()
                               chooseBank(bank, true)
@@ -523,7 +525,7 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
                             }}
                             type="button"
                           >
-                            {bank.status === 'grace' && <img src={tableExtendIcon} alt="" />}
+                            {(bank.status === 'grace' || bank.status === 'expired') && <img src={tableExtendIcon} alt="" />}
                             {bank.status === 'active' && <img src={tableManageIcon} alt="" />}
                             {bank.status === 'expiring' && <img src={tableNoticeIcon} alt="" />}
                             {statusActions[bank.status]}

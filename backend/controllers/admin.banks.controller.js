@@ -8,6 +8,7 @@ import { Bank } from '../models/Bank.js'
 import { User } from '../models/User.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
 import { DAY_MS } from './bank.common.js'
+import { blockedSince, isBankBlocked, recordLiftedBlock } from '../utils/bankAccess.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
 import { emitToBank, emitToSuperadmin } from '../realtime/socket.js'
 import { sendIfDuplicateUser } from '../utils/duplicateUser.js'
@@ -24,6 +25,7 @@ function emitBankStatus(bank, serialized) {
 function deriveStatus(bank, now = Date.now()) {
   const accountStatus = bank.compliance_status?.account_status
   if (accountStatus === 'Suspended') return 'suspended'
+  if (isBankBlocked(bank, now)) return 'expired'
   if (accountStatus === 'Grace') return 'grace'
   const expiry = new Date(bank.license_expiry).getTime()
   return expiry - now <= EXPIRING_WINDOW_DAYS * DAY_MS ? 'expiring' : 'active'
@@ -234,11 +236,13 @@ export async function extendLicense(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.BANK.EXTENSION_DAYS_OR_DATE_REQUIRED })
     }
 
+    const since = blockedSince(bank)
     const previousExpiry = bank.license_expiry
     const previousStatus = bank.compliance_status.account_status
     bank.license_expiry = newExpiry
     bank.compliance_status.account_status = 'Active'
     bank.compliance_status.grace_period_end = undefined
+    recordLiftedBlock(bank, since)
 
     await saveWithAudit(req, bank, justification, {
       license_expiry: [previousExpiry, newExpiry],
@@ -267,8 +271,11 @@ export async function setSuspension(req, res) {
     }
     const previousStatus = bank.compliance_status.account_status
     const nextStatus = req.body.suspend ? 'Suspended' : 'Active'
+    const since = blockedSince(bank)
     bank.compliance_status.account_status = nextStatus
+    if (req.body.suspend && previousStatus !== 'Suspended') bank.compliance_status.suspended_at = new Date()
     if (!req.body.suspend) bank.compliance_status.grace_period_end = undefined
+    recordLiftedBlock(bank, since)
 
     await saveWithAudit(req, bank, justification, {
       'compliance_status.account_status': [previousStatus, nextStatus],

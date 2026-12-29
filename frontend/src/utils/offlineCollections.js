@@ -299,7 +299,9 @@ export async function syncOfflineTransactions(user, submitFn) {
         }
         if (err?.status === 401 || err?.status === 403) {
           const remaining = (await listOfflineTransactions(user)).filter((i) => i.status === 'pending').length
-          return { syncedCount, failedCount, remainingCount: remaining, authRequired: true }
+          // 403 means the server refused this login, such as a blocked bank; its message says why.
+          const blockedMessage = err.status === 403 ? msg : undefined
+          return { syncedCount, failedCount, remainingCount: remaining, authRequired: true, blockedMessage }
         }
         await updateOfflineTransaction(item.clientTxId, {
           status: 'failed',

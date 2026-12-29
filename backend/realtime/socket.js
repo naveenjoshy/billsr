@@ -6,7 +6,7 @@ import { Agent } from '../models/Agent.js'
 import { Bank } from '../models/Bank.js'
 import { Session } from '../models/Session.js'
 import { User } from '../models/User.js'
-import { bankAccessError } from '../utils/bankAccess.js'
+import { blockedUserIds } from '../utils/bankAccess.js'
 
 let ioInstance = null
 let recheckTimer = null
@@ -80,7 +80,7 @@ export async function recheckSessions() {
     list.push(socket)
     socketsByToken.set(socket.data.token, list)
   }
-  // Two queries for all tokens together, instead of two per token.
+  // A fixed number of queries for all tokens together, instead of some per token.
   const tokens = [...socketsByToken.keys()]
   const decoded = tokens.map((token) => {
     try {
@@ -99,15 +99,16 @@ export async function recheckSessions() {
         superseded: { $ne: true },
       }).select('session_id user_id').lean(),
     ])
+    const blocked = await blockedUserIds(valid)
     const userById = new Map(users.map((u) => [String(u._id), u]))
     const sessionById = new Map(sessions.map((s) => [s.session_id, s]))
-    await Promise.all(tokens.map(async (token, i) => {
+    tokens.forEach((token, i) => {
       const d = decoded[i]
       const user = d && userById.get(String(d.sub))
       const session = d && sessionById.get(d.sid)
       const ok = d && session && String(session.user_id) === String(d.sub) && loginError(d, user, session) === null
-      if (!ok || await bankAccessError(d.sub, d.role)) socketsByToken.get(token).forEach((socket) => socket.disconnect(true))
-    }))
+      if (!ok || blocked.has(String(d.sub))) socketsByToken.get(token).forEach((socket) => socket.disconnect(true))
+    })
   } catch (err) {
     // If the check itself fails, disconnect rather than trust the session (same as the old per-token check).
     console.error('Socket session recheck error:', err)

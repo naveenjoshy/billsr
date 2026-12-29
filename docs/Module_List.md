@@ -190,7 +190,7 @@ The agent works in the field, mainly on a phone-sized screen. Each module is a t
 **Screen:** `AgentTransactionPage` ("transact" tab) and `AgentTransactionConfirmationPage`.
 **Features:**
 * Pick a customer and scheme. Enter amount, type (Deposit or Withdrawal), and mode (Cash or Transfer).
-* Optional backdating by up to one day, and a client transaction ID so a retry cannot post twice.
+* Optional backdating by up to one day, and a client transaction ID so a retry cannot post twice. After a bank block lifts, older collections from the blocked period are accepted for 7 days.
 * Confirmation page shows the receipt with opening and new balances.
 * Print the thermal receipt (`ThermalReceiptSlip`) and send an e-receipt or SMS (`buildTransactionEReceiptMessage`, `buildTransactionSmsMessage`).
 * Request cancellation of a transaction with a reason, or withdraw the request.

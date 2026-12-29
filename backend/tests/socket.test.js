@@ -43,6 +43,8 @@ describe('socket realtime gate', () => {
     jest.spyOn(Agent, 'findOne').mockImplementation(() => chain({ _id: agentId }))
     // The periodic recheck reads every token's user and session in one query each.
     jest.spyOn(User, 'find').mockImplementation(() => chain([{ _id: userId, is_active: true }]))
+    jest.spyOn(Agent, 'find').mockImplementation(() => chain([{ user_id: userId, bank_id: agentId }]))
+    jest.spyOn(Bank, 'find').mockImplementation(() => chain([]))
     jest.spyOn(Session, 'find').mockImplementation(() => chain([{ session_id: 'sess-1', user_id: userId }]))
   })
 
@@ -109,6 +111,16 @@ describe('socket realtime gate', () => {
     await recheckSessions()
     await disconnected
     expect(socket.connected).toBe(false)
+  })
+
+  it('disconnects a live socket whose bank has been blocked', async () => {
+    const { recheckSessions } = await import('../realtime/socket.js')
+    const socket = open({ Cookie: `accessToken=${token}` })
+    await waitFor(socket, 'connect')
+    Bank.find.mockImplementation(() => chain([{ _id: agentId, license_expiry: new Date('2030-01-01'), compliance_status: { account_status: 'Suspended' } }]))
+    const gone = waitFor(socket, 'disconnect')
+    await recheckSessions()
+    await gone
   })
 
   it('disconnects every socket if the recheck query itself fails', async () => {

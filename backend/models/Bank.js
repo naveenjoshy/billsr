@@ -11,6 +11,10 @@ const BankSchema = new mongoose.Schema({
   compliance_status: {
     account_status: { type: String, required: true, enum: ['Active', 'Grace', 'Suspended'], default: 'Active' },
     grace_period_end: { type: Date },
+    suspended_at: { type: Date },
+    // The latest period this bank was blocked, so collections queued then can still be uploaded.
+    block_from: { type: Date },
+    block_until: { type: Date },
     last_renewal_reminder_sent: { type: Date }
   },
   audit_trail: {

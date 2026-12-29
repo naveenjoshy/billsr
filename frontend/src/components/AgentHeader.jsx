@@ -61,6 +61,9 @@ export default function AgentHeader({
       try {
         const res = await syncOfflineTransactions(user || agent, createAgentTransaction)
         await refreshOutboxCounts()
+        if (res.blockedMessage && res.remainingCount > 0) {
+          toast.error(`${res.blockedMessage} ${res.remainingCount} offline collection(s) are not uploaded.`, 'Sync Blocked')
+        }
         if (res.syncedCount > 0) {
           toast.success(
             `Synced ${res.syncedCount} offline collection${res.syncedCount > 1 ? 's' : ''}.`,

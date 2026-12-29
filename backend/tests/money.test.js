@@ -218,6 +218,8 @@ describe('createAgentTransaction withdrawal limit check', () => {
 
   it('rejects future transaction dates and backdates older than 1 day', async () => {
     stubActiveContext({ lastBalance: 500 })
+    // This bank was never blocked.
+    jest.spyOn(Bank, 'findById').mockImplementation(() => ({ select: () => ({ lean: async () => ({}) }) }))
 
     const futureReq = {
       auth: { sub: ids.userId },

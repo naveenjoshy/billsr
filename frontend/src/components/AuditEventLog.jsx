@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { csvCell } from '../utils/csv'
+import { csvCell, downloadCsv } from '../utils/csv'
 import { getBankAuditEvents } from '../services/bankService'
 import './AuditEventLog.css'
 import { istDayEnd, istDayKey, istDayStart } from '../utils/dateFormat'
@@ -153,16 +153,7 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
       [e.id, e.date, e.time, e.type || 'info', e.source, e.description].map(csvCell),
     )
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((r) => r.join(','))].join('\n')
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `system_audit_events_${istDayKey()}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+    downloadCsv(`system_audit_events_${istDayKey()}.csv`, [headers.join(','), ...rows.map((r) => r.join(','))])
   }
 
   const handleResetFilters = () => {

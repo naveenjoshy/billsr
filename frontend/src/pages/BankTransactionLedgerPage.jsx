@@ -5,7 +5,7 @@ import MonthlyConsolidatedReport from '../components/MonthlyConsolidatedReport'
 import { money } from '../components/bankShellUtils'
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY, istDayKey } from '../utils/dateFormat'
 import { useToast } from '../context/ToastContext'
-import { csvCell } from '../utils/csv'
+import { csvCell, downloadCsv } from '../utils/csv'
 import { useSocketEvent } from '../hooks/useSocketEvent'
 import {
   cancelBankTransaction,
@@ -359,14 +359,7 @@ export default function BankTransactionLedgerPage({
       csvCell(t.cancellationReason),
     ])
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n')
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `ledger_audit_export_${istDayKey()}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+    downloadCsv(`ledger_audit_export_${istDayKey()}.csv`, [headers.join(','), ...rows.map((r) => r.join(','))])
   }
 
   // Print Report handler

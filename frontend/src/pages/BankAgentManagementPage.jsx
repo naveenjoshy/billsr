@@ -11,7 +11,7 @@ import ImageEditField from '../components/ImageEditField'
 import { dateText, initials, money } from '../components/bankShellUtils'
 import { approveAgentUpdate, getBankAgents, rejectAgentUpdate, updateAgent, updateAgentLimit } from '../services/bankService'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
-import { csvCell } from '../utils/csv'
+import { csvCell, downloadCsv } from '../utils/csv'
 import { toStoredPhone, validatePhone } from '../utils/validators'
 import { useToast } from '../context/ToastContext'
 import './BankAgentManagementPage.css'
@@ -188,16 +188,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
       a.todayWithdrawals ?? 0,
       a.todayReceipts ?? (a.todayDeposits ?? 0) + (a.todayWithdrawals ?? 0),
     ])
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...csvRows.map((r) => r.join(','))].join('\n')
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `agent_risk_audit_${istDayKey()}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+    downloadCsv(`agent_risk_audit_${istDayKey()}.csv`, [headers.join(','), ...csvRows.map((r) => r.join(','))])
   }
 
   // Open Adjust Limit Modal

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
+import { Bank } from '../models/Bank.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Customer } from '../models/Customer.js'
@@ -12,6 +13,8 @@ import { sendIfLockBusy, withLeases, withTxLock } from '../utils/txLock.js'
 import { schemeLockKey } from '../utils/enrolment.js'
 import { emitToBank, emitToAgent } from '../realtime/socket.js'
 import { DAY_MS, effectiveStatus, num } from './bank.common.js'
+import { BLOCK_UPLOAD_WINDOW_MS } from '../utils/bankAccess.js'
+import { istDayLabel } from '../utils/istDay.js'
 import { buildReceiptNo, nextReceiptSequence } from '../utils/receipt.js'
 
 // The customer's own monthly target for the scheme, falling back to the scheme default.
@@ -80,6 +83,15 @@ const isSameReplay = (doc, { customerId, type, transactAmount }) =>
   doc.transact_type === type &&
   num(doc.transact_amt) === transactAmount
 
+// True for an entry collected around a bank block that lifted recently: the phone could not upload it then.
+async function isFromLiftedBlock(bankId, txMs, nowMs) {
+  const bank = await Bank.findById(bankId).select('compliance_status').lean()
+  const { block_from: from, block_until: until } = bank?.compliance_status ?? {}
+  if (!from || !until || nowMs - new Date(until).getTime() > BLOCK_UPLOAD_WINDOW_MS) return false
+  // Entries up to a day before the block were still within the normal limit when it began.
+  return txMs >= new Date(from).getTime() - DAY_MS
+}
+
 // Allows up to 1-day backdating for offline entries. Rejects future dates and dates inside a confirmed handover.
 // Returns the time to record (now when none was sent), or an error message.
 async function resolveTransactionTime(agent, rawClientTime, now) {
@@ -87,7 +99,9 @@ async function resolveTransactionTime(agent, rawClientTime, now) {
   const parsed = new Date(rawClientTime)
   if (isNaN(parsed.getTime())) return { error: 'Invalid transaction date.' }
   if (parsed.getTime() > now.getTime() + 5 * 60 * 1000) return { error: 'Transaction date cannot be in the future.' }
-  if (parsed.getTime() < now.getTime() - DAY_MS) return { error: 'Transactions can only be backdated up to 1 day.' }
+  if (parsed.getTime() < now.getTime() - DAY_MS && !(await isFromLiftedBlock(agent.bank_id, parsed.getTime(), now.getTime()))) {
+    return { error: 'Transactions can only be backdated up to 1 day.' }
+  }
   if (agent.last_handover_date) {
     const lastHandoverMs = new Date(agent.last_handover_date).getTime()
     let effectiveCutoffMs = lastHandoverMs
@@ -239,12 +253,14 @@ async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enro
     }
   }
   const receiptNo = buildReceiptNo({ txTime, agentCode: agent.receipt_code, seq: await nextReceiptSequence(session, agent.bank_id) })
+  // Entries this old only get through after a bank block, so the audit trail says so.
+  const lateNote = Date.now() - txTime.getTime() > DAY_MS ? `, collected ${istDayLabel(txTime)} and accepted after a bank access block` : ''
   const [transaction] = await Transaction.create([{ ...txPayload, receipt_no: receiptNo }], { session })
   await AuditLog.create([{
     bank_id: agent.bank_id,
     collection_name: 'transactions',
     document_id: transaction._id,
-    description: `Posted receipt ${receiptNo} (type ${type}, amount ${transactAmount}) for customer ${customerId}`,
+    description: `Posted receipt ${receiptNo} (type ${type}, amount ${transactAmount}) for customer ${customerId}${lateNote}`,
     changed_field: 'transaction',
     new_value: { receipt_no: receiptNo, transact_type: type, transact_amt: transactAmount, transact_mode: mode, customer_id: String(customerId), scheme_id: String(finalSchemeId) },
     updated_by: agent.user_id,
@@ -312,7 +328,7 @@ export async function createAgentTransaction(req, res) {
   let result
   try {
     result = await withTxLock(`handover_${agent._id}`, async () => {
-      const fresh = await Agent.findById(agent._id).select('last_handover_date').lean()
+      const fresh = await Agent.findById(agent._id).select('last_handover_date bank_id').lean()
       if (!fresh) return { errorStatus: HTTP_STATUS.NOT_FOUND, errorMessage: MESSAGES.AGENT.NO_PROFILE }
       const checked = await resolveTransactionTime(fresh, rawTime, new Date())
       if (checked.error) return { errorStatus: HTTP_STATUS.BAD_REQUEST, errorMessage: checked.error }
