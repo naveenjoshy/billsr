@@ -568,7 +568,6 @@ export default function SuperAdminHomePage({ user, onUserUpdated, onLoggedOut })
                                 event.stopPropagation()
                                 chooseBank(bank, true)
                                 setAuthorityModalOpen(true)
-                                toggleSuspension(bank)
                               }}
                               type="button"
                               aria-label={`Reactivate ${bank.name}`}

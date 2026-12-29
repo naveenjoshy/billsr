@@ -348,7 +348,7 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
               type="button"
               className="ael-btn-export"
               onClick={handleExportCSV}
-              disabled={filteredEvents.length === 0}
+              disabled={loading || loadFailed || filteredEvents.length === 0}
             >
               <svg viewBox="0 0 20 20" fill="currentColor">
                 <path
