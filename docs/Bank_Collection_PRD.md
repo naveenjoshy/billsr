@@ -53,7 +53,7 @@ Version 7.0 aligns this document with the current build:
 ### 3.4 Customer Onboarding & Approval
 
 * Agents enroll customers with name, type, address, phone, email, shop name, photos, location (GeoJSON point), and an account number.
-* **Account numbers.** Each account number is 1 to 20 letters, digits, or hyphens, and must be unique across customers.
+* **Account numbers.** Each account number is 1 to 20 letters, digits, or hyphens, and must be unique within a bank.
 * **Enrollment approval.** New customers start as `PENDING_ENROLLMENT`. The bank approves or rejects them.
 * **Update approval.** Changes to an approved customer are stored as a pending update (`PENDING_UPDATE`) until the bank approves or rejects them.
 * **Status codes.** `A` Active, `P` Pending approval, `I` Inactive or deactivated, `R` Rejected.

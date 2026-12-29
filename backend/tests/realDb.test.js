@@ -15,7 +15,7 @@ afterAll(async () => {
 })
 
 describe('against a real MongoDB replica set', () => {
-  it('nets held cash per agent window, skipping cancelled, handed-over and transfer rows', async () => {
+  it('nets all cash not handed over, however old, skipping cancelled, handed-over and transfer rows', async () => {
     const bankId = new mongoose.Types.ObjectId()
     const a1 = new mongoose.Types.ObjectId()
     const a2 = new mongoose.Types.ObjectId()
@@ -34,10 +34,10 @@ describe('against a real MongoDB replica set', () => {
     const net = await netCashByAgent(bankId, [
       { _id: a1, cash_holding_days: 1 },
       { _id: a2, cash_holding_days: 3 },
-    ], now)
+    ])
 
-    expect(net.get(String(a1)).rawHeld).toBe(70)
-    expect(net.get(String(a1)).oldestMs).toBe(now - 2 * 3600e3)
+    expect(net.get(String(a1)).rawHeld).toBe(570)
+    expect(net.get(String(a1)).oldestMs).toBe(now - 3 * DAY_MS)
     expect(net.get(String(a2)).rawHeld).toBe(50)
     expect(net.get(String(a2)).oldestMs).toBe(now - 2 * DAY_MS)
     await Transaction.deleteMany({ bank_id: bankId })

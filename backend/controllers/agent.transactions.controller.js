@@ -369,8 +369,6 @@ export async function createAgentTransaction(req, res) {
       transactionId: String(transaction._id),
       receiptNo: transaction.receipt_no,
       agentId: String(agent._id),
-      type: transaction.transaction_type,
-      amount: num(transaction.amount),
     }
     emitToBank(agent.bank_id, 'transaction:created', payload)
     emitToAgent(agent._id, 'transaction:created', payload)

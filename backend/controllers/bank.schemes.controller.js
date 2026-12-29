@@ -17,25 +17,17 @@ export async function listSchemes(req, res) {
     const schemes = await Scheme.find({ bank_id: bank._id }).lean()
 
     const schemeIds = schemes.map((s) => s._id)
-    const [enrolledCounts, txCounts] = await Promise.all([
-      CustomerScheme.aggregate([
-        { $match: { scheme_id: { $in: schemeIds } } },
-        { $group: { _id: '$scheme_id', count: { $sum: 1 } } },
-      ]),
-      Transaction.aggregate([
-        { $match: { scheme_id: { $in: schemeIds }, bank_id: bank._id } },
-        { $group: { _id: '$scheme_id', count: { $sum: 1 } } },
-      ]),
+    const enrolledCounts = await CustomerScheme.aggregate([
+      { $match: { scheme_id: { $in: schemeIds } } },
+      { $group: { _id: '$scheme_id', count: { $sum: 1 } } },
     ])
 
     const enrolledMap = Object.fromEntries(enrolledCounts.map((c) => [String(c._id), c.count]))
-    const txMap = Object.fromEntries(txCounts.map((c) => [String(c._id), c.count]))
 
     const result = schemes.map((s) => ({
       ...s,
       _id: String(s._id),
       enrolledCustomersCount: enrolledMap[String(s._id)] || 0,
-      activeTransactionsCount: txMap[String(s._id)] || 0,
     }))
 
     res.json({ schemes: result })
@@ -96,7 +88,6 @@ export async function createScheme(req, res) {
         permitted_operation: scheme.permitted_operation,
         receipt_config: scheme.receipt_config,
         enrolledCustomersCount: 0,
-        activeTransactionsCount: 0,
       },
     })
   } catch (error) {

@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken'
 import mongoose from 'mongoose'
 import { HTTP_STATUS } from '../constants/httpConstants.js'
 import { Customer } from '../models/Customer.js'
+import { CustomerLoginLimit } from '../models/CustomerLoginLimit.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
 import { OtpChallenge } from '../models/OtpChallenge.js'
 import '../models/Agent.js'
@@ -19,7 +20,7 @@ import {
   normalizeEmail,
   verifyOtpHash,
 } from '../utils/otp.js'
-import { istReportRange } from '../utils/istDay.js'
+import { istDayEnd, istDayKey, istReportRange } from '../utils/istDay.js'
 import { buildCustomerStatement } from '../utils/statement.js'
 import { canUsePortal, effectiveStatus, num } from './bank.common.js'
 
@@ -28,6 +29,10 @@ const SESSION_MS = 30 * 60 * 1000
 const COOKIE_OPTS = { httpOnly: true, sameSite: 'strict', secure: true, path: '/api/customer' }
 const PURPOSE = 'customer_login'
 const RANGES = ['today', 'week', 'month', 'financialYear', 'custom']
+// The first code and three new ones; a sign-in starts the count again.
+const MAX_CODES = 4
+const MAX_DAILY_LOGINS = 5
+const DAY_LIMIT_MESSAGE = 'You have reached today\'s limit for this email. Please try again tomorrow.'
 // Own key, so a customer's login can never pass as a staff login.
 const secret = () => `${process.env.JWT_SECRET}_customer`
 
@@ -42,20 +47,62 @@ async function accountsFor(email) {
   return rows.filter(canUsePortal)
 }
 
+// Counts one use against today's limits in a single write, so parallel requests cannot pass them.
+// False when the filter no longer matches: the row exists, so the insert hits its own id.
+async function countToday(target, filter, update) {
+  const day = istDayKey(new Date())
+  try {
+    await CustomerLoginLimit.updateOne(
+      { _id: `${target}|${day}`, ...filter },
+      { ...update, $setOnInsert: { expires_at: istDayEnd(day) } },
+      { upsert: true },
+    )
+    return true
+  } catch (error) {
+    if (error?.code === 11000) return false
+    throw error
+  }
+}
+
+// Null when another code may be emailed, otherwise why not. Every email is counted, customer or not.
+async function takeCode(target) {
+  const now = Date.now()
+  const cooledBefore = new Date(now - OTP_RESEND_COOLDOWN_SECONDS * 1000)
+  const counted = await countToday(
+    target,
+    {
+      codes: { $not: { $gte: MAX_CODES } },
+      logins: { $not: { $gte: MAX_DAILY_LOGINS } },
+      sent_at: { $not: { $gt: cooledBefore } },
+    },
+    { $inc: { codes: 1 }, $set: { sent_at: new Date(now) } },
+  )
+  if (counted) return null
+  const row = await CustomerLoginLimit.findById(`${target}|${istDayKey(new Date())}`).lean()
+  if (!row || row.codes >= MAX_CODES || row.logins >= MAX_DAILY_LOGINS) return DAY_LIMIT_MESSAGE
+  const wait = Math.max(1, Math.ceil((row.sent_at.getTime() + OTP_RESEND_COOLDOWN_SECONDS * 1000 - now) / 1000))
+  return `Please wait ${wait}s before requesting another code.`
+}
+
 export async function sendPortalOtp(req, res) {
   const target = normalizeEmail(req.body.email)
   if (!isValidEmail(target)) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Please enter a valid email address.' })
   }
-  // Answered before any lookup, so neither the reply nor its timing shows who is a customer.
+  try {
+    const refusal = await takeCode(target)
+    if (refusal) return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({ message: refusal })
+  } catch (error) {
+    console.error('Customer login limit error:', error)
+    return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to send a code.' })
+  }
+  // Answered before any customer lookup, so neither the reply nor its timing shows who is a customer.
   res.json({ message: 'If this email is registered, a login code has been sent to it.' })
   await issueLoginCode(target).catch((error) => console.error('Customer login OTP error:', error))
 }
 
 async function issueLoginCode(target) {
   if (!(await accountsFor(target)).length) return
-  const last = await OtpChallenge.findOne({ target, purpose: PURPOSE }).sort({ created_at: -1 }).lean()
-  if (last && Date.now() - new Date(last.created_at).getTime() < OTP_RESEND_COOLDOWN_SECONDS * 1000) return
 
   const code = generateOtpCode()
   const ttlSeconds = getOtpTtlSeconds()
@@ -90,6 +137,12 @@ export async function verifyPortalOtp(req, res) {
     // Only the request that removes the code gets a login.
     const { deletedCount } = await OtpChallenge.deleteOne({ _id: challenge._id })
     if (!deletedCount) return refuse()
+    const allowed = await countToday(
+      target,
+      { logins: { $not: { $gte: MAX_DAILY_LOGINS } } },
+      { $inc: { logins: 1 }, $set: { codes: 0 }, $unset: { sent_at: '' } },
+    )
+    if (!allowed) return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({ message: DAY_LIMIT_MESSAGE })
 
     const token = jwt.sign({ email: target }, secret(), { expiresIn: SESSION_MS / 1000 })
     res.cookie(COOKIE, token, { ...COOKIE_OPTS, maxAge: SESSION_MS })

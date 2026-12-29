@@ -7,7 +7,7 @@ import { Customer } from '../models/Customer.js'
 import { Transaction } from '../models/Transaction.js'
 import { computeReportOpening, roundMoney } from '../utils/schemeOpening.js'
 import { toLatLng } from '../utils/geo.js'
-import { DAY_MS, sumBy } from './bank.common.js'
+import { sumBy } from './bank.common.js'
 import { istDayBounds, istDayKey, istDayLabel, istReportRange } from '../utils/istDay.js'
 
 export async function getAgentLedger(req, res) {
@@ -125,15 +125,12 @@ export async function getAgentLedger(req, res) {
     const totalPayments = cashPayments + transferPayments
     const cashBalanceAtHand = cashReceipts - cashPayments
 
-    // Also get current cash holding status
-    const now = Date.now()
-    const holdingDays = Math.max(agent.cash_holding_days ?? 1, 1)
-    const since = new Date(now - holdingDays * DAY_MS)
+    // Also get current cash holding status: everything not yet handed over, however old.
     const windowRows = await Transaction.find({
       agent_id: agent._id,
       transact_mode: 'C',
       transaction_status: { $ne: 'C' },
-      collect_date: { $gte: since },
+      handover_status: { $ne: 'handed_over' },
     })
       .select('transact_type transact_amt')
       .lean()

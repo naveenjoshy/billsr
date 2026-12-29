@@ -100,12 +100,8 @@ function buildCustomerDirectoryFilter(bank, { search, status, approval, agentId 
 
   if (search && search.trim()) {
     const regex = new RegExp(escapeRegex(search.trim()), 'i')
-    filter.$or = [
-      { name: regex },
-      { shop_name: regex },
-      { phone: regex },
-      { email: regex },
-    ]
+    // $and, so the search does not replace the $or of a pending-approval filter.
+    filter.$and = [{ $or: [{ name: regex }, { shop_name: regex }, { phone: regex }, { email: regex }] }]
   }
   return filter
 }

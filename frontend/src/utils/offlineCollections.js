@@ -5,7 +5,7 @@ const OUTBOX_STORE = 'outbox'
 const ACTIVE_KEY_STORAGE = 'billsr:lastAgentUserKey'
 export const OUTBOX_UPDATED_EVENT = 'agent:outbox-updated'
 
-function getOfflineUserKey(user) {
+export function getOfflineUserKey(user) {
   if (typeof user === 'string' && user.trim()) return user.trim()
   const key = user?._id || user?.id || user?.userID
   if (key) {
@@ -253,8 +253,9 @@ export function applyOutboxToAgentHome(data, outboxItems = []) {
     amount: Number(item.payload.amount),
     type: item.payload.type,
     mode: item.payload.mode,
-    statusCode: 'P',
-    status: 'Pending Sync',
+    // Not 'P': that code means a cancellation is waiting for the bank.
+    statusCode: 'Q',
+    status: 'Waiting to upload',
     at: item.payload.transactTime || item.createdAt,
     isOfflinePending: true,
   }))
@@ -295,7 +296,7 @@ export async function syncOfflineTransactions(user, submitFn) {
         const retryLater = msg === 'Server unreachable' || err?.status === 429 || err?.status >= 500
         if ((typeof navigator !== 'undefined' && !navigator.onLine) || retryLater) {
           const remaining = (await listOfflineTransactions(user)).filter((i) => i.status === 'pending').length
-          return { syncedCount, failedCount, remainingCount: remaining, stoppedOffline: true }
+          return { syncedCount, failedCount, remainingCount: remaining, stoppedOffline: true, reason: msg }
         }
         if (err?.status === 401 || err?.status === 403) {
           const remaining = (await listOfflineTransactions(user)).filter((i) => i.status === 'pending').length
@@ -320,4 +321,15 @@ export async function syncOfflineTransactions(user, submitFn) {
   } finally {
     activeSyncPromise = null
   }
+}
+
+// Posts a new entry only after the waiting ones: the server refuses an entry older than the latest one.
+// While older entries are still waiting it throws, and the new entry is queued behind them.
+export async function submitAfterOutbox(user, payload, submitFn) {
+  const { remainingCount, authRequired, blockedMessage, reason } = await syncOfflineTransactions(user, submitFn)
+  if (remainingCount > 0) {
+    if (authRequired) throw new Error(blockedMessage || 'Please sign in again to upload your saved collections.')
+    throw Object.assign(new Error('Server unreachable'), { waiting: remainingCount, reason })
+  }
+  return submitFn(payload)
 }

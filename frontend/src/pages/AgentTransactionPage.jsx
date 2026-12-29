@@ -9,6 +9,7 @@ import { googleMapsDirectionsUrl } from '../utils/maps'
 import {
   enqueueOfflineTransaction,
   generateClientTxId,
+  submitAfterOutbox,
 } from '../utils/offlineCollections'
 import './AgentTransactionPage.css'
 
@@ -362,7 +363,7 @@ export default function AgentTransactionPage({
       clientTxId: generateClientTxId(),
     }
 
-    const saveOfflineFallback = async () => {
+    const saveOfflineFallback = async (cause) => {
       const offlineTime = new Date().toISOString()
       const queued = await enqueueOfflineTransaction(
         user,
@@ -396,14 +397,14 @@ export default function AgentTransactionPage({
         mode: transactMode,
         openingBalance: currentLedgerBalance,
         newBalance: nextBal,
-        status: 'P',
+        status: 'Q',
         at: offlineTime,
         transactTime: offlineTime,
         transactionTime: offlineTime,
         isOfflinePending: true,
       }
       setCompletedTx(offlineTx)
-      markCollectedToday(String(selectedCustomerId), 'P')
+      markCollectedToday(String(selectedCustomerId), 'Q')
       if (agentData?.customers) {
         setAgentData((prev) => {
           if (!prev?.customers) return prev
@@ -429,8 +430,12 @@ export default function AgentTransactionPage({
           }
         })
       }
+      // A server error on an older entry is not a network problem, so say what is really holding this one.
+      const stuck = cause?.waiting && cause.reason && cause.reason !== 'Server unreachable'
       toast.warning(
-        'No network connection. Collection saved offline and will sync automatically when back online.',
+        stuck
+          ? `${cause.waiting} earlier collection(s) are still waiting to upload (${cause.reason}). This one is saved and will upload after them.`
+          : 'No network connection. Collection saved offline and will sync automatically when back online.',
         'Saved Offline',
       )
     }
@@ -440,7 +445,7 @@ export default function AgentTransactionPage({
         await saveOfflineFallback()
         return
       }
-      const res = await createAgentTransaction(txPayload)
+      const res = await submitAfterOutbox(user, txPayload, createAgentTransaction)
 
       const tx = res.transaction
       setCompletedTx(tx)
@@ -479,7 +484,7 @@ export default function AgentTransactionPage({
     } catch (err) {
       if (err instanceof Error && err.message === 'Server unreachable') {
         try {
-          await saveOfflineFallback()
+          await saveOfflineFallback(err)
           return
         } catch {
           // Fall through to error toast if IndexedDB also fails

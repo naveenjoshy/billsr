@@ -53,7 +53,7 @@ describe('applyOutboxToAgentHome', () => {
     const [offline, server] = out.todayTransactions
 
     assert.equal(offline.isOfflinePending, true)
-    assert.equal(offline.status, 'Pending Sync')
+    assert.equal(offline.status, 'Waiting to upload')
     assert.equal(offline.amount, 200)
     assert.equal(offline.customer, 'Asha')
     assert.equal(server._id, 'server-1')

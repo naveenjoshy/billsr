@@ -9,6 +9,7 @@ import { Transaction } from '../models/Transaction.js'
 import { Scheme } from '../models/Scheme.js'
 import { escapeRegex } from '../utils/regex.js'
 import { money } from './bank.common.js'
+import { auditType, DANGER, SETTLE, WARN } from '../utils/auditType.js'
 import { istDayBounds, istDayKey, istTimeLabel } from '../utils/istDay.js'
 
 // Builds the two database queries for the audit log page: one for audit rows, one for transactions.
@@ -108,9 +109,6 @@ async function buildAuditQueries({ bankId, agentId, customerId, startDate, endDa
 
   // Event type comes from keywords in the description (audit rows) or from status (transactions).
   // Same order as the rest of this handler: warning, then danger, then settlement, then info.
-  const WARN = /breach|warn|exceeded|cancellation/i
-  const DANGER = /suspend|lock|drop|delete/i
-  const SETTLE = /settle|deposit|payout/i
   const AUDIT_TYPE = {
     warning: { description: WARN },
     danger: { $and: [{ description: { $not: WARN } }, { description: DANGER }] },
@@ -253,30 +251,6 @@ async function formatAuditEvents(rawLogs) {
       }
     }
 
-    const descLower = (log.description || '').toLowerCase()
-    let eventType = 'info'
-    if (
-      descLower.includes('breach') ||
-      descLower.includes('warn') ||
-      descLower.includes('exceeded') ||
-      descLower.includes('cancellation')
-    ) {
-      eventType = 'warning'
-    } else if (
-      descLower.includes('suspend') ||
-      descLower.includes('lock') ||
-      descLower.includes('drop') ||
-      descLower.includes('delete')
-    ) {
-      eventType = 'danger'
-    } else if (
-      descLower.includes('settle') ||
-      descLower.includes('deposit') ||
-      descLower.includes('payout')
-    ) {
-      eventType = 'settlement'
-    }
-
     return {
       id: `aud-${log._id}`,
       description: log.description || `Field ${log.changed_field || 'record'} modified in ${log.collection_name}`,
@@ -291,7 +265,7 @@ async function formatAuditEvents(rawLogs) {
             : log.collection_name === 'banks'
               ? 'License Authority'
               : 'Security Watchdog',
-      type: eventType,
+      type: auditType(log.description),
       user: log.updated_by?.name
         ? `${log.updated_by.name} (${log.updated_by.userID || log.updated_by.role})`
         : 'System Core',
@@ -376,7 +350,6 @@ export async function getGlobalAuditLogs(req, res) {
         .populate('bank_id', 'bank_name')
         .populate({ path: 'agent_id', populate: { path: 'user_id', select: 'userID name' } })
         .populate('customer_id', 'name shop_name phone')
-        .populate('scheme_id', 'name')
         .populate('cancellation_info.reviewed_by', 'name userID')
         .lean(),
       AuditLog.countDocuments(auditQuery),

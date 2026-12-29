@@ -63,3 +63,30 @@ describe('syncOfflineTransactions', () => {
     expect(item.errorMessage).toBe('Balance too low')
   })
 })
+
+describe('submitAfterOutbox', () => {
+  beforeEach(async () => {
+    const items = await offline.listOfflineTransactions(user)
+    for (const item of items) await offline.removeOfflineTransaction(item.clientTxId)
+  })
+
+  it('uploads the waiting entry before posting the new one', async () => {
+    await offline.enqueueOfflineTransaction(user, payload(100))
+    const submit = vi.fn(async () => ({ ok: true }))
+
+    await offline.submitAfterOutbox(user, payload(200), submit)
+
+    expect(submit.mock.calls.map(([p]) => p.amount)).toEqual([100, 200])
+  })
+
+  it('does not post the new entry while an older one cannot be uploaded', async () => {
+    await offline.enqueueOfflineTransaction(user, payload(100))
+    const submit = vi.fn(async () => {
+      throw Object.assign(new Error('Server error'), { status: 500 })
+    })
+
+    await expect(offline.submitAfterOutbox(user, payload(200), submit)).rejects.toMatchObject({ message: 'Server unreachable', waiting: 1, reason: 'Server error' })
+
+    expect(submit).toHaveBeenCalledTimes(1)
+  })
+})

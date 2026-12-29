@@ -38,7 +38,7 @@ export async function updateBankCustomer(req, res) {
 
       let nextAccountNo = customer.account_no
       if (accountNo !== undefined) {
-        const acct = await checkAccountNo(accountNo, { currentAccountNo: customer.account_no, customerId: customer._id })
+        const acct = await checkAccountNo(accountNo, { bankId: customer.bank_id, currentAccountNo: customer.account_no, customerId: customer._id })
         if (acct.error) return res.status(acct.error.status).json({ message: acct.error.message })
         nextAccountNo = acct.value
       }
@@ -115,7 +115,10 @@ export async function updateBankCustomer(req, res) {
 
       // Agent Reallocation if agentId is passed
       if (agentId && mongoose.isValidObjectId(agentId) && String(agentId) !== String(customer.agent_id)) {
-        const targetAgent = await Agent.findOne({ _id: agentId, bank_id: bank._id }).session(session).lean()
+        const targetAgent = await Agent.findOne({ _id: agentId, bank_id: bank._id }).populate('user_id', 'is_active').session(session).lean()
+        if (targetAgent?.user_id?.is_active === false) {
+          return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Cannot reallocate customers to a suspended agent' })
+        }
         if (targetAgent) {
           customer.agent_id = targetAgent._id
         }

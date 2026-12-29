@@ -1671,54 +1671,6 @@
         ]
       }
     },
-    "/api/bank/transactions/{transactionId}/approve": {
-      "post": {
-        "tags": [
-          "Bank Admin"
-        ],
-        "summary": "Approve pending transaction",
-        "operationId": "post_Approve_pending_transaction",
-        "parameters": [
-          {
-            "name": "transactionId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Identifier for transactionId"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        },
-        "security": [
-          {
-            "cookieAuth": []
-          },
-          {
-            "bearerAuth": []
-          }
-        ]
-      }
-    },
     "/api/bank/transactions/{transactionId}/cancel": {
       "post": {
         "tags": [

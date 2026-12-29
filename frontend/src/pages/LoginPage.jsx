@@ -1,5 +1,6 @@
 // src/pages/LoginPage.jsx
 import { useState } from 'react';
+import { useToast } from '../context/ToastContext';
 import LoginForm from '../components/LoginForm';
 import LegalNotice from '../components/LegalNotice';
 import PasswordResetForm from '../components/PasswordResetForm';
@@ -22,12 +23,14 @@ export default function LoginPage({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isResettingPassword, setIsResettingPassword] = useState(false);
 
+  const { toast } = useToast();
+
   const handleLoginSubmit = async ({ email, password }) => {
     setIsSubmitting(true);
     setStatusMessage('Connecting...');
 
     try {
-      const user = await loginUser(email, password);
+      const { notice, ...user } = await loginUser(email, password);
       if (user.mustChangePassword) {
         setStatusMessage('');
         setFirstLoginUser(user);
@@ -38,6 +41,7 @@ export default function LoginPage({
         return;
       }
       onAuthenticated(user);
+      if (notice) toast.warning(notice, 'Licence Expiring', 12000);
     } catch (error) {
       setStatusMessage(
         error instanceof Error

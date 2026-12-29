@@ -1,7 +1,7 @@
 import { HTTP_STATUS } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
 import { Bank } from '../models/Bank.js'
-import { istDayEnd, istDayKey } from './istDay.js'
+import { istDayEnd, istDayKey, istDayStart } from './istDay.js'
 
 // Licence and grace dates are whole days: they hold until that day ends in India.
 const isOver = (date, now) => istDayEnd(istDayKey(date)).getTime() < now
@@ -56,6 +56,22 @@ export async function bankAccessError(userId, role) {
     errorMessage: "Your bank's access is suspended or its licence has expired. Please contact the administrator.",
     errorCode: 'BANK_ACCESS_BLOCKED',
   }
+}
+
+const LICENSE_WARNING_DAYS = 15
+
+// What an agent is told at sign-in when the bank's licence ends soon or has ended (grace period), or null.
+export async function licenseNotice(userId, now = Date.now()) {
+  const agent = await Agent.findOne({ user_id: userId }).select('bank_id').lean()
+  const bank = agent && await Bank.findById(agent.bank_id).select('license_expiry').lean()
+  if (!bank) return null
+  const expiry = istDayKey(bank.license_expiry)
+  const days = Math.round((istDayStart(expiry) - istDayStart(istDayKey(now))) / (24 * 60 * 60 * 1000))
+  if (days > LICENSE_WARNING_DAYS) return null
+  const date = expiry.split('-').reverse().join('/')
+  if (days < 0) return `Your bank's app licence expired on ${date}. Please tell your bank to renew it.`
+  const when = days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`
+  return `Your bank's app licence expires ${when}, on ${date}. Please tell your bank to renew it.`
 }
 
 // The same rule for many logins at once: which of these users belong to a blocked bank.

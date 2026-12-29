@@ -17,10 +17,11 @@ import { Handover } from '../models/Handover.js'
 import { Scheme } from '../models/Scheme.js'
 import { ReceiptCounter } from '../models/ReceiptCounter.js'
 import { Transaction } from '../models/Transaction.js'
+import { User } from '../models/User.js'
 import { TxLock } from '../models/TxLock.js'
 
 import { stubDistributedTxLock as stubSharedLock, restoreDistributedTxLock } from './distributedLockStub.js'
-import { createMockRes } from './helpers.js'
+import { chain, createMockRes } from './helpers.js'
 
 function stubDistributedTxLock() {
   stubSharedLock()
@@ -648,6 +649,7 @@ describe('confirmHandover idempotent re-run', () => {
     stubDistributedTxLock()
     jest.spyOn(AuditLog, 'create').mockImplementation(async () => ({}))
   })
+  beforeEach(() => jest.spyOn(User, 'findById').mockReturnValue(chain({ name: 'Agent', userID: 'AG1' })))
   afterEach(() => restoreDistributedTxLock())
 
   it('creates a new handover for un-handed-over cash even when an earlier handover overlaps the window', async () => {

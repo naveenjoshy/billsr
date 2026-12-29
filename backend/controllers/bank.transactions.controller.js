@@ -10,9 +10,9 @@ import { User } from '../models/User.js'
 import { applyEntry, roundMoney, startsNewCycle } from '../utils/schemeOpening.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { escapeRegex } from '../utils/regex.js'
-import { DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, money, num, parseDateBounds } from './bank.common.js'
+import { DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, num, parseDateBounds, toAuditEvent } from './bank.common.js'
 import { emitToAgent, emitToBank } from '../realtime/socket.js'
-import { istDayBounds, istDayKey, istDayStart, istTimeLabel } from '../utils/istDay.js'
+import { istDayBounds, istDayKey, istDayStart } from '../utils/istDay.js'
 
 // Builds the Mongo filter for the transactions list from the query string. Search also matches customers, agents and receipts.
 async function buildTransactionFilter(bank, query) {
@@ -279,61 +279,6 @@ export async function listTransactions(req, res) {
   }
 }
 
-export async function approveTransaction(req, res) {
-  try {
-    const bank = await findOwnBank(req, res)
-    if (!bank) return
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.TRANSACTION.INVALID_ID })
-    }
-
-    // The status guard means a transaction is approved once. The status change and its audit row commit together.
-    let updated
-    try {
-      updated = await withTxLock(`transaction_${req.params.id}`, async (session) => {
-        const row = await Transaction.findOneAndUpdate(
-          { _id: req.params.id, bank_id: bank._id, transaction_status: 'P' },
-          { $set: { transaction_status: 'A' } },
-          { returnDocument: 'after', session },
-        ).lean()
-        if (row) {
-          await AuditLog.create([{
-            bank_id: bank._id,
-            collection_name: 'transactions',
-            document_id: row._id,
-            description: 'Transaction approved',
-            changed_field: 'transaction_status',
-            previous_value: 'P',
-            new_value: 'A',
-            updated_by: req.auth.sub,
-          }], { session })
-        }
-        return row
-      })
-    } catch (err) {
-      if (sendIfLockBusy(err, res)) return
-      throw err
-    }
-    if (!updated) {
-      return res.status(HTTP_STATUS.CONFLICT).json({ message: MESSAGES.TRANSACTION.NOT_FOUND_OR_NOT_PENDING })
-    }
-    emitToAgent(updated.agent_id, 'transaction:status_updated', {
-      transactionId: String(updated._id),
-      receiptNo: updated.receipt_no,
-      status: 'A',
-    })
-    emitToBank(bank._id, 'transaction:status_updated', {
-      transactionId: String(updated._id),
-      receiptNo: updated.receipt_no,
-      status: 'A',
-    })
-    res.json({ id: String(updated._id), status: 'A' })
-  } catch (error) {
-    console.error('Approve transaction error:', error)
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.TRANSACTION.APPROVE_FAILED })
-  }
-}
-
 const BALANCE_WRITE_BATCH = 500
 
 // The running balance just before the cancelled entry, and the scheme rule that resets it each month.
@@ -365,6 +310,15 @@ async function priorBalanceState(custId, schId, cancelledTx, session) {
     runningBal = custScheme?.scheme_opening_amount != null ? roundMoney(num(custScheme.scheme_opening_amount)) : 0
   }
   return { runningBal, prevDate: priorTx?.collect_date, resetMonthly: scheme?.reset_opening_monthly }
+}
+
+const SHORTFALL = 'BALANCE_SHORTFALL'
+
+// Answers 409 when a change was refused because a later withdrawal would no longer be covered.
+export function sendIfShortfall(error, res) {
+  if (error?.code !== SHORTFALL) return false
+  res.status(HTTP_STATUS.CONFLICT).json({ message: error.message })
+  return true
 }
 
 // Also recomputes the row itself when it is restored (cancelled rows are excluded above).
@@ -400,6 +354,9 @@ export async function recalculateLaterBalances(cancelledTx, session) {
   for await (const tx of laterTxs) {
     state ??= await priorBalanceState(custId, schId, cancelledTx, session)
     const openingBal = startsNewCycle(state.prevDate, tx.collect_date, state.resetMonthly) ? 0 : state.runningBal
+    if (tx.transact_type === 'W' && roundMoney(num(tx.transact_amt)) > openingBal) {
+      throw Object.assign(new Error('This change would leave a later withdrawal without enough balance. Cancel that withdrawal first.'), { code: SHORTFALL })
+    }
     const newBalance = applyEntry(openingBal, tx)
     state.runningBal = newBalance
     state.prevDate = tx.collect_date
@@ -485,6 +442,7 @@ export async function cancelTransaction(req, res) {
     })
   } catch (error) {
     if (sendIfLockBusy(error, res)) return
+    if (sendIfShortfall(error, res)) return
     console.error('Cancel transaction error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.TRANSACTION.CANCEL_FAILED })
   }
@@ -587,49 +545,13 @@ export async function getAuditEvents(req, res) {
 
     const auditFilter = buildBankAuditFilter(bank._id, dateQuery)
 
-    const txFilter = { bank_id: bank._id, transact_type: 'D' }
-    if (Object.keys(dateQuery).length > 0) {
-      txFilter.collect_date = dateQuery
-    }
+    const auditLogs = await AuditLog.find(auditFilter)
+      .sort({ updated_date: -1 })
+      .limit(100)
+      .populate('updated_by', 'name userID')
+      .lean()
 
-    const [auditLogs, settlements] = await Promise.all([
-      AuditLog.find(auditFilter)
-        .sort({ updated_date: -1 })
-        .limit(100)
-        .populate('updated_by', 'name userID')
-        .lean(),
-      Transaction.find(txFilter)
-        .sort({ collect_date: -1 })
-        .limit(50)
-        .populate({ path: 'agent_id', populate: { path: 'user_id', select: 'userID name' } })
-        .lean(),
-    ])
-
-    let events = [
-      ...auditLogs.map((log) => ({
-        id: String(log._id),
-        description: log.description || `Event logged in ${log.collection_name}`,
-        timestamp: log.updated_date ? new Date(log.updated_date).toISOString() : new Date().toISOString(),
-        date: istDayKey(log.updated_date || new Date()),
-        time: log.updated_date ? istTimeLabel(log.updated_date) : '—',
-        source: log.collection_name === 'transactions' ? 'System Core' : log.collection_name === 'customers' ? 'Route Manager' : 'Audit Watchdog',
-        type:
-          log.description?.toLowerCase().includes('breach') || log.description?.toLowerCase().includes('warn')
-            ? 'warning'
-            : log.action === 'SUSPEND' ? 'danger' : 'info',
-        user: log.updated_by?.name || null,
-      })),
-      ...settlements.map((tx) => ({
-        id: String(tx._id),
-        description: `Vault Settlement: ${tx.agent_id?.user_id?.userID || tx.agent_id?.user_id?.name || 'Agent'} deposited ${money(tx.transact_amt)} cash to teller #2`,
-        timestamp: tx.collect_date ? new Date(tx.collect_date).toISOString() : new Date().toISOString(),
-        date: istDayKey(tx.collect_date || new Date()),
-        time: tx.collect_date ? istTimeLabel(tx.collect_date) : '—',
-        source: 'Teller Central',
-        type: 'settlement',
-        user: tx.agent_id?.user_id?.name || null,
-      })),
-    ].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
+    let events = auditLogs.map(toAuditEvent)
 
     if (type && type !== 'all') {
       events = events.filter((e) => e.type === type)

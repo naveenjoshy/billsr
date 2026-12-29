@@ -19,7 +19,7 @@ export async function reallocateSingleCustomer(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid customer ID and target agent ID are required' })
     }
 
-    return await withTxLock(`pending_${id}`, async (session) => {
+    const afterCommit = await withTxLock(`pending_${id}`, async (session) => {
       const [customer, targetAgent] = await Promise.all([
         Customer.findOne({ _id: id, bank_id: bank._id }).populate({ path: 'agent_id', populate: { path: 'user_id', select: 'name userID' } }),
         Agent.findOne({ _id: targetAgentId, bank_id: bank._id }).populate('user_id', 'name userID is_active status').lean(),
@@ -27,6 +27,9 @@ export async function reallocateSingleCustomer(req, res) {
 
       if (!customer) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found in your bank' })
       if (!targetAgent) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Target agent not found in your bank' })
+      if (targetAgent.user_id?.is_active === false) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Cannot reallocate customers to a suspended agent' })
+      }
 
       const previousAgentName = customer.agent_id?.user_id?.name || 'Previous Agent'
       const targetAgentName = targetAgent.user_id?.name || 'Target Agent'
@@ -54,19 +57,23 @@ export async function reallocateSingleCustomer(req, res) {
         agentId: String(targetAgent._id),
         action: 'reallocated',
       }
-      if (previousAgentId) emitToAgent(previousAgentId, 'customer:updated', reallocPayload)
-      emitToAgent(targetAgent._id, 'customer:updated', reallocPayload)
-      emitToBank(bank._id, 'customer:updated', reallocPayload)
+      // Sent only after the commit, so a failed save never reports success.
+      return () => {
+        if (previousAgentId) emitToAgent(previousAgentId, 'customer:updated', reallocPayload)
+        emitToAgent(targetAgent._id, 'customer:updated', reallocPayload)
+        emitToBank(bank._id, 'customer:updated', reallocPayload)
 
-      res.json({
-        message: `Customer "${customer.name}" successfully reallocated to ${targetAgentName}.`,
-        customer: {
-          _id: String(customer._id),
-          name: customer.name,
-          agentId: String(targetAgent._id),
-        },
-      })
+        res.json({
+          message: `Customer "${customer.name}" successfully reallocated to ${targetAgentName}.`,
+          customer: {
+            _id: String(customer._id),
+            name: customer.name,
+            agentId: String(targetAgent._id),
+          },
+        })
+      }
     })
+    if (typeof afterCommit === 'function') afterCommit()
   } catch (error) {
     if (sendIfLockBusy(error, res)) return
     console.error('reallocateSingleCustomer error:', error)

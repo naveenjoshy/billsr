@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { dropLegacyAccountIndex } from '../utils/accountNo.js';
 import { dropLegacyReceiptIndex } from '../utils/receipt.js';
 
 /**
@@ -21,6 +22,7 @@ const connectDB = async () => {
 
     const conn = await mongoose.connect(connectionUri, options);
     await dropLegacyReceiptIndex();
+    await dropLegacyAccountIndex();
 
     console.log(`MongoDB Connected Successfully`);
     if (dbName) {

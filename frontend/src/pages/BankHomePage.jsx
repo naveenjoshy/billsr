@@ -7,7 +7,7 @@ import { useSocketEvent } from '../hooks/useSocketEvent'
 import { money } from '../components/bankShellUtils'
 import { formatDateDDMMYYYY } from '../utils/dateFormat'
 import {
-  approveTransaction,
+  rejectBankCancellation,
   broadcastCancellationsChanged,
   getBankDashboard,
   getBankTransactions,
@@ -114,7 +114,7 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
     return () => clearTimeout(timer)
   }, [searchInput])
 
-  const approve = async (transaction) => {
+  const keepReceipt = async (transaction) => {
     const prevTxState = txState
     const prevDashboard = dashboard
     setApprovingId(transaction._id)
@@ -138,13 +138,13 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
     )
 
     try {
-      await approveTransaction(transaction._id)
-      toast.success(`${transaction.receiptNo} approved.`, 'Approved')
+      await rejectBankCancellation(transaction._id)
+      toast.success(`${transaction.receiptNo} kept. Cancellation request rejected.`, 'Receipt Kept')
       await Promise.all([loadTransactions(), loadDashboard()])
     } catch (error) {
       setTxState(prevTxState)
       setDashboard(prevDashboard)
-      toast.error(error.message, 'Approval Failed')
+      toast.error(error.message, 'Action Failed')
     } finally {
       setApprovingId(null)
     }
@@ -424,10 +424,10 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
                           <button
                             className="bank-approve"
                             disabled={approvingId === tx._id}
-                            onClick={() => approve(tx)}
+                            onClick={() => keepReceipt(tx)}
                             type="button"
                           >
-                            {approvingId === tx._id ? 'Approving…' : 'Approve'}
+                            {approvingId === tx._id ? 'Keeping…' : 'Keep receipt'}
                           </button>
                         )}
                       </td>

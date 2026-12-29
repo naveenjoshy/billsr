@@ -53,7 +53,7 @@ CustomerSchema.index({ email: 1 }, { collation: { locale: 'en', strength: 2 } })
 CustomerSchema.index({ name: 'text', shop_name: 'text' });
 // Partial filter lets legacy rows without an account number exist (the one-time backfill has been removed)
 CustomerSchema.index(
-  { account_no: 1 },
+  { bank_id: 1, account_no: 1 },
   { unique: true, partialFilterExpression: { account_no: { $type: 'string' } } }
 );
 

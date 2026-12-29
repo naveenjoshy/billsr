@@ -197,11 +197,12 @@ export async function confirmHandover(req, res) {
         confirmed_by: req.auth.sub,
         confirmed_at: now,
       }], { session })
+      const agentUser = await User.findById(agent.user_id).select('name userID').session(session).lean()
       await AuditLog.create([{
         bank_id: agent.bank_id,
         collection_name: 'handovers',
         document_id: handover._id,
-        description: `Cash handover confirmed for agent ${agent.user_id} (${totals.transactionCount} entries, cash in hand ${totals.cashInHand})`,
+        description: `Cash handover confirmed for agent ${agentUser?.name ?? 'unknown'} (${agentUser?.userID ?? ''}): ${totals.transactionCount} entries, cash in hand ${totals.cashInHand}`,
         changed_field: 'handover',
         new_value: { from_date: actualFrom, to_date: actualTo, collected: totals.collected, payouts: totals.payouts, cash_in_hand: totals.cashInHand, transaction_count: totals.transactionCount },
         updated_by: req.auth.sub,

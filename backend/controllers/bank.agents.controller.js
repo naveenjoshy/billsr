@@ -11,10 +11,10 @@ import { toLatLng } from '../utils/geo.js'
 import { isAgentCodeClash, randomAgentCode } from '../utils/receipt.js'
 import { deletePhotoIfReplaced, getPhotoUrl } from '../utils/s3.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
-import { APPROACH_THRESHOLD, DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, money, netCashByAgent, num } from './bank.common.js'
+import { APPROACH_THRESHOLD, DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, netCashByAgent, num, toAuditEvent } from './bank.common.js'
 import { emitToAgent, emitToUser } from '../realtime/socket.js'
 import { sendIfDuplicateUser } from '../utils/duplicateUser.js'
-import { istDayBounds, istDayKey, istTimeLabel } from '../utils/istDay.js'
+import { istDayBounds } from '../utils/istDay.js'
 
 // The day shown on the agents screen: the requested date, or today. When today has no entries, the latest entry's day.
 async function resolveActiveDay(bank, query) {
@@ -113,7 +113,7 @@ async function buildAgentRow(agent, { netByAgent, todayByAgent, totalByAgent, cu
   const durationDays =
     held > 0 && Number.isFinite(oldestMs) ? Math.floor((now - oldestMs) / DAY_MS) : 0
   const ratio = limit > 0 ? held / limit : 0
-  const breached = ratio > 1 || (held > 0 && durationDays > agent.cash_holding_days)
+  const breached = ratio > 1 || (held > 0 && now - oldestMs > agent.cash_holding_days * DAY_MS)
   const todayBy = todayByAgent.get(agentKey) || { D: 0, W: 0 }
   const todayDeposits = todayBy.D ?? 0
   const todayWithdrawals = todayBy.W ?? 0
@@ -176,32 +176,6 @@ async function buildAgentRow(agent, { netByAgent, todayByAgent, totalByAgent, cu
 }
 
 // The bank's activity feed: recent audit events and recent deposits to the vault, newest first, at most 30.
-function buildAuditEvents(recentAuditLogs, recentSettlements) {
-  return [
-    ...recentAuditLogs.map((log) => ({
-      id: String(log._id),
-      description: log.description || `Event logged in ${log.collection_name}`,
-      timestamp: log.updated_date ? new Date(log.updated_date).toISOString() : new Date().toISOString(),
-      date: istDayKey(log.updated_date || new Date()),
-      time: log.updated_date ? istTimeLabel(log.updated_date) : '—',
-      source: log.collection_name === 'transactions' ? 'System Core' : log.collection_name === 'customers' ? 'Route Manager' : 'Audit Watchdog',
-      type:
-        log.description?.toLowerCase().includes('breach') || log.description?.toLowerCase().includes('warn')
-          ? 'warning'
-          : log.action === 'SUSPEND' ? 'danger' : 'info',
-    })),
-    ...recentSettlements.map((tx) => ({
-      id: String(tx._id),
-      description: `Vault Settlement: ${tx.agent_id?.user_id?.userID || tx.agent_id?.user_id?.name || 'Agent'} deposited ${money(tx.transact_amt)} cash to teller #2`,
-      timestamp: tx.collect_date ? new Date(tx.collect_date).toISOString() : new Date().toISOString(),
-      date: istDayKey(tx.collect_date || new Date()),
-      time: tx.collect_date ? istTimeLabel(tx.collect_date) : '—',
-      source: 'Teller Central',
-      type: 'settlement',
-    })),
-  ].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)).slice(0, 30)
-}
-
 export async function listAgents(req, res) {
   try {
     const bank = await findOwnBank(req, res)
@@ -219,7 +193,7 @@ export async function listAgents(req, res) {
       const now = Date.now()
       const agentIds = agents.map((a) => a._id)
       const [netByAgent, activity] = await Promise.all([
-        netCashByAgent(bank._id, agents, now),
+        netCashByAgent(bank._id, agents),
         loadAgentActivity(bank, agentIds, activeStart, activeEnd),
       ])
       rows = await Promise.all(agents.map((agent) => buildAgentRow(agent, { netByAgent, now, ...activity })))
@@ -227,17 +201,10 @@ export async function listAgents(req, res) {
     rows.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
 
     const auditFilter = buildBankAuditFilter(bank._id)
-    const [recentAuditLogs, recentSettlements] = await Promise.all([
-      AuditLog.find(auditFilter)
-        .sort({ updated_date: -1 })
-        .limit(30)
-        .lean(),
-      Transaction.find({ bank_id: bank._id, transact_type: 'D' })
-        .sort({ collect_date: -1 })
-        .limit(20)
-        .populate({ path: 'agent_id', populate: { path: 'user_id', select: 'userID name' } })
-        .lean(),
-    ])
+    const recentAuditLogs = await AuditLog.find(auditFilter)
+      .sort({ updated_date: -1 })
+      .limit(30)
+      .lean()
 
     const { daysLeft, status } = licenseState(bank)
     const limits = rows.map((agent) => agent.limit)
@@ -255,7 +222,7 @@ export async function listAgents(req, res) {
         maxHoldingDays: Math.max(0, ...rows.map((agent) => agent.holdingDays)),
       },
       agents: rows,
-      auditEvents: buildAuditEvents(recentAuditLogs, recentSettlements),
+      auditEvents: recentAuditLogs.map(toAuditEvent),
     })
   } catch (error) {
     console.error('Bank agents error:', error)
@@ -412,14 +379,6 @@ export async function setAgentSuspension(req, res) {
     const previousActive = agent.user_id?.is_active !== false
     const previousStatus = previousActive ? 'Active' : 'Suspended'
 
-    // Update User is_active
-    if (agent.user_id?._id) {
-      await User.updateOne(
-        { _id: agent.user_id._id },
-        { $set: { is_active: !suspend, 'audit_trail.modified_at': new Date() } },
-      )
-    }
-
     // Update Agent status & audit
     agent.status = nextStatus
     agent.audit_trail = {
@@ -427,13 +386,20 @@ export async function setAgentSuspension(req, res) {
       modified_by: req.auth.sub,
       modified_at: new Date(),
     }
+    // The login block, the agent status and the audit row save together, or not at all.
     await withAuditTransaction(async (session) => {
+      if (agent.user_id?._id) {
+        await User.updateOne(
+          { _id: agent.user_id._id },
+          { $set: { is_active: !suspend, 'audit_trail.modified_at': new Date() } },
+          { session },
+        )
+      }
       await agent.save({ session })
       await AuditLog.create([{
         bank_id: bank._id,
         collection_name: 'agents',
         document_id: agent._id,
-        action: suspend ? 'SUSPEND' : 'ACTIVATE',
         description: `${agent.user_id?.name || 'Agent'} (${agent.user_id?.userID || ''}) was ${suspend ? 'suspended' : 'reactivated'}: ${trimmedReason}`,
         changed_field: 'status',
         previous_value: previousStatus,

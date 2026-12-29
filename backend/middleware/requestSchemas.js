@@ -66,7 +66,6 @@ export const bankSchemas = {
     customerIds: { type: 'array' },
     reason: { type: 'string' },
   }),
-  approveTransaction: requireEmptyBody,
   cancelTransaction: requireStrictBody({
     reason: { type: 'string' },
   }, { allowEmpty: true }),

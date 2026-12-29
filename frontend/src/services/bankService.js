@@ -56,9 +56,6 @@ export const cancelBankTransaction = (id, reason) =>
 export const rejectBankCancellation = (id) =>
   post(`/api/bank/transactions/${id}/reject-cancellation`, {})
 
-export const approveTransaction = (id) =>
-  post(`/api/bank/transactions/${id}/approve`, {})
-
 export const getBankAgents = (query = {}) => {
   const params = new URLSearchParams()
   if (query.date) params.set('date', query.date)

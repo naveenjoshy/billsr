@@ -7,7 +7,7 @@ export async function loginUser(emailOrUsername, password) {
     password,
   })
   if (!data?.user) throw new Error('Invalid response from server')
-  return data.user
+  return data.notice ? { ...data.user, notice: data.notice } : data.user
 }
 
 export async function getCurrentUser() {

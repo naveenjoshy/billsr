@@ -259,7 +259,7 @@ export async function updateAgentCustomer(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid customer ID.' })
     }
 
-    return await withTxLock(`pending_${id}`, async (session) => {
+    const afterCommit = await withTxLock(`pending_${id}`, async (session) => {
       const customer = await Customer.findOne({ _id: id, agent_id: agent._id })
       if (!customer) {
         return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found or not assigned to you.' })
@@ -281,7 +281,7 @@ export async function updateAgentCustomer(req, res) {
 
       let nextAccountNo = customer.account_no
       if (accountNo !== undefined) {
-        const acct = await checkAccountNo(accountNo, { currentAccountNo: customer.account_no, customerId: customer._id })
+        const acct = await checkAccountNo(accountNo, { bankId: customer.bank_id, currentAccountNo: customer.account_no, customerId: customer._id })
         if (acct.error) return res.status(acct.error.status).json({ message: acct.error.message })
         nextAccountNo = acct.value
       }
@@ -367,28 +367,32 @@ export async function updateAgentCustomer(req, res) {
         updated_by: req.auth.sub,
       }], { session })
 
-      emitToBank(agent.bank_id, 'customer:approval_pending', {
-        customerId: String(customer._id),
-        agentId: String(agent._id),
-        action: 'update',
-      })
+      // Sent only after the commit, so a failed save never reports success.
+      return () => {
+        emitToBank(agent.bank_id, 'customer:approval_pending', {
+          customerId: String(customer._id),
+          agentId: String(agent._id),
+          action: 'update',
+        })
 
-      res.json({
-        message: 'Customer changes submitted successfully. Awaiting bank review and authorization.',
-        isPendingApproval: true,
-        customer: {
-          _id: String(customer._id),
-          name: customer.name,
-          shopName: customer.shop_name,
-          phone: customer.phone,
-          email: customer.email,
-          address: customer.address,
-          accountNo: customer.account_no ?? null,
-          approvalStatus: 'PENDING_UPDATE',
-          pendingUpdate: pendingUpdateData,
-        },
-      })
+        res.json({
+          message: 'Customer changes submitted successfully. Awaiting bank review and authorization.',
+          isPendingApproval: true,
+          customer: {
+            _id: String(customer._id),
+            name: customer.name,
+            shopName: customer.shop_name,
+            phone: customer.phone,
+            email: customer.email,
+            address: customer.address,
+            accountNo: customer.account_no ?? null,
+            approvalStatus: 'PENDING_UPDATE',
+            pendingUpdate: pendingUpdateData,
+          },
+        })
+      }
     })
+    if (typeof afterCommit === 'function') afterCommit()
   } catch (error) {
     if (sendIfLockBusy(error, res)) return
     if (sendIfDuplicateAccount(error, res)) return

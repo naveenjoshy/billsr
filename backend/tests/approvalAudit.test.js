@@ -1,7 +1,7 @@
 import { jest, describe, it, expect, beforeAll, afterAll, afterEach } from '@jest/globals'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
-import { approveTransaction } from '../controllers/bank.transactions.controller.js'
+import { rejectCancellation } from '../controllers/bank.transactions.controller.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'
 import { Transaction } from '../models/Transaction.js'
@@ -13,7 +13,7 @@ beforeAll(async () => { replSet = await startReplSet() }, 120000)
 afterAll(async () => { await stopReplSet(replSet) })
 afterEach(() => jest.restoreAllMocks())
 
-// Inserts one pending transaction and a bank that owns it; returns the ids the approve call needs.
+// Inserts one pending transaction and a bank that owns it; returns the ids the reject-cancellation call needs.
 async function setupPendingTransaction() {
   const userId = new mongoose.Types.ObjectId()
   const bankId = new mongoose.Types.ObjectId()
@@ -27,11 +27,11 @@ async function setupPendingTransaction() {
   return { userId, txId }
 }
 
-describe('approval writes its audit row in the same transaction', () => {
-  it('approves the transaction and writes one audit row', async () => {
+describe('keeping a receipt writes its audit row in the same transaction', () => {
+  it('keeps the transaction and writes one audit row', async () => {
     const { userId, txId } = await setupPendingTransaction()
     const res = createMockRes()
-    await approveTransaction({ auth: { sub: userId.toString() }, params: { id: txId.toString() } }, res)
+    await rejectCancellation({ auth: { sub: userId.toString() }, params: { id: txId.toString() } }, res)
 
     assert.equal(res.statusCode, 200)
     const row = await Transaction.collection.findOne({ _id: txId })
@@ -43,7 +43,7 @@ describe('approval writes its audit row in the same transaction', () => {
     const { userId, txId } = await setupPendingTransaction()
     jest.spyOn(AuditLog, 'create').mockRejectedValueOnce(new Error('audit store down'))
     const res = createMockRes()
-    await approveTransaction({ auth: { sub: userId.toString() }, params: { id: txId.toString() } }, res)
+    await rejectCancellation({ auth: { sub: userId.toString() }, params: { id: txId.toString() } }, res)
 
     expect(res.statusCode).toBe(500)
     const row = await Transaction.collection.findOne({ _id: txId })

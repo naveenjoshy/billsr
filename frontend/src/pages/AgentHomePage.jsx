@@ -548,14 +548,18 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                   ? 'tag-pending-cancel'
                   : selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled'
                     ? 'tag-cancelled'
-                    : 'tag-completed'
+                    : selectedTx.isOfflinePending
+                      ? 'tag-pending'
+                      : 'tag-completed'
                   }`}
               >
                 {selectedTx.statusCode === 'P' || selectedTx.status === 'Pending Cancellation'
                   ? 'Pending Cancellation'
                   : selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled'
                     ? 'Cancelled'
-                    : 'Completed'}
+                    : selectedTx.isOfflinePending
+                      ? 'Waiting to upload'
+                      : 'Completed'}
               </span>
             </div>
           </div>
@@ -818,8 +822,8 @@ export default function AgentHomePage({ user, onLoggedOut }) {
             </div>
           )}
 
-          {/* 3. If Cancelled: Only Close */}
-          {(selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled') && (
+          {/* 3. If Cancelled or not uploaded yet: Only Close */}
+          {(selectedTx.statusCode === 'C' || selectedTx.status === 'Cancelled' || selectedTx.isOfflinePending) && (
             <div className="agent-popup-actions">
               <button
                 type="button"

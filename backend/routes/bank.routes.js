@@ -34,7 +34,6 @@ import {
   updateScheme,
 } from '../controllers/bank.schemes.controller.js'
 import {
-  approveTransaction,
   cancelTransaction,
   getAuditEvents,
   getPendingCancellationsCount,
@@ -62,7 +61,6 @@ router.get('/transactions', listTransactions)
 router.get('/transactions/monthly-report', getMonthlyConsolidatedReport)
 router.post('/handovers/:id/verify', verifyHandover)
 router.get('/cancellations/pending-count', getPendingCancellationsCount)
-router.post('/transactions/:id/approve', bankSchemas.approveTransaction, approveTransaction)
 router.post('/transactions/:id/cancel', bankSchemas.cancelTransaction, cancelTransaction)
 router.post('/transactions/:id/reject-cancellation', bankSchemas.rejectCancellation, rejectCancellation)
 

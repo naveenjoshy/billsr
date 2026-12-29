@@ -59,9 +59,10 @@ export function createApp() {
   // ROUTE REGISTRATION POINT
   // ==========================================
   app.get('/health', (req, res) => {
-    res.status(HTTP_STATUS.OK).json({
-      status: 'healthy',
-      database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+    const connected = mongoose.connection.readyState === 1
+    res.status(connected ? HTTP_STATUS.OK : HTTP_STATUS.SERVICE_UNAVAILABLE).json({
+      status: connected ? 'healthy' : 'unhealthy',
+      database: connected ? 'connected' : 'disconnected',
       timestamp: new Date()
     });
   });

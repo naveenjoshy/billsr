@@ -1,6 +1,6 @@
 import { jest, describe, it, expect, afterEach } from '@jest/globals'
 import mongoose from 'mongoose'
-import { DAY_MS, netCashByAgent } from '../controllers/bank.common.js'
+import { netCashByAgent } from '../controllers/bank.common.js'
 import { Transaction } from '../models/Transaction.js'
 
 describe('netCashByAgent', () => {
@@ -9,35 +9,28 @@ describe('netCashByAgent', () => {
   it('maps database sums to each agent and gives zero to agents with no cash', async () => {
     const a1 = new mongoose.Types.ObjectId()
     const a2 = new mongoose.Types.ObjectId()
-    const now = Date.UTC(2026, 11, 9)
-    const oldest = now - 2000
+    const oldest = Date.UTC(2026, 11, 9)
     jest.spyOn(Transaction, 'aggregate').mockResolvedValue([
       { _id: a1, rawHeld: 70, oldest: new Date(oldest) },
     ])
 
-    const net = await netCashByAgent(new mongoose.Types.ObjectId(), [{ _id: a1 }, { _id: a2 }], now)
+    const net = await netCashByAgent(new mongoose.Types.ObjectId(), [{ _id: a1 }, { _id: a2 }])
 
     expect(net.get(String(a1))).toEqual({ rawHeld: 70, oldestMs: oldest })
     expect(net.get(String(a2))).toEqual({ rawHeld: 0, oldestMs: Infinity })
   })
 
-  it('gives each agent its own holding window in the query', async () => {
+  it('counts all cash not handed over, with no date cut-off', async () => {
     const a1 = new mongoose.Types.ObjectId()
-    const a2 = new mongoose.Types.ObjectId()
-    const now = Date.UTC(2026, 11, 9)
     const aggregate = jest.spyOn(Transaction, 'aggregate').mockResolvedValue([])
 
-    await netCashByAgent(new mongoose.Types.ObjectId(), [
-      { _id: a1, cash_holding_days: 1 },
-      { _id: a2, cash_holding_days: 3 },
-    ], now)
+    await netCashByAgent(new mongoose.Types.ObjectId(), [{ _id: a1, cash_holding_days: 1 }])
 
-    const [pipeline] = aggregate.mock.calls[0]
-    const windows = pipeline[0].$match.$or
-    expect(windows).toEqual([
-      { agent_id: a1, collect_date: { $gte: new Date(now - DAY_MS) } },
-      { agent_id: a2, collect_date: { $gte: new Date(now - 3 * DAY_MS) } },
-    ])
+    const [{ $match }] = aggregate.mock.calls[0][0]
+    expect($match.agent_id).toEqual({ $in: [a1] })
+    expect($match.handover_status).toEqual({ $ne: 'handed_over' })
+    expect($match).not.toHaveProperty('collect_date')
+    expect($match).not.toHaveProperty('$or')
   })
 
   it('skips the query when the bank has no agents', async () => {

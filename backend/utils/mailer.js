@@ -23,10 +23,14 @@ function getTransporter() {
       host: cfg.host,
       port: cfg.port,
       secure: cfg.secure,
+      // Reused connections skip the connect and login, which take seconds on this server.
+      pool: true,
+      maxConnections: 3,
       // A hung mail server must fail while the person waiting can still be told.
       connectionTimeout: 10000,
       greetingTimeout: 10000,
-      socketTimeout: 20000,
+      // Also how long an idle pooled connection stays open.
+      socketTimeout: 60000,
       auth: {
         user: cfg.user,
         pass: cfg.pass,

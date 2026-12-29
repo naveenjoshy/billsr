@@ -13,7 +13,7 @@ import { escapeRegex } from '../utils/regex.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
 import { MAX_FAILED_LOGINS, MAX_FAILED_LOGINS_PER_ACCOUNT, clearFailures, isKnownLogin, isLocked, recordFailure, rememberLogin } from '../utils/loginLockout.js'
 import { passwordStrengthError } from '../utils/passwordPolicy.js'
-import { bankAccessError } from '../utils/bankAccess.js'
+import { bankAccessError, licenseNotice } from '../utils/bankAccess.js'
 
 const ACCESS_COOKIE = 'accessToken'
 const REFRESH_COOKIE = 'refreshToken'
@@ -130,12 +130,12 @@ async function loadRoleDetails(user) {
   }
   if (user.role === 'Bank') {
     const bank = await Bank.findOne({ user_id: user._id })
-      .select('bank_name contact_number address')
+      .select('bank_name phone address')
       .lean()
     if (!bank) return {}
     return {
       bankName: bank.bank_name ?? '',
-      phone: bank.contact_number ?? '',
+      phone: bank.phone ?? '',
       address: bank.address ?? '',
     }
   }
@@ -197,7 +197,9 @@ export async function login(req, res) {
   await user.save()
   const sid = await createFreshSession(user._id, oldSid)
   issueTokens(res, user, { sid })
-  res.json({ user: publicUser(user) })
+  // A failed lookup must not block the sign-in it only decorates.
+  const notice = user.role === 'Agent' ? await licenseNotice(user._id).catch(() => null) : null
+  res.json({ user: publicUser(user), ...(notice && { notice }) })
 }
 
 export async function refreshToken(req, res) {
@@ -480,7 +482,7 @@ export async function updateProfile(req, res) {
       const bank = await Bank.findOne({ user_id: user._id })
       if (bank) {
         if (cleanBankName) bank.bank_name = cleanBankName
-        if (cleanPhone) bank.contact_number = cleanPhone
+        if (cleanPhone) bank.phone = cleanPhone
         if (cleanAddress) bank.address = cleanAddress
         bank.set('audit_trail.modified_at', new Date())
         await bank.save()

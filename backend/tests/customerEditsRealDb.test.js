@@ -4,6 +4,7 @@ import mongoose from 'mongoose'
 import { updateBankCustomer } from '../controllers/bank.customer.edits.controller.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Customer } from '../models/Customer.js'
+import '../models/User.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { createMockRes } from './helpers.js'
@@ -88,5 +89,20 @@ describe('updateBankCustomer against a real MongoDB replica set', () => {
     assert.equal(await CustomerScheme.countDocuments({ customer_id: customer._id, scheme_id: s2 }), 1)
     const stored = await Customer.findById(customer._id).lean()
     assert.equal(stored.name, 'Old Name')
+  })
+
+  it('refuses to move a customer to a suspended agent', async () => {
+    const { req, customer } = await setup()
+    const agentUserId = new mongoose.Types.ObjectId()
+    const suspendedId = new mongoose.Types.ObjectId()
+    await mongoose.connection.collection('users').insertOne({ _id: agentUserId, is_active: false })
+    await mongoose.connection.collection('agents').insertOne({ _id: suspendedId, user_id: agentUserId, bank_id: customer.bank_id })
+    req.body = { agentId: String(suspendedId) }
+    const res = createMockRes()
+
+    await updateBankCustomer(req, res)
+
+    assert.equal(res.statusCode, 400)
+    assert.equal(String((await Customer.findById(customer._id).lean()).agent_id), String(customer.agent_id))
   })
 })

@@ -106,7 +106,7 @@ The Bank Admin manages one bank. Every screen is limited to that bank's records.
 * Reject a cancellation request (with optimistic UI update). The transaction stays in effect.
 * Monthly consolidated report for a chosen month, optionally filtered by agent or scheme, printable on A3 paper.
 
-**Endpoints:** `GET /api/bank/transactions`, `GET /api/bank/transactions/monthly-report`, `POST /api/bank/transactions/:id/approve`, `POST /api/bank/transactions/:id/cancel`, `POST /api/bank/transactions/:id/reject-cancellation`, `GET /api/bank/cancellations/pending-count`.
+**Endpoints:** `GET /api/bank/transactions`, `GET /api/bank/transactions/monthly-report`, `POST /api/bank/transactions/:id/cancel`, `POST /api/bank/transactions/:id/reject-cancellation`, `GET /api/bank/cancellations/pending-count`.
 
 ### BA-5. Cash Handovers
 **Purpose:** verify agents' cash handovers.

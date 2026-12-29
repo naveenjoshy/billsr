@@ -116,9 +116,7 @@ describe('global audit log search for a whole bank', () => {
   })
 
   it('builds the right database filter for every event type', async () => {
-    const WARN = 'breach|warn|exceeded|cancellation'
-    const DANGER = 'suspend|lock|drop|delete'
-    const SETTLE = 'settle|deposit|payout'
+    const { WARN: { source: WARN }, DANGER: { source: DANGER }, SETTLE: { source: SETTLE } } = await import('../utils/auditType.js')
     const runFor = async (type) => {
       jest.spyOn(User, 'find').mockImplementation(() => chain([]))
       jest.spyOn(Bank, 'find').mockImplementation(() => chain([]))

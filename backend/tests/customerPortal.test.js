@@ -10,6 +10,8 @@ import { getAgentHome } from '../controllers/agent.controller.js'
 import { Agent } from '../models/Agent.js'
 import { createMockRes } from './helpers.js'
 import { Customer } from '../models/Customer.js'
+import { CustomerLoginLimit } from '../models/CustomerLoginLimit.js'
+import { licenseNotice } from '../utils/bankAccess.js'
 import { OtpChallenge } from '../models/OtpChallenge.js'
 import { Transaction } from '../models/Transaction.js'
 import { hashOtpCode } from '../utils/otp.js'
@@ -91,6 +93,59 @@ it('stops accepting a code after five wrong guesses', async () => {
   const verify = (code) => request(app).post('/api/customer/otp/verify').send({ email: target, code })
   for (let i = 0; i < 5; i += 1) assert.equal((await verify('000000')).status, 400)
   assert.equal((await verify('123456')).status, 400)
+})
+
+it('sends one code and three new ones, waits between them, and a sign-in starts the count again', async () => {
+  const email = 'retry@example.com'
+  const send = () => request(app).post('/api/customer/otp/send').send({ email })
+  const waitOut = () => CustomerLoginLimit.updateMany({}, { $set: { sent_at: new Date(0) } })
+  assert.equal((await send()).status, 200)
+  assert.match((await send()).body.message, /Please wait/)
+  for (let i = 0; i < 3; i += 1) { await waitOut(); assert.equal((await send()).status, 200) }
+  await waitOut()
+  assert.match((await send()).body.message, /try again tomorrow/)
+
+  await OtpChallenge.deleteMany({ target: email })
+  await OtpChallenge.create({
+    target: email, purpose: 'customer_login',
+    code_hash: hashOtpCode({ code: '123456', target: email, purpose: 'customer_login' }),
+    expires_at: new Date(Date.now() + 60000),
+  })
+  assert.equal((await request(app).post('/api/customer/otp/verify').send({ email, code: '123456' })).status, 200)
+  assert.equal((await send()).status, 200)
+})
+
+it('allows five sign-ins a day for one email', async () => {
+  const email = 'daily@example.com'
+  const signIn = async () => {
+    await OtpChallenge.create({
+      target: email, purpose: 'customer_login',
+      code_hash: hashOtpCode({ code: '123456', target: email, purpose: 'customer_login' }),
+      expires_at: new Date(Date.now() + 60000),
+    })
+    return request(app).post('/api/customer/otp/verify').send({ email, code: '123456' })
+  }
+  for (let i = 0; i < 5; i += 1) assert.equal((await signIn()).status, 200)
+  const sixth = await signIn()
+  assert.equal(sixth.status, 429)
+  assert.equal(sixth.headers['set-cookie'], undefined)
+  assert.equal((await request(app).post('/api/customer/otp/send').send({ email })).status, 429)
+})
+
+it('warns agents at sign-in only when the bank licence is within 15 days or past', async () => {
+  const userId = id()
+  const bankId = id()
+  await mongoose.connection.collection('banks').insertOne({ _id: bankId, user_id: id() })
+  await Agent.collection.insertOne({ user_id: userId, bank_id: bankId })
+  const now = Date.parse('2027-01-10T12:00:00+05:30')
+  const noticeFor = async (date) => {
+    await mongoose.connection.collection('banks').updateOne({ _id: bankId }, { $set: { license_expiry: new Date(`${date}T00:00:00+05:30`) } })
+    return licenseNotice(userId, now)
+  }
+  assert.equal(await noticeFor('2027-01-26'), null)
+  assert.match(await noticeFor('2027-01-25'), /in 15 days, on 25\/01\/2027/)
+  assert.match(await noticeFor('2027-01-10'), /expires today/)
+  assert.match(await noticeFor('2027-01-09'), /expired on 09\/01\/2027/)
 })
 
 it('tells the agent screen which customers can sign in, so only their receipts carry the link', async () => {

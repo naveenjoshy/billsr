@@ -12,18 +12,28 @@ export function sendIfDuplicateAccount(error, res) {
   return true
 }
 
-// Checks a customer account number before it is saved: correct format, and not used by another customer.
+// Checks a customer account number before it is saved: correct format, and not used by another customer of the same bank.
 // Returns { value } when it can be saved, or { error: { status, message } } when it cannot.
-export async function checkAccountNo(raw, { currentAccountNo, customerId }) {
+export async function checkAccountNo(raw, { bankId, currentAccountNo, customerId }) {
   const value = typeof raw === 'string' ? raw.trim() : ''
   if (!ACCOUNT_NO_PATTERN.test(value)) {
     return { error: { status: HTTP_STATUS.BAD_REQUEST, message: 'Account number must be 1–20 letters, digits, or hyphens.' } }
   }
   if (value !== currentAccountNo) {
-    const clash = await Customer.findOne({ account_no: value, _id: { $ne: customerId } }).lean()
+    const clash = await Customer.findOne({ bank_id: bankId, account_no: value, _id: { $ne: customerId } }).lean()
     if (clash) {
       return { error: { status: HTTP_STATUS.CONFLICT, message: DUPLICATE_MESSAGE } }
     }
   }
   return { value }
+}
+
+// The account-number index used to be unique across all banks. Drop it, so the per-bank index is the only rule.
+export async function dropLegacyAccountIndex() {
+  // Code 26: a new database has no customers collection yet, so there is nothing to drop.
+  const indexes = await Customer.collection.indexes().catch((err) => {
+    if (err?.code === 26) return []
+    throw err
+  })
+  if (indexes.some((i) => i.name === 'account_no_1')) await Customer.collection.dropIndex('account_no_1')
 }

@@ -41,15 +41,8 @@ export default function BankShell({
         const res = await getBankAgents().catch(() => null)
         if (!mounted || !Array.isArray(res?.agents)) return
 
-        const overLimit = res.agents.filter((a) => {
-          const held = Number(a.held || 0)
-          const limit = Number(a.limit || 0)
-          const durationDays = Number(a.durationDays || 0)
-          const holdingDays = Number(a.holdingDays || 0)
-          const cashOver = limit > 0 && held > limit
-          const daysOver = held > 0 && holdingDays > 0 && durationDays > holdingDays
-          return cashOver || daysOver
-        })
+        // The server applies the cash and holding-days rule; repeating it here let the two drift apart.
+        const overLimit = res.agents.filter((a) => a.risk === 'breach')
 
         if (overLimit.length === 0) {
           lastBankLimitAlertAt = 0

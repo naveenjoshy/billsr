@@ -21,7 +21,7 @@ export async function approveCustomerEnrollment(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.BANK.INVALID_ID })
     }
 
-    return await withTxLock(`pending_${id}`, async (session) => {
+    const afterCommit = await withTxLock(`pending_${id}`, async (session) => {
       const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
       if (!customer) {
         return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
@@ -58,11 +58,15 @@ export async function approveCustomerEnrollment(req, res) {
         status: 'A',
         action: 'enrollment_approved',
       }
-      emitToAgent(customer.agent_id, 'customer:updated', enrollmentPayload)
-      emitToBank(bank._id, 'customer:approval_pending', enrollmentPayload)
+      // Sent only after the commit, so a failed save never reports success.
+      return () => {
+        emitToAgent(customer.agent_id, 'customer:updated', enrollmentPayload)
+        emitToBank(bank._id, 'customer:approval_pending', enrollmentPayload)
 
-      res.json({ message: `Customer "${customer.name}" enrollment has been approved. Account is now active.`, customer })
+        res.json({ message: `Customer "${customer.name}" enrollment has been approved. Account is now active.`, customer })
+      }
     })
+    if (typeof afterCommit === 'function') afterCommit()
   } catch (error) {
     if (sendIfLockBusy(error, res)) return
     console.error('approveCustomerEnrollment error:', error)
@@ -82,7 +86,7 @@ export async function rejectCustomerEnrollment(req, res) {
 
     const reason = typeof req.body?.reason === 'string' && req.body.reason.trim() ? req.body.reason.trim() : 'Compliance requirements not fulfilled'
 
-    return await withTxLock(`pending_${id}`, async (session) => {
+    const afterCommit = await withTxLock(`pending_${id}`, async (session) => {
       const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
       if (!customer) {
         return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
@@ -117,11 +121,15 @@ export async function rejectCustomerEnrollment(req, res) {
         status: 'R',
         action: 'enrollment_rejected',
       }
-      emitToAgent(customer.agent_id, 'customer:updated', rejectPayload)
-      emitToBank(bank._id, 'customer:approval_pending', rejectPayload)
+      // Sent only after the commit, so a failed save never reports success.
+      return () => {
+        emitToAgent(customer.agent_id, 'customer:updated', rejectPayload)
+        emitToBank(bank._id, 'customer:approval_pending', rejectPayload)
 
-      res.json({ message: 'Customer enrollment rejected.', customer })
+        res.json({ message: 'Customer enrollment rejected.', customer })
+      }
     })
+    if (typeof afterCommit === 'function') afterCommit()
   } catch (error) {
     if (sendIfLockBusy(error, res)) return
     console.error('rejectCustomerEnrollment error:', error)
@@ -139,7 +147,7 @@ export async function approveCustomerUpdate(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.BANK.INVALID_ID })
     }
 
-    return await withTxLock(`pending_${id}`, async (session) => {
+    const afterCommit = await withTxLock(`pending_${id}`, async (session) => {
       const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
       if (!customer) {
         return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
@@ -163,7 +171,7 @@ export async function approveCustomerUpdate(req, res) {
       }
 
       if (pu.account_no && pu.account_no !== customer.account_no) {
-        const acct = await checkAccountNo(pu.account_no, { currentAccountNo: customer.account_no, customerId: customer._id })
+        const acct = await checkAccountNo(pu.account_no, { bankId: customer.bank_id, currentAccountNo: customer.account_no, customerId: customer._id })
         if (acct.error) return res.status(acct.error.status).json({ message: acct.error.message })
         customer.account_no = acct.value
       }
@@ -247,21 +255,24 @@ export async function approveCustomerUpdate(req, res) {
         updated_by: req.auth.sub,
       }], { session })
 
-      void Promise.all([
-        deletePhotoIfReplaced('customer_photo', oldCustomerPhotoUrl, customer.customer_photo_url),
-        deletePhotoIfReplaced('shop_photo', oldShopPhotoUrl, customer.shop_photo_url),
-      ])
-
       const updateApprovedPayload = {
         customerId: String(customer._id),
         agentId: String(customer.agent_id),
         action: 'update_approved',
       }
-      emitToAgent(customer.agent_id, 'customer:updated', updateApprovedPayload)
-      emitToBank(bank._id, 'customer:approval_pending', updateApprovedPayload)
+      // Sent only after the commit, so a failed save never reports success.
+      return () => {
+        void Promise.all([
+          deletePhotoIfReplaced('customer_photo', oldCustomerPhotoUrl, customer.customer_photo_url),
+          deletePhotoIfReplaced('shop_photo', oldShopPhotoUrl, customer.shop_photo_url),
+        ])
+        emitToAgent(customer.agent_id, 'customer:updated', updateApprovedPayload)
+        emitToBank(bank._id, 'customer:approval_pending', updateApprovedPayload)
 
-      res.json({ message: 'Customer profile updates approved and committed.', customer })
+        res.json({ message: 'Customer profile updates approved and committed.', customer })
+      }
     })
+    if (typeof afterCommit === 'function') afterCommit()
   } catch (error) {
     if (sendIfLockBusy(error, res)) return
     if (sendIfDuplicateAccount(error, res)) return
@@ -283,7 +294,7 @@ export async function rejectCustomerUpdate(req, res) {
 
     const reason = typeof req.body?.reason === 'string' && req.body.reason.trim() ? req.body.reason.trim() : 'Requested edits do not match verified KYC records'
 
-    return await withTxLock(`pending_${id}`, async (session) => {
+    const afterCommit = await withTxLock(`pending_${id}`, async (session) => {
       const customer = await Customer.findOne({ _id: id, bank_id: bank._id })
       if (!customer) {
         return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
@@ -307,21 +318,24 @@ export async function rejectCustomerUpdate(req, res) {
         updated_by: req.auth.sub,
       }], { session })
 
-      void Promise.all([
-        deletePhotoIfReplaced('customer_photo', rejectedUpdate?.customer_photo_url, customer.customer_photo_url),
-        deletePhotoIfReplaced('shop_photo', rejectedUpdate?.shop_photo_url, customer.shop_photo_url),
-      ])
-
       const updateRejectedPayload = {
         customerId: String(customer._id),
         agentId: String(customer.agent_id),
         action: 'update_rejected',
       }
-      emitToAgent(customer.agent_id, 'customer:updated', updateRejectedPayload)
-      emitToBank(bank._id, 'customer:approval_pending', updateRejectedPayload)
+      // Sent only after the commit, so a failed save never reports success.
+      return () => {
+        void Promise.all([
+          deletePhotoIfReplaced('customer_photo', rejectedUpdate?.customer_photo_url, customer.customer_photo_url),
+          deletePhotoIfReplaced('shop_photo', rejectedUpdate?.shop_photo_url, customer.shop_photo_url),
+        ])
+        emitToAgent(customer.agent_id, 'customer:updated', updateRejectedPayload)
+        emitToBank(bank._id, 'customer:approval_pending', updateRejectedPayload)
 
-      res.json({ message: 'Customer changes rejected.', customer })
+        res.json({ message: 'Customer changes rejected.', customer })
+      }
     })
+    if (typeof afterCommit === 'function') afterCommit()
   } catch (error) {
     if (sendIfLockBusy(error, res)) return
     console.error('rejectCustomerUpdate error:', error)

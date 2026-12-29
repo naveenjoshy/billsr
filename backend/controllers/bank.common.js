@@ -1,7 +1,8 @@
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Bank } from '../models/Bank.js'
 import { Transaction } from '../models/Transaction.js'
-import { istDayEnd, istDayKey, istDayStart } from '../utils/istDay.js'
+import { istDayEnd, istDayKey, istDayStart, istTimeLabel } from '../utils/istDay.js'
+import { auditType } from '../utils/auditType.js'
 
 export const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -16,14 +17,12 @@ export const sumBy = (rows, type) =>
 
 export const money = (val) => '₹' + Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-// Per agent: cash held in the agent's holding window (deposits minus withdrawals) and the oldest row in that window.
-export async function netCashByAgent(bankId, agents, now = Date.now()) {
-  const holdingMs = (agent) => Math.max(agent.cash_holding_days || 1, 1) * DAY_MS
+// Per agent: cash not yet handed over (deposits minus withdrawals), however old, and the oldest such row.
+export async function netCashByAgent(bankId, agents) {
   const result = new Map()
   if (agents.length === 0) return result
   for (const agent of agents) result.set(String(agent._id), { rawHeld: 0, oldestMs: Infinity })
 
-  // Each agent has its own holding window, so match per agent and let the database do the sums.
   const groups = await Transaction.aggregate([
     {
       $match: {
@@ -31,10 +30,7 @@ export async function netCashByAgent(bankId, agents, now = Date.now()) {
         transact_mode: 'C',
         transaction_status: { $ne: 'C' },
         handover_status: { $ne: 'handed_over' },
-        $or: agents.map((agent) => ({
-          agent_id: agent._id,
-          collect_date: { $gte: new Date(now - holdingMs(agent)) },
-        })),
+        agent_id: { $in: agents.map((agent) => agent._id) },
       },
     },
     {
@@ -83,12 +79,28 @@ export async function findOwnBank(req, res) {
 export function buildBankAuditFilter(bankId, dateQuery = null) {
   const filter = {
     bank_id: bankId,
-    collection_name: { $in: ['agents', 'customers', 'schemes', 'transactions'] },
+    collection_name: { $in: ['agents', 'customers', 'schemes', 'transactions', 'handovers'] },
   }
   if (dateQuery && Object.keys(dateQuery).length > 0) {
     filter.updated_date = dateQuery
   }
   return filter
+}
+
+// One row of the bank's audit list. Only real audit log entries are shown.
+export function toAuditEvent(log) {
+  const at = log.updated_date || new Date()
+  const source = { transactions: 'System Core', customers: 'Route Manager', handovers: 'Teller Central' }
+  return {
+    id: String(log._id),
+    description: log.description || `Event logged in ${log.collection_name}`,
+    timestamp: new Date(at).toISOString(),
+    date: istDayKey(at),
+    time: log.updated_date ? istTimeLabel(log.updated_date) : '—',
+    source: source[log.collection_name] ?? 'Audit Watchdog',
+    type: auditType(log.description),
+    user: log.updated_by?.name || null,
+  }
 }
 
 export function licenseState(bank) {

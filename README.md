@@ -172,10 +172,13 @@ npm start
 | `POST` | `/api/auth/refresh` | Public | Refreshes access token via httpOnly cookie |
 | `GET` | `/api/auth/me` | Authenticated | Fetches profile of current session user |
 | `POST` | `/api/auth/logout` | Authenticated | Clears authentication tokens |
+| `POST` | `/api/auth/password-reset/send-otp` | Public | Emails a password reset code |
+| `POST` | `/api/auth/password-reset` | Public | Sets a new password with the emailed code |
 | `GET` | `/api/admin/banks` | Superadmin | Lists all onboarded financial institutions |
 | `POST` | `/api/admin/banks` | Superadmin | Onboards a new bank & provisions Bank Admin |
 | `POST` | `/api/admin/banks/:id/extend` | Superadmin | Extends software license validity |
 | `POST` | `/api/admin/banks/:id/suspension` | Superadmin | Toggles bank operational suspension status |
+| `POST` | `/api/admin/banks/:id/renewal-reminder` | Superadmin | Emails the bank a license renewal reminder |
 | `GET` | `/api/bank/dashboard` | Bank Admin | Bank overview metrics and collection status |
 | `GET` | `/api/bank/agents` | Bank Admin | Lists all bank agents and cash limits |
 | `POST` | `/api/bank/agents` | Bank Admin | Creates and provisions a new collection agent |
@@ -186,6 +189,10 @@ npm start
 | `GET` | `/api/agent/home` | Agent | Agent field dashboard and collection summary |
 | `POST` | `/api/agent/transact` | Agent | Records a customer deposit or withdrawal |
 | `GET` | `/api/agent/ledger` | Agent | Agent's transaction ledger |
+| `POST` | `/api/customer/otp/send` | Public | Emails a customer a sign-in code |
+| `POST` | `/api/customer/otp/verify` | Public | Signs the customer in |
+| `GET` | `/api/customer/me` | Customer | Customer profile and accounts |
+| `GET` | `/api/customer/accounts/:id/statement` | Customer | Collection statement for one account |
 
 For exhaustive schema definitions and request/response contracts, consult the OpenAPI spec at [backend/docs/openapi.json](backend/docs/openapi.json) (Swagger UI at `/api/docs` in development).
 
@@ -215,6 +222,7 @@ For comprehensive product specifications and engineering diagrams, explore the `
   db.transactions.createIndex({ customer_id: 1, scheme_id: 1, collect_date: -1, _id: -1 })
   ```
 
+- **Account numbers are unique per bank:** The new index is built on `customers` (`bank_id`, `account_no`), and startup drops the old all-banks index `account_no_1`. Once two banks share a number, going back to older code needs one of them changed.
 - **Future Horizontal Scaling:** Before running multiple backend instances, move the rate limiters to a shared store (for example Redis). The transaction lock needs no change.
 
 ---

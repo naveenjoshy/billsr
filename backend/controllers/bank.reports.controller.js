@@ -71,8 +71,8 @@ const MONTH_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/
 const MONTHS_CACHE_MS = 5 * 60 * 1000
 const monthsCache = new Map()
 
-// Months that have at least one completed transaction, newest first. Cached per bank for a few minutes,
-// because the query reads every completed transaction of the bank.
+// Months that have at least one transaction that is not cancelled, newest first. Cached per bank for a few minutes,
+// because the query reads every live transaction of the bank.
 export async function listAvailableMonths(bankId) {
   const key = String(bankId)
   const hit = monthsCache.get(key)
@@ -84,7 +84,7 @@ export async function listAvailableMonths(bankId) {
 
 async function loadAvailableMonths(bankId) {
   const monthRows = await Transaction.aggregate([
-    { $match: { bank_id: bankId, transaction_status: 'A' } },
+    { $match: { bank_id: bankId, transaction_status: { $ne: 'C' } } },
     {
       $group: {
         _id: {
@@ -285,7 +285,7 @@ export async function getMonthlyConsolidatedReport(req, res) {
 
     const txFilter = {
       bank_id: bank._id,
-      transaction_status: 'A',
+      transaction_status: { $ne: 'C' },
       collect_date: { $gte: month.startOfMonth, $lte: month.endOfMonth },
     }
     const filters = await applyReportFilters(bank, req.query, txFilter)

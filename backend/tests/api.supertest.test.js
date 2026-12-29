@@ -14,10 +14,10 @@ beforeAll(async () => {
 })
 
 describe('health and docs', () => {
-  it('GET /health reports healthy with the database disconnected', async () => {
+  it('GET /health answers 503 with the database disconnected', async () => {
     const res = await request(app).get('/health')
-    expect(res.status).toBe(200)
-    expect(res.body.status).toBe('healthy')
+    expect(res.status).toBe(503)
+    expect(res.body.status).toBe('unhealthy')
     expect(res.body.database).toBe('disconnected')
   })
 

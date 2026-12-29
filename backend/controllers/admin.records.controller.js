@@ -12,7 +12,7 @@ import { withAuditTransaction } from '../utils/auditTx.js'
 import { escapeRegex } from '../utils/regex.js'
 import { istDayEnd, istDayKey, istDayStart } from '../utils/istDay.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
-import { recalculateLaterBalances } from './bank.transactions.controller.js'
+import { recalculateLaterBalances, sendIfShortfall } from './bank.transactions.controller.js'
 import { summarizeHandoverTransactions } from '../utils/handoverTotals.js'
 
 // shortcut: each list returns the newest 100 matches with no paging; the admin narrows with search and status.
@@ -355,6 +355,7 @@ export async function updateAdminRecordStatus(req, res) {
     res.json({ record: { id: result.id, status: result.status }, unchanged: result.unchanged })
   } catch (error) {
     if (sendIfLockBusy(error, res)) return
+    if (sendIfShortfall(error, res)) return
     console.error('Update admin record status error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to update status.' })
   }

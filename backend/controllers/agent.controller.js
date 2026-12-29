@@ -183,7 +183,6 @@ export async function getAgentHome(req, res) {
 
   const now = Date.now()
   const holdingDays = Math.max(agent.cash_holding_days ?? 1, 1)
-  const since = new Date(now - holdingDays * DAY_MS)
   const { start: startOfDay, end: endOfDay } = istDayBounds(now)
 
   const [
@@ -206,7 +205,6 @@ export async function getAgentHome(req, res) {
           transact_mode: 'C',
           transaction_status: { $ne: 'C' },
           handover_status: { $ne: 'handed_over' },
-          collect_date: { $gte: since },
         },
       },
       {
@@ -252,7 +250,7 @@ export async function getAgentHome(req, res) {
   const held = Math.max(num(windowTotals.deposits) - num(windowTotals.withdrawals), 0)
   const limit = num(agent.cash_holding_limit)
   const oldest = windowTotals.oldest ? Math.min(new Date(windowTotals.oldest).getTime(), now) : now
-  const dayNumber = windowTotals.count ? Math.min(Math.floor((now - oldest) / DAY_MS) + 1, holdingDays) : 1
+  const dayNumber = windowTotals.count ? Math.floor((now - oldest) / DAY_MS) + 1 : 1
 
   const collected = sumBy(todayRows, 'D')
   const payouts = sumBy(todayRows, 'W')
