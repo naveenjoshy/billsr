@@ -2,6 +2,22 @@ import { Transaction } from '../models/Transaction.js'
 import { applyEntry, balanceOn, loadSchemeStates, roundMoney, startsNewCycle } from './schemeOpening.js'
 import { istDayLabel } from './istDay.js'
 
+// Running totals of receipts (deposits) and payments (withdrawals) by cash and transfer.
+export function newTally() {
+  const side = () => ({ cash: 0, transfer: 0, total: 0, count: 0, cashCount: 0, transferCount: 0 })
+  const receipts = side()
+  const payments = side()
+  const add = (isDeposit, isCash, amt) => {
+    const s = isDeposit ? receipts : payments
+    const mode = isCash ? 'cash' : 'transfer'
+    s[mode] = roundMoney(s[mode] + amt)
+    s[`${mode}Count`]++
+    s.total = roundMoney(s.total + amt)
+    s.count++
+  }
+  return { receipts, payments, add }
+}
+
 // One customer's statement for a period: opening balance, entries with running balance, and totals.
 export async function buildCustomerStatement({ customerId, schemeFilter = {}, start, end }) {
   // Balances at the start of the selected period, per scheme: each resets on its own.
@@ -19,14 +35,7 @@ export async function buildCustomerStatement({ customerId, schemeFilter = {}, st
     .populate({ path: 'agent_id', populate: { path: 'user_id', select: 'name userID' } })
     .lean()
 
-  let cashReceipts = 0
-  let transferReceipts = 0
-  let cashPayments = 0
-  let transferPayments = 0
-  let cashReceiptCount = 0
-  let transferReceiptCount = 0
-  let cashPaymentCount = 0
-  let transferPaymentCount = 0
+  const tally = newTally()
   let cancelledCount = 0
 
   const formattedTransactions = txList.map((t) => {
@@ -47,23 +56,7 @@ export async function buildCustomerStatement({ customerId, schemeFilter = {}, st
         balance: applyEntry(before, { transact_type: isDeposit ? 'D' : 'W', transact_amt: amt }),
         lastDate: t.collect_date,
       })
-      if (isDeposit) {
-        if (isCash) {
-          cashReceipts = roundMoney(cashReceipts + amt)
-          cashReceiptCount++
-        } else {
-          transferReceipts = roundMoney(transferReceipts + amt)
-          transferReceiptCount++
-        }
-      } else {
-        if (isCash) {
-          cashPayments = roundMoney(cashPayments + amt)
-          cashPaymentCount++
-        } else {
-          transferPayments = roundMoney(transferPayments + amt)
-          transferPaymentCount++
-        }
-      }
+      tally.add(isDeposit, isCash, amt)
     }
 
     const txDate = t.collect_date
@@ -88,9 +81,8 @@ export async function buildCustomerStatement({ customerId, schemeFilter = {}, st
     }
   })
 
-  const totalReceipts = cashReceipts + transferReceipts
-  const totalPayments = cashPayments + transferPayments
-  const netDifference = totalReceipts - totalPayments
+  const { receipts, payments } = tally
+  const netDifference = receipts.total - payments.total
   // As of the end of the period, or now when the period is still open.
   const closingBalance = balanceOn(schemeStates, new Date(Math.min(end.getTime(), Date.now())))
 
@@ -100,22 +92,8 @@ export async function buildCustomerStatement({ customerId, schemeFilter = {}, st
   return {
     openingBalance,
     summary: {
-      receipts: {
-        cash: cashReceipts,
-        transfer: transferReceipts,
-        total: totalReceipts,
-        count: cashReceiptCount + transferReceiptCount,
-        cashCount: cashReceiptCount,
-        transferCount: transferReceiptCount,
-      },
-      payments: {
-        cash: cashPayments,
-        transfer: transferPayments,
-        total: totalPayments,
-        count: cashPaymentCount + transferPaymentCount,
-        cashCount: cashPaymentCount,
-        transferCount: transferPaymentCount,
-      },
+      receipts,
+      payments,
       netDifference,
       resetAmount,
       closingBalance,

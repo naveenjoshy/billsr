@@ -31,6 +31,23 @@ export function generateClientTxId() {
   return `offline-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 }
 
+// An entry keeps its id until it is saved, so tapping again after a server error cannot post it twice.
+// It is forgotten after 10 minutes, so a later collection of the same amount is a new one.
+const RETRY_ID_MS = 10 * 60 * 1000
+const unsaved = new Map()
+const entryKey = (p) => JSON.stringify([p.customerId, p.schemeId, p.amount, p.type, p.mode])
+
+export function entryTxId(payload, now = Date.now()) {
+  const key = entryKey(payload)
+  const held = unsaved.get(key)
+  if (held && now - held.at < RETRY_ID_MS) return held.id
+  const id = generateClientTxId()
+  unsaved.set(key, { id, at: now })
+  return id
+}
+
+export const entrySaved = (payload) => unsaved.delete(entryKey(payload))
+
 function notifyOutboxChanged() {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(OUTBOX_UPDATED_EVENT))

@@ -8,7 +8,8 @@ import { decodeCustomerQr } from '../utils/qrPayload'
 import { googleMapsDirectionsUrl } from '../utils/maps'
 import {
   enqueueOfflineTransaction,
-  generateClientTxId,
+  entrySaved,
+  entryTxId,
   submitAfterOutbox,
 } from '../utils/offlineCollections'
 import './AgentTransactionPage.css'
@@ -361,8 +362,8 @@ export default function AgentTransactionPage({
       amount: parsedAmount,
       type: effectiveTransactType,
       mode: transactMode,
-      clientTxId: generateClientTxId(),
     }
+    txPayload.clientTxId = entryTxId(txPayload)
 
     const saveOfflineFallback = async (cause) => {
       const offlineTime = new Date().toISOString()
@@ -378,6 +379,7 @@ export default function AgentTransactionPage({
           receiptConfig: currentScheme?.receiptConfig || null,
         },
       )
+      entrySaved(txPayload)
       const nextBal = isDeposit
         ? currentLedgerBalance + parsedAmount
         : Math.max(currentLedgerBalance - parsedAmount, 0)
@@ -449,6 +451,7 @@ export default function AgentTransactionPage({
         return
       }
       const res = await submitAfterOutbox(user, txPayload, createAgentTransaction)
+      entrySaved(txPayload)
 
       const tx = res.transaction
       setCompletedTx(tx)

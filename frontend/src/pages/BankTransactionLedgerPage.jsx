@@ -77,7 +77,7 @@ export default function BankTransactionLedgerPage({
       totalVolumeToday: { count: 0, deposits: 0, withdrawals: 0 },
       pendingCancellations: { count: 0, lockedAmount: 0, oldestMinsAgo: 0 },
       approvedCancellationsMTD: { count: 0, totalReversed: 0 },
-      collectorStatus: { active: 0, total: 0, clearingTime: '17:00 IST' },
+      collectorStatus: { active: 0, total: 0 },
     },
     filterOptions: { schemes: [], agents: [] },
   })
@@ -657,9 +657,6 @@ export default function BankTransactionLedgerPage({
                   {summary.collectorStatus?.active ?? 0}/{summary.collectorStatus?.total ?? 0} Active Agents
                 </span>
               </div>
-              <span className="metric-subtext">
-                {summary.collectorStatus?.clearingTime ? `All clearing runs at ${summary.collectorStatus.clearingTime}` : '—'}
-              </span>
             </div>
           </div>
         </div>

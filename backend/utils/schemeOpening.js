@@ -1,3 +1,4 @@
+import mongoose from 'mongoose'
 import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
@@ -48,17 +49,24 @@ export const balanceOn = (schemeStates, date) => roundMoney(
  * the newest earlier entry's balance, or the enrolment opening amount when there is none.
  */
 export async function loadSchemeStates({ customerId, schemeFilter, start }) {
+  // Aggregation does not cast ids the way find() does, and they may arrive as strings.
+  const oid = (id) => new mongoose.Types.ObjectId(String(id))
   const [custSchemes, priorTxs] = await Promise.all([
     CustomerScheme.find({ customer_id: customerId, ...schemeFilter }).lean(),
-    Transaction.find({
-      customer_id: customerId,
-      collect_date: { $lt: start },
-      transaction_status: { $ne: 'C' },
-      ...schemeFilter,
-    })
-      .sort({ collect_date: 1, _id: 1 })
-      .select('scheme_id collect_date balance_snapshot')
-      .lean(),
+    // Only the newest earlier entry of each scheme comes back, however long the history is.
+    Transaction.aggregate([
+      {
+        $match: {
+          customer_id: oid(customerId),
+          collect_date: { $lt: start },
+          transaction_status: { $ne: 'C' },
+          ...(schemeFilter?.scheme_id && { scheme_id: oid(schemeFilter.scheme_id) }),
+        },
+      },
+      { $sort: { scheme_id: 1, collect_date: -1, _id: -1 } },
+      { $group: { _id: '$scheme_id', collect_date: { $first: '$collect_date' }, balance_snapshot: { $first: '$balance_snapshot' } } },
+      { $project: { _id: 0, scheme_id: '$_id', collect_date: 1, balance_snapshot: 1 } },
+    ]),
   ])
 
   const schemeIds = [
@@ -69,7 +77,7 @@ export async function loadSchemeStates({ customerId, schemeFilter, start }) {
 
   return new Map(schemeIds.map((sid) => {
     const base = Number(custSchemes.find((cs) => String(cs.scheme_id) === sid)?.scheme_opening_amount) || 0
-    const last = priorTxs.findLast((t) => String(t.scheme_id) === sid)
+    const last = priorTxs.find((t) => String(t.scheme_id) === sid)
     const balance = last?.balance_snapshot?.new_balance != null ? Number(last.balance_snapshot.new_balance) : base
     return [sid, { balance, lastDate: last?.collect_date, reset: resets.has(sid) }]
   }))

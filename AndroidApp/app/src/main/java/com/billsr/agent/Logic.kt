@@ -267,6 +267,23 @@ data class SyncResult(
 )
 
 // Uploads queued collections oldest first. Network or server trouble keeps the entry; a refusal marks it failed.
+// An entry keeps its id until it is saved, so tapping again after a server error cannot post it twice.
+// It is forgotten after 10 minutes, so a later collection of the same amount is a new one.
+class EntryIds(private val now: () -> Long = System::currentTimeMillis) {
+    private val unsaved = HashMap<String, Pair<String, Long>>()
+
+    private fun key(p: JSONObject) = listOf("customerId", "schemeId", "amount", "type", "mode").joinToString("|") { p.optString(it) }
+
+    fun idFor(payload: JSONObject): String {
+        unsaved[key(payload)]?.let { (id, at) -> if (now() - at < 10 * 60 * 1000) return id }
+        return java.util.UUID.randomUUID().toString().also { unsaved[key(payload)] = it to now() }
+    }
+
+    fun saved(payload: JSONObject) {
+        unsaved.remove(key(payload))
+    }
+}
+
 suspend fun syncOutbox(outbox: Outbox, userKey: String, submit: suspend (JSONObject) -> Unit): SyncResult {
     var synced = 0
     var failed = 0

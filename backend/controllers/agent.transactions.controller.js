@@ -60,6 +60,9 @@ function formatAgentTransactionResponse(populated, overrides = {}) {
   }
 }
 
+// A phone without signal can upload its saved entries for this long.
+const OFFLINE_UPLOAD_MS = 7 * DAY_MS
+
 const REPLAY_CONFLICT_MSG = 'Client transaction ID was already used for a different transaction.'
 
 // Checks the request fields. Returns the cleaned values, or an error message for the user.
@@ -90,19 +93,19 @@ async function isFromLiftedBlock(bankId, txMs, nowMs) {
   const bank = await Bank.findById(bankId).select('compliance_status').lean()
   const { block_from: from, block_until: until } = bank?.compliance_status ?? {}
   if (!from || !until || nowMs - new Date(until).getTime() > BLOCK_UPLOAD_WINDOW_MS) return false
-  // Entries up to a day before the block were still within the normal limit when it began.
-  return txMs >= new Date(from).getTime() - DAY_MS
+  // Entries this long before the block were still within the normal limit when it began.
+  return txMs >= new Date(from).getTime() - OFFLINE_UPLOAD_MS
 }
 
-// Allows up to 1-day backdating for offline entries. Rejects future dates and dates inside a confirmed handover.
+// Allows backdating for offline entries. Rejects future dates and dates inside a confirmed handover.
 // Returns the time to record (now when none was sent), or an error message.
 async function resolveTransactionTime(agent, rawClientTime, now) {
   if (rawClientTime == null || rawClientTime === '') return { txTime: now }
   const parsed = new Date(rawClientTime)
   if (isNaN(parsed.getTime())) return { error: 'Invalid transaction date.' }
   if (parsed.getTime() > now.getTime() + 5 * 60 * 1000) return { error: 'Transaction date cannot be in the future.' }
-  if (parsed.getTime() < now.getTime() - DAY_MS && !(await isFromLiftedBlock(agent.bank_id, parsed.getTime(), now.getTime()))) {
-    return { error: 'Transactions can only be backdated up to 1 day.' }
+  if (parsed.getTime() < now.getTime() - OFFLINE_UPLOAD_MS && !(await isFromLiftedBlock(agent.bank_id, parsed.getTime(), now.getTime()))) {
+    return { error: 'Transactions can only be backdated up to 7 days.' }
   }
   if (agent.last_handover_date) {
     const lastHandoverMs = new Date(agent.last_handover_date).getTime()
@@ -168,6 +171,18 @@ async function resolveScheme(agent, schemeId, enrolledCustomerSchemes) {
 
 // Runs inside the customer-and-scheme lock and transaction: reads the running balance, checks it, and writes the entry.
 async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enrolledCustomerSchemes, type, mode, transactAmount, txTime: collectedAt, clientTxId, movedAway }) {
+  // A concurrent request with the same client id may have committed while we waited for the lock. Checked before
+  // the balance is read, so a repeat is answered with what was saved and never judged against its own effect.
+  if (clientTxId) {
+    const replay = await Transaction.findOne({ agent_id: agent._id, client_tx_id: clientTxId }).session(session).lean()
+    if (replay) {
+      if (!isSameReplay(replay, { customerId, type, transactAmount })) {
+        return { errorStatus: HTTP_STATUS.CONFLICT, errorMessage: REPLAY_CONFLICT_MSG }
+      }
+      return { transaction: replay, idempotentHit: true }
+    }
+  }
+
   const lastTx = await Transaction.findOne({
     customer_id: customerId,
     scheme_id: finalSchemeId,
@@ -249,19 +264,9 @@ async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enro
     ...(clientTxId && { client_tx_id: clientTxId }),
   }
 
-  // A concurrent request with the same client id may have committed while we waited for the lock.
-  if (clientTxId) {
-    const replay = await Transaction.findOne({ agent_id: agent._id, client_tx_id: clientTxId }).session(session)
-    if (replay) {
-      if (!isSameReplay(replay, { customerId, type, transactAmount })) {
-        return { errorStatus: HTTP_STATUS.CONFLICT, errorMessage: REPLAY_CONFLICT_MSG }
-      }
-      return { transaction: replay, openingBal, newBalance, idempotentHit: true }
-    }
-  }
   const receiptNo = buildReceiptNo({ txTime, agentCode: agent.receipt_code, seq: await nextReceiptSequence(session, agent.bank_id) })
-  // Entries this old only get through after a bank block, so the audit trail says so.
-  const lateNote = Date.now() - txTime.getTime() > DAY_MS ? `, collected ${istDayLabel(txTime)} and accepted after a bank access block` : ''
+  // An entry uploaded more than a day after collection is marked in the audit trail.
+  const lateNote = Date.now() - txTime.getTime() > DAY_MS ? `, collected ${istDayLabel(txTime)} and uploaded late` : ''
   const movedNote = movedAway ? `, collected ${collectedAt.toISOString()} before the customer moved to another agent` : ''
   const [transaction] = await Transaction.create([{ ...txPayload, receipt_no: receiptNo }], { session })
   await AuditLog.create([{

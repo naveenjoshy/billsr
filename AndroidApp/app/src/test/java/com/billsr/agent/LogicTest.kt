@@ -114,4 +114,18 @@ class LogicTest {
         assertEquals("Ravi ", englishOnly("Ravi \u0D30\u0D3E\uD83D\uDE00"))
         assertEquals("St. John's - #4", englishOnly("St. John\u2019s \u2014 #4"))
     }
+
+    @Test
+    fun entryKeepsItsIdUntilSaved() {
+        var now = 0L
+        val ids = EntryIds { now }
+        val entry = JSONObject().put("customerId", "c1").put("amount", 10.0).put("type", "D").put("mode", "C")
+        val id = ids.idFor(entry)
+        assertEquals(id, ids.idFor(entry))
+        ids.saved(entry)
+        val next = ids.idFor(entry)
+        assertTrue(next != id)
+        now = 10 * 60 * 1000L
+        assertTrue(ids.idFor(entry) != next)
+    }
 }

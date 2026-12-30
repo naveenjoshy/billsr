@@ -140,7 +140,6 @@ function summarizeTransactions({ todayStats, pendingStats, approvedCancellations
     collectorStatus: {
       active: activeAgentCount,
       total: totalAgentCount,
-      clearingTime: '17:00 IST',
     },
   }
 }
@@ -191,7 +190,7 @@ export async function listTransactions(req, res) {
     const todayStart = istDayStart(todayKey)
     const startOfMonth = istDayStart(`${todayKey.slice(0, 7)}-01`)
 
-    const [total, rows, todayStats, pendingStats, approvedCancellationsMTD, totalAgents, schemes, bankAgents] = await Promise.all([
+    const [total, rows, todayStats, pendingStats, approvedCancellationsMTD, schemes, bankAgents] = await Promise.all([
       Transaction.countDocuments(filter),
       Transaction.find(filter)
         .sort({ collect_date: -1, _id: -1 })
@@ -227,7 +226,17 @@ export async function listTransactions(req, res) {
       ]),
       // Approved cancellations this month
       Transaction.aggregate([
-        { $match: { bank_id: bank._id, transaction_status: 'C', collect_date: { $gte: startOfMonth } } },
+        {
+          $match: {
+            bank_id: bank._id,
+            transaction_status: 'C',
+            // Counted by when it was cancelled. Older cancellations have no date, so their collection date stands in.
+            $or: [
+              { 'cancellation_info.reviewed_at': { $gte: startOfMonth } },
+              { 'cancellation_info.reviewed_at': null, collect_date: { $gte: startOfMonth } },
+            ],
+          },
+        },
         {
           $group: {
             _id: null,
@@ -236,18 +245,16 @@ export async function listTransactions(req, res) {
           },
         },
       ]),
-      // Collector status
-      Agent.find({ bank_id: bank._id }).populate('user_id', 'is_active').lean(),
       // Schemes filter list
       Scheme.find({ bank_id: bank._id }).select('_id scheme_name').lean(),
-      // Agents filter list
+      // Agents, for the collector status card and the filter list
       Agent.find({ bank_id: bank._id })
-        .populate('user_id', 'userID name')
+        .populate('user_id', 'userID name is_active')
         .select('_id user_id')
         .lean(),
     ])
 
-    const summary = summarizeTransactions({ todayStats, pendingStats, approvedCancellationsMTD, totalAgents })
+    const summary = summarizeTransactions({ todayStats, pendingStats, approvedCancellationsMTD, totalAgents: bankAgents })
     const transactions = rows.map(formatTransactionRow)
 
     const filterOptions = {
@@ -400,6 +407,7 @@ export async function cancelTransaction(req, res) {
           $set: {
             transaction_status: 'C',
             'cancellation_info.reviewed_by': req.auth.sub,
+            'cancellation_info.reviewed_at': new Date(),
             ...(req.body?.reason ? { 'cancellation_info.cancellation_reason': reason } : {}),
           },
         },

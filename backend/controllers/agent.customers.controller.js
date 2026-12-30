@@ -441,7 +441,7 @@ export async function getAgentCustomersList(req, res) {
             'balance_snapshot.new_balance': { $ne: null },
           },
         },
-        { $sort: { collect_date: -1, _id: -1 } },
+        { $sort: { customer_id: 1, scheme_id: 1, collect_date: -1, _id: -1 } },
         {
           $group: {
             _id: { customer_id: '$customer_id', scheme_id: '$scheme_id' },

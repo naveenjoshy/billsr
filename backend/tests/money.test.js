@@ -217,7 +217,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
     assert.equal(res.body.transaction.newBalance, 300)
   })
 
-  it('rejects future transaction dates and backdates older than 1 day', async () => {
+  it('rejects future transaction dates and backdates older than 7 days', async () => {
     stubActiveContext({ lastBalance: 500 })
     // This bank was never blocked.
     jest.spyOn(Bank, 'findById').mockImplementation(() => ({ select: () => ({ lean: async () => ({}) }) }))
@@ -246,19 +246,19 @@ describe('createAgentTransaction withdrawal limit check', () => {
         amount: 100,
         type: 'D',
         mode: 'C',
-        transactTime: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(),
+        transactTime: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000 - 60 * 60 * 1000).toISOString(),
       },
     }
     const tooOldRes = createMockRes()
     await createAgentTransaction(tooOldReq, tooOldRes)
     assert.equal(tooOldRes.statusCode, 400)
-    assert.match(tooOldRes.body.message, /1 day/i)
+    assert.match(tooOldRes.body.message, /7 days/i)
   })
 
-  it('allows a backdated transaction within 1 day', async () => {
+  it('allows a backdated transaction from six days ago', async () => {
     stubActiveContext({ lastBalance: 500 })
     const txId = new mongoose.Types.ObjectId()
-    const backdated = new Date(Date.now() - 12 * 60 * 60 * 1000)
+    const backdated = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000)
     const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async ([payload]) => [{
       _id: txId,
       ...payload,
@@ -472,8 +472,43 @@ describe('createAgentTransaction withdrawal limit check', () => {
     assert.equal(logSpy.mock.calls[0][0], 'Monthly target lookup failed:')
   })
 
+  it('answers a repeat that waited for the lock with the saved balances, even when the money is now gone', async () => {
+    // The whole 500 was withdrawn by the first copy, so judging the repeat against the balance would refuse it.
+    stubActiveContext({ lastBalance: 0 })
+    const saved = {
+      _id: new mongoose.Types.ObjectId(),
+      receipt_no: 'REC-2026-RACE0001',
+      client_tx_id: 'race-1',
+      customer_id: ids.customerId,
+      transact_amt: 500,
+      transact_type: 'W',
+      transact_mode: 'C',
+      transaction_status: 'A',
+      balance_snapshot: { opening_bal: 500, new_balance: 0 },
+      collect_date: new Date(),
+    }
+    let lookups = 0
+    // Not there yet when the request arrives; saved by the time it holds the lock.
+    jest.spyOn(Transaction, 'findOne').mockImplementation((query) =>
+      makeChainableQuery(query?.client_tx_id && lookups++ > 0 ? saved : null))
+    jest.spyOn(Transaction, 'findById').mockImplementation(() => makeChainableQuery(saved))
+    const createMock = jest.spyOn(Transaction, 'create')
+
+    const res = createMockRes()
+    await createAgentTransaction({
+      auth: { sub: ids.userId },
+      body: { customerId: ids.customerId, schemeId: ids.schemeId, amount: 500, type: 'W', mode: 'C', clientTxId: 'race-1' },
+    }, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.body.idempotent, true)
+    assert.equal(res.body.transaction.openingBalance, 500)
+    assert.equal(res.body.transaction.newBalance, 0)
+    assert.equal(createMock.mock.calls.length, 0)
+  })
+
   it('returns a saved offline entry as a replay even when its date is now too old to accept', async () => {
-    // A phone retries an entry saved two days ago. Without the replay check first, the 1-day backdate rule rejects it.
+    // A phone retries an entry saved two days ago. Without the replay check first, the backdate rule rejects it.
     stubActiveContext({ lastBalance: 500 })
     jest.spyOn(Transaction, 'findOne').mockImplementation((query) => {
       if (query?.client_tx_id === 'offline-old-1') {

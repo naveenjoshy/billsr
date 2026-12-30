@@ -208,8 +208,11 @@ class AppModel private constructor(val context: Context) {
         return result
     }
 
+    private val entryIds = EntryIds()
+
     // Saves a collection: online when possible (after older queued ones, which the server requires), else on the phone.
     suspend fun collect(payload: JSONObject, meta: JSONObject): Pair<JSONObject, String?> = syncLock.withLock {
+        payload.put("clientTxId", entryIds.idFor(payload))
         // Kept from before any request: an ended sign-in clears `home` while this is still saving.
         val shown = home ?: throw ApiError(0, "Home data is not loaded. Open Home and try again.")
         // Same for the owner: a sign-out during the request must not leave the entry queued under nobody.
@@ -239,7 +242,7 @@ class AppModel private constructor(val context: Context) {
         if (key == userKey) outbox = queued
         val row = applyOutbox(shown, queued).objs("todayTransactions").first { it.s("_id") == "offline-" + payload.s("clientTxId") }
         row to warning
-    }
+    }.also { entryIds.saved(payload) }
 
     suspend fun discardFailed() {
         failedItems.forEach { store.remove(it.s("clientTxId")) }

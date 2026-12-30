@@ -15,7 +15,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import java.util.UUID
 
 private fun schemesOf(home: JSONObject, customer: JSONObject): List<JSONObject> {
     val enrolled = customer.objs("enrolledSchemes")
@@ -191,7 +190,6 @@ fun TransactScreen(app: AppModel, initialCustomerId: String, go: (Screen) -> Uni
                     .put("amount", value)
                     .put("type", effective)
                     .put("mode", mode)
-                    .put("clientTxId", UUID.randomUUID().toString())
                 current?.let { payload.put("schemeId", schemeId(it)) }
                 val meta = JSONObject()
                     .put("customerName", customer.s("name"))

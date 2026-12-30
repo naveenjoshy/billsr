@@ -88,16 +88,16 @@ it('accepts collections queued around a block only after it lifts, and only that
     assert.equal(res.statusCode, 200)
   }
 
-  assert.equal(await post(3), 400)
+  assert.equal(await post(8), 400)
   await toggle(true)
-  // As if the suspension had lasted five days.
-  await Bank.updateOne({ _id: bank._id }, { 'compliance_status.suspended_at': new Date(Date.now() - 5 * day) })
+  // As if the suspension had lasted ten days.
+  await Bank.updateOne({ _id: bank._id }, { 'compliance_status.suspended_at': new Date(Date.now() - 10 * day) })
   await toggle(false)
 
-  assert.equal(await post(3), 404)
-  assert.equal(await post(5.5), 404)
-  assert.equal(await post(7), 400)
+  assert.equal(await post(10), 404)
+  assert.equal(await post(16.5), 404)
+  assert.equal(await post(18), 400)
 
   await Bank.updateOne({ _id: bank._id }, { 'compliance_status.block_until': new Date(Date.now() - 8 * day) })
-  assert.equal(await post(3), 400)
+  assert.equal(await post(8), 400)
 })

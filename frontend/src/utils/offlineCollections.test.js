@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyOutboxToAgentHome, isSignedOutResult, resetPastMonthBalances, describeFailedEntries } from './offlineCollections.js'
+import { applyOutboxToAgentHome, isSignedOutResult, resetPastMonthBalances, describeFailedEntries, entryTxId, entrySaved } from './offlineCollections.js'
 
 const pending = (type, amount, mode = 'C', extra = {}) => ({
   clientTxId: `tx-${type}-${amount}-${mode}`,
@@ -89,4 +89,21 @@ it('names the customer, amount, time and reason of every refused entry', () => {
   for (const part of ['Asha, A/c 1001, Daily', 'Deposit ₹1,500 cash', '11:00', 'Reason: Too old', 'Ravi', 'Withdrawal ₹200 cash', 'Reason: No balance']) {
     assert.ok(text.includes(part), part)
   }
+})
+
+describe('entry ids', () => {
+  const entry = { customerId: 'c1', schemeId: 's1', amount: 10, type: 'D', mode: 'C' }
+
+  it('keeps one id until the entry is saved, then forgets it', () => {
+    const id = entryTxId(entry, 0)
+    assert.equal(entryTxId({ ...entry }, 1000), id)
+    assert.notEqual(entryTxId({ ...entry, amount: 11 }, 1000), id)
+    entrySaved(entry)
+    assert.notEqual(entryTxId(entry, 2000), id)
+  })
+
+  it('gives a new id after 10 minutes', () => {
+    entrySaved(entry)
+    assert.notEqual(entryTxId(entry, 0), entryTxId(entry, 10 * 60 * 1000))
+  })
 })

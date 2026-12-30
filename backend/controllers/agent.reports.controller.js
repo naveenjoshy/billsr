@@ -5,8 +5,7 @@ import { Bank } from '../models/Bank.js'
 import { User } from '../models/User.js'
 import { Customer } from '../models/Customer.js'
 import { Transaction } from '../models/Transaction.js'
-import { roundMoney } from '../utils/schemeOpening.js'
-import { buildCustomerStatement } from '../utils/statement.js'
+import { buildCustomerStatement, newTally } from '../utils/statement.js'
 import { toLatLng } from '../utils/geo.js'
 import { sumBy } from './bank.common.js'
 import { istDayBounds, istDayKey, istReportRange } from '../utils/istDay.js'
@@ -39,14 +38,7 @@ export async function getAgentLedger(req, res) {
       .populate('scheme_id', 'scheme_name')
       .lean()
 
-    let cashReceipts = 0
-    let transferReceipts = 0
-    let cashPayments = 0
-    let transferPayments = 0
-    let cashReceiptCount = 0
-    let transferReceiptCount = 0
-    let cashPaymentCount = 0
-    let transferPaymentCount = 0
+    const tally = newTally()
     let cancelledCount = 0
     let pendingCancelCount = 0
 
@@ -63,23 +55,7 @@ export async function getAgentLedger(req, res) {
         if (isPendingCancel) {
           pendingCancelCount++
         }
-        if (isDeposit) {
-          if (isCash) {
-            cashReceipts = roundMoney(cashReceipts + amt)
-            cashReceiptCount++
-          } else {
-            transferReceipts = roundMoney(transferReceipts + amt)
-            transferReceiptCount++
-          }
-        } else {
-          if (isCash) {
-            cashPayments = roundMoney(cashPayments + amt)
-            cashPaymentCount++
-          } else {
-            transferPayments = roundMoney(transferPayments + amt)
-            transferPaymentCount++
-          }
-        }
+        tally.add(isDeposit, isCash, amt)
       }
 
       return {
@@ -122,9 +98,8 @@ export async function getAgentLedger(req, res) {
       }
     })
 
-    const totalReceipts = cashReceipts + transferReceipts
-    const totalPayments = cashPayments + transferPayments
-    const cashBalanceAtHand = cashReceipts - cashPayments
+    const { receipts, payments } = tally
+    const cashBalanceAtHand = receipts.cash - payments.cash
 
     // Also get current cash holding status: everything not yet handed over, however old.
     const windowRows = await Transaction.find({
@@ -150,26 +125,12 @@ export async function getAgentLedger(req, res) {
         userID: user?.userID || null,
       },
       summary: {
-        receipts: {
-          cash: cashReceipts,
-          transfer: transferReceipts,
-          total: totalReceipts,
-          count: cashReceiptCount + transferReceiptCount,
-          cashCount: cashReceiptCount,
-          transferCount: transferReceiptCount,
-        },
-        payments: {
-          cash: cashPayments,
-          transfer: transferPayments,
-          total: totalPayments,
-          count: cashPaymentCount + transferPaymentCount,
-          cashCount: cashPaymentCount,
-          transferCount: transferPaymentCount,
-        },
+        receipts,
+        payments,
         cashBalanceAtHand,
         currentHeldCash,
         totalTransactions: transactions.length,
-        activeCount: cashReceiptCount + transferReceiptCount + cashPaymentCount + transferPaymentCount,
+        activeCount: receipts.count + payments.count,
         cancelledCount,
         pendingCancelCount,
       },
