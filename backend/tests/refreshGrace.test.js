@@ -7,6 +7,7 @@ import { Agent } from '../models/Agent.js'
 import { Session } from '../models/Session.js'
 import { User } from '../models/User.js'
 import { chain } from './helpers.js'
+import { stubTransactionSession } from './distributedLockStub.js'
 
 
 describe('token renewal keeps the old session briefly', () => {
@@ -29,7 +30,8 @@ describe('token renewal keeps the old session briefly', () => {
     }))
     jest.spyOn(Agent, 'findOne').mockImplementation(() => chain(null))
     jest.spyOn(Session, 'create').mockImplementation(async (doc) => doc)
-    const update = jest.spyOn(Session, 'updateOne').mockImplementation(async () => ({ modifiedCount: 1 }))
+    const update = jest.spyOn(Session, 'updateOne').mockImplementation(async () => ({ matchedCount: 1, modifiedCount: 1 }))
+    stubTransactionSession()
     const remove = jest.spyOn(Session, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
 
     const res = {

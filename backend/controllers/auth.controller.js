@@ -5,6 +5,7 @@ import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { withAuditTransaction } from '../utils/auditTx.js'
+import { deviceRefusal } from '../utils/deviceApproval.js'
 import { Bank } from '../models/Bank.js'
 import { DeviceCredential, DEVICE_CREDENTIAL_MS } from '../models/DeviceCredential.js'
 import { Session, SESSION_COOKIE_OPTS, SESSION_INACTIVITY_MS } from '../models/Session.js'
@@ -20,7 +21,7 @@ const ACCESS_COOKIE = 'accessToken'
 const REFRESH_COOKIE = 'refreshToken'
 const REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 // Valid 60-char bcrypt hash used when no user matches so login timing stays uniform.
-const DUMMY_PASSWORD_HASH = '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'
+const DUMMY_PASSWORD_HASH = '$2b$12$m5UvCEzFqy/AeuF7ZfajHeEqV7Q1PtLlICk4MWadNDIFIIPhM9RNa'
 const cookieBaseOpts = SESSION_COOKIE_OPTS
 
 const getRefreshSecret = () =>
@@ -48,23 +49,32 @@ function extractSessionIdFromReq(req) {
 const RENEWAL_GRACE_MS = 30 * 1000
 
 async function createFreshSession(userId, oldSid = null, graceMs = 0) {
-  if (oldSid && graceMs) {
-    // Only the first renewal starts the window; repeats must not extend it.
-    await Session.updateOne(
-      { session_id: oldSid, superseded: { $ne: true } },
-      { $set: { expires_at: new Date(Date.now() + graceMs), superseded: true } },
-    )
-  } else if (oldSid) {
-    await Session.deleteOne({ session_id: oldSid })
-  }
   const sid = crypto.randomBytes(32).toString('hex')
   const now = new Date()
-  await Session.create({
+  const fresh = {
     session_id: sid,
     user_id: userId,
     last_activity_at: now,
     expires_at: new Date(now.getTime() + SESSION_INACTIVITY_MS),
-  })
+  }
+  if (oldSid && graceMs) {
+    // One transaction, so a renewal cannot outlive a password reset or phone removal that runs at the same time.
+    return withAuditTransaction(async (session) => {
+      // Only the first renewal starts the window; repeats must not extend it.
+      await Session.updateOne(
+        { session_id: oldSid, superseded: { $ne: true } },
+        { $set: { expires_at: new Date(Date.now() + graceMs), superseded: true } },
+        { session },
+      )
+      // A real write, so a delete running now conflicts; it matches nothing once the old session is revoked.
+      const held = await Session.updateOne({ session_id: oldSid }, { $set: { last_activity_at: now } }, { session })
+      if (!held.matchedCount) return null
+      await Session.create([fresh], { session })
+      return sid
+    }, { retryTransient: true })
+  }
+  if (oldSid) await Session.deleteOne({ session_id: oldSid })
+  await Session.create(fresh)
   return sid
 }
 
@@ -185,6 +195,8 @@ export async function login(req, res) {
   if (blocked) {
     return res.status(blocked.errorStatus).json({ message: blocked.errorMessage, code: blocked.errorCode })
   }
+  const refused = user.role === 'Agent' && await deviceRefusal(req, user._id)
+  if (refused) return res.status(refused.status).json(refused.body)
   const oldSid = extractSessionIdFromReq(req)
 
   if (!user.first_login_at) {
@@ -243,6 +255,11 @@ export async function refreshToken(req, res) {
     }
 
     const sid = await createFreshSession(user._id, payload.sid, RENEWAL_GRACE_MS)
+    if (!sid) {
+      res.clearCookie(ACCESS_COOKIE, cookieBaseOpts)
+      res.clearCookie(REFRESH_COOKIE, cookieBaseOpts)
+      return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.REFRESH_TOKEN_INVALID })
+    }
     issueTokens(res, user, { sid })
     res.json({ ok: true, user: publicUser(user) })
   } catch (error) {
@@ -629,6 +646,8 @@ export async function deviceLogin(req, res) {
   if (blocked) {
     return res.status(blocked.errorStatus).json({ message: blocked.errorMessage, code: blocked.errorCode })
   }
+  const refused = await deviceRefusal(req, user._id)
+  if (refused) return res.status(refused.status).json(refused.body)
   credential.expires_at = new Date(Date.now() + DEVICE_CREDENTIAL_MS)
   await credential.save()
   user.last_login_at = new Date()

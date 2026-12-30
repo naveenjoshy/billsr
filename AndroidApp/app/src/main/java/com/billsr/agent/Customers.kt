@@ -1,5 +1,7 @@
 package com.billsr.agent
 
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -41,8 +43,10 @@ fun CustomersScreen(app: AppModel, go: (Screen) -> Unit) {
     }
 
     Page {
-        Field(query, { query = it }, "Search by customer name, shop, phone or account")
-        Primary("+ Onboard Customer") { go(Screen.Onboard) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Field(query, { query = it }, "Search customers", Modifier.weight(1f))
+            Primary("+ Onboard", modifier = Modifier) { go(Screen.Onboard) }
+        }
         if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
         val all = customers
         if (all == null) {
@@ -56,10 +60,18 @@ fun CustomersScreen(app: AppModel, go: (Screen) -> Unit) {
         if (shown.isEmpty()) Text(if (q.isEmpty()) "You have not onboarded any customers yet." else "No results matching \"$query\".")
         for (c in shown) {
             Panel(onClick = { detail = c }) {
-                Text(c.s("name"), fontWeight = FontWeight.Bold)
-                Text(c.s("shopName").ifEmpty { "Individual Account" })
-                if (!isApproved(c)) Text("Pending Approval", color = Amber)
-                else if (!c.isNull("pendingUpdate")) Text("Edit Pending", color = Amber)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Badge(Accent) {
+                        Text(c.s("name").take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(c.s("name"), fontWeight = FontWeight.Bold)
+                        Text(c.s("shopName").ifEmpty { "Individual Account" }, color = Accent, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (!isApproved(c)) Pill("Pending Approval", Amber)
+                    else if (!c.isNull("pendingUpdate")) Pill("Edit Pending", Amber)
+                    Text("›", Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
@@ -89,7 +101,12 @@ private fun CustomerDetail(c: JSONObject, onDismiss: () -> Unit, go: (Screen) ->
     val stats = c.obj("stats")
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(c.s("name")) },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(painterResource(R.drawable.ic_tx_merchant_store), null, Modifier.size(24.dp))
+                Text(c.s("name"))
+            }
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("${c.s("shopName").ifEmpty { "—" }} • A/C No. ${c.s("accountNo").ifEmpty { "—" }}")
@@ -106,7 +123,7 @@ private fun CustomerDetail(c: JSONObject, onDismiss: () -> Unit, go: (Screen) ->
                 Primary("Transaction", approved) { go(Screen.Transact(c.s("_id"))) }
                 Secondary("Statement") { go(Screen.Statement(c)) }
                 Secondary("Edit") { go(Screen.Edit(c)) }
-                Secondary("QR Pass", onClick = onPass)
+                Secondary("QR Pass", icon = R.drawable.ic_scan_qr, onClick = onPass)
                 if (c.s("phone").isNotEmpty()) Secondary("📞 Call") { context.dial(c.s("phone")) }
                 c.optJSONObject("location")?.let { at -> Secondary("🧭 Directions") { context.directions(at.d("lat"), at.d("lng")) } }
             }
@@ -130,7 +147,7 @@ fun QrPass(customer: JSONObject, bankName: String) {
         if (customer.s("accountNo").isNotEmpty()) KeyValue("Account", customer.s("accountNo"))
         KeyValue("Pass ID", customer.s("_id").takeLast(8).uppercase())
         if (schemes.isNotEmpty()) Text("Schemes: $schemes")
-        Primary("Print QR") {
+        Primary("Print QR", icon = R.drawable.ic_succ_printer) {
             val png = java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
             fun esc(v: String) = android.text.TextUtils.htmlEncode(v)
             context.printHtml(
@@ -141,7 +158,7 @@ fun QrPass(customer: JSONObject, bankName: String) {
                     "'><br><b>${esc(customer.s("shopName").ifEmpty { customer.s("name") })}</b><br>${esc(customer.s("name"))}<br>A/c ${esc(customer.s("accountNo"))}<br>Scan this QR during daily collection",
             )
         }
-        Secondary("Share on WhatsApp") { context.shareImage(bitmap, "qr-pass-${customer.s("_id").takeLast(6)}.png", qrPassMessage(customer, bankName)) }
+        Secondary("Share on WhatsApp", icon = R.drawable.ic_tx_share_whatsapp) { context.shareImage(bitmap, "qr-pass-${customer.s("_id").takeLast(6)}.png", qrPassMessage(customer, bankName)) }
     }
 }
 
@@ -306,6 +323,6 @@ fun StatementScreen(app: AppModel, customer: JSONObject) {
             KeyValue("Closing Passbook Balance", money(summary.d("closingBalance")), bold = true)
         }
         Primary("Print") { context.printHtml("Statement ${customer.s("accountNo")}", statementHtml(data, dateTimeText(Instant.now().toString()))) }
-        Secondary("Share on WhatsApp") { context.whatsapp(data.obj("customer").s("phone"), statementMessage(data)) }
+        Secondary("Share on WhatsApp", icon = R.drawable.ic_tx_share_whatsapp) { context.whatsapp(data.obj("customer").s("phone"), statementMessage(data)) }
     }
 }

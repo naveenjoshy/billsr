@@ -1,6 +1,7 @@
 package com.billsr.agent
 
 import android.content.Context
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -9,12 +10,22 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.SecureRandom
 import java.util.UUID
 
 // The backend signs in with Secure cookies. They are handled by hand so a local http server also works in debug.
 class Api(context: Context, private val baseUrl: String = BuildConfig.API_URL) {
     private val prefs = context.getSharedPreferences("cookies", Context.MODE_PRIVATE)
     private val refreshLock = Mutex()
+
+    // This install's identity, which the bank approves before the agent can sign in. It outlives logout and is
+    // never backed up, so a reinstall or a new phone needs a new approval.
+    private val deviceId: String = context.getSharedPreferences("device", Context.MODE_PRIVATE).let { saved ->
+        saved.getString("id", null) ?: ByteArray(32).also { SecureRandom().nextBytes(it) }
+            .joinToString("") { "%02x".format(it) }
+            .also { saved.edit().putString("id", it).apply() }
+    }
+    private val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".replace(Regex("[^\\w .()-]"), "")
 
     var onSessionExpired: () -> Unit = {}
     var onRenewed: () -> Unit = {}
@@ -85,6 +96,8 @@ class Api(context: Context, private val baseUrl: String = BuildConfig.API_URL) {
                 c.readTimeout = timeoutMs
                 c.instanceFollowRedirects = false
                 c.setRequestProperty("Accept", "application/json")
+                c.setRequestProperty("X-Device-Id", deviceId)
+                c.setRequestProperty("X-Device-Name", deviceName)
                 cookieHeader().takeIf { it.isNotEmpty() }?.let { c.setRequestProperty("Cookie", it) }
                 if (body != null) {
                     c.doOutput = true

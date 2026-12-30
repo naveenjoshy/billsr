@@ -1,5 +1,13 @@
 package com.billsr.agent
 
+import androidx.activity.SystemBarStyle
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.Alignment
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -65,6 +73,11 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            // Status and navigation bar icons follow the app's theme, not the phone's, so they stay readable.
+            LaunchedEffect(app.dark) {
+                val bars = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { app.dark }
+                enableEdgeToEdge(bars, bars)
+            }
             BillsrTheme(app.dark) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Root(app, biometric) }
             }
@@ -88,7 +101,9 @@ private fun Root(app: AppModel, biometric: BiometricLogin) {
     LaunchedEffect(Unit) {
         val saved = app.savedUser()
         if (app.user == null && biometric.enrolledUserId == null && app.api.hasSession()) {
-            try {
+            // Checked before restoring: entering the app restarts the idle clock.
+            if (app.idle()) app.signOutIdle()
+            else try {
                 app.enter(app.api.get("/api/auth/me").getJSONObject("user"))
             } catch (e: ApiError) {
                 if (e.status == 0 && saved != null && !saved.optBoolean("mustChangePassword")) app.enterOffline(saved)
@@ -155,7 +170,20 @@ private val TABS = listOf<Pair<Screen, String>>(
     Screen.Routes to "Routes",
     Screen.Ledger to "Ledger",
 )
-private val TAB_ICONS = listOf("🏠", "💸", "👥", "🗺️", "📒")
+private val TAB_ICONS = listOf(R.drawable.ic_nav_home, R.drawable.ic_nav_transact, R.drawable.ic_nav_customers, R.drawable.ic_nav_routes, R.drawable.ic_nav_ledger)
+
+private fun subtitle(screen: Screen) = when (screen) {
+    Screen.Home -> "Dashboard"
+    is Screen.Transact, is Screen.Receipt -> "Transact & Receipt"
+    Screen.Customers -> "Customer Directory"
+    Screen.Onboard -> "Customer Onboarding"
+    is Screen.Edit -> "Edit Customer"
+    is Screen.Statement -> "Statement"
+    Screen.Routes -> "Collection Routes"
+    Screen.Ledger -> "Daily Ledger"
+    Screen.Handover -> "Cash Handover"
+    Screen.Profile -> "Profile"
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -176,15 +204,17 @@ private fun AgentApp(app: AppModel, biometric: BiometricLogin) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Billsr Agent", style = MaterialTheme.typography.titleMedium)
-                        Text(app.view?.obj("agent")?.s("bankName").orEmpty(), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            Column(Modifier.background(MaterialTheme.colorScheme.surface).statusBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Badge(MaterialTheme.colorScheme.surfaceVariant, 36.dp) { Text("B", color = Accent, fontWeight = FontWeight.ExtraBold) }
+                    Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Billsr", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                            Pill("AGENT", Accent)
+                        }
+                        Text(subtitle(screen), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
-                },
-                actions = {
-                    if (!app.online) Text("Offline", color = Rust, modifier = Modifier.padding(end = 4.dp))
+                    if (!app.online) Pill("Offline", Amber)
                     val failed = app.failedItems
                     if (app.pendingCount > 0 || failed.isNotEmpty()) {
                         TextButton(
@@ -194,19 +224,34 @@ private fun AgentApp(app: AppModel, biometric: BiometricLogin) {
                             Text(if (app.syncing) "Syncing…" else if (app.pendingCount > 0) "Sync (${app.pendingCount})" else "${failed.size} Failed")
                         }
                     }
-                    TextButton({ go(Screen.Profile) }) { Text(app.user?.s("name")?.substringBefore(' ').orEmpty() + " ▾", maxLines = 1) }
-                },
-            )
+                    Column(
+                        Modifier.clickable { go(Screen.Profile) }.padding(start = 8.dp, top = 6.dp, bottom = 6.dp).widthIn(max = 150.dp),
+                        horizontalAlignment = Alignment.End,
+                    ) {
+                        Text(app.user?.s("name").orEmpty() + " ▾", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(app.view?.obj("agent")?.s("bankName").orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
         },
         bottomBar = {
-            NavigationBar {
-                TABS.forEachIndexed { i, (target, label) ->
-                    NavigationBarItem(
-                        selected = screen::class == target::class,
-                        onClick = { screen = target },
-                        icon = { Text(TAB_ICONS[i], fontSize = 18.sp) },
-                        label = { Text(label, fontSize = 11.sp, maxLines = 1) },
-                    )
+            Column {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    TABS.forEachIndexed { i, (target, label) ->
+                        NavigationBarItem(
+                            selected = screen::class == target::class,
+                            onClick = { screen = target },
+                            icon = { Icon(painterResource(TAB_ICONS[i]), null, Modifier.size(22.dp)) },
+                            label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Accent, selectedTextColor = Accent, indicatorColor = Color.Transparent,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        )
+                    }
                 }
             }
         },

@@ -77,7 +77,7 @@ fun OnboardScreen(app: AppModel, go: (Screen) -> Unit) {
         val total = if (chosen.isNotEmpty() && values.all { it != null && it > 0 }) values.sumOf { it!! } else null
         if (total != null) Text("Monthly target ${moneyShort(total)} • about ${moneyShort(total / 24)} a day")
 
-        Primary(if (saving) "Saving..." else "Onboard Customer", !saving) {
+        Primary(if (saving) "Saving..." else "Onboard Customer", !saving, icon = R.drawable.ic_print_pass) {
             errors = buildMap {
                 if (name.isBlank()) put("name", "Customer Name is required.")
                 validatePhone(phone, "Contact Phone")?.let { put("phone", it) }

@@ -9,7 +9,7 @@ import BankPagination from '../components/BankPagination'
 import PhoneInput from '../components/PhoneInput'
 import ImageEditField from '../components/ImageEditField'
 import { dateText, initials, money } from '../components/bankShellUtils'
-import { approveAgentUpdate, getBankAgents, rejectAgentUpdate, updateAgent, updateAgentLimit } from '../services/bankService'
+import { approveAgentUpdate, setAgentDevice, getBankAgents, rejectAgentUpdate, updateAgent, updateAgentLimit } from '../services/bankService'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
 import { csvCell, downloadCsv } from '../utils/csv'
 import { toStoredPhone, validatePhone } from '../utils/validators'
@@ -150,6 +150,17 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
     warning: summary?.approachingCount ?? 0,
     breach: summary?.breachCount ?? 0,
     suspended: agents.filter((a) => !a.isActive).length,
+  }
+
+  const decideDevice = async (agent, action, code) => {
+    if (action === 'remove' && !window.confirm(`Remove ${agent.name}'s phone? They are signed out until a phone is approved again.`)) return
+    try {
+      const res = await setAgentDevice(agent._id, action, code)
+      toast.success(res.message, 'Agent Phone')
+    } catch (err) {
+      toast.error(err.message || 'Failed to update the phone', 'Error')
+    }
+    await load()
   }
 
   // Handle Export CSV
@@ -682,6 +693,9 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                                 {!agent.isActive && (
                                   <span className="am-status-badge badge-suspended">Suspended</span>
                                 )}
+                                {agent.deviceRequest && (
+                                  <span className="am-status-badge badge-suspended">Phone approval</span>
+                                )}
                               </div>
                               <span className="am-agent-code">{agent.agentCode}</span>
                               <span className="am-agent-phone">{agent.phone || '—'}</span>
@@ -1013,6 +1027,41 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                   >
                     Edit Agent
                   </button>
+                </div>
+
+                <div className={`telemetry-custody-card${selected.deviceRequest ? ' custody-warning' : ''}`} style={{ marginTop: 12 }}>
+                  <div className="custody-header">
+                    <span>{selected.deviceRequest ? 'PHONE WAITING FOR APPROVAL' : 'AGENT PHONE'}</span>
+                  </div>
+                  <p className="custody-desc" style={{ marginBottom: 8 }}>
+                    {selected.device
+                      ? `Approved: ${selected.device.name} (code ${selected.device.code})`
+                      : 'No phone approved. This agent cannot sign in.'}
+                    {selected.deviceRequest && (
+                      <>
+                        <br />
+                        Requesting: {selected.deviceRequest.name} (code {selected.deviceRequest.code}). Approve only if the code
+                        matches the one on the agent&apos;s phone.
+                      </>
+                    )}
+                  </p>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    {selected.deviceRequest && (
+                      <>
+                        <button type="button" className="telemetry-btn-adjust" onClick={() => decideDevice(selected, 'approve', selected.deviceRequest.code)}>
+                          Approve Phone
+                        </button>
+                        <button type="button" className="telemetry-btn-adjust" onClick={() => decideDevice(selected, 'reject', selected.deviceRequest.code)}>
+                          Reject Phone
+                        </button>
+                      </>
+                    )}
+                    {selected.device && (
+                      <button type="button" className="telemetry-btn-adjust" onClick={() => decideDevice(selected, 'remove', selected.device.code)}>
+                        Remove Phone
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {selected.pendingUpdate && (

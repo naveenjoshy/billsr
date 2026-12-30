@@ -1,5 +1,6 @@
 package com.billsr.agent
 
+import android.content.res.Configuration
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -45,7 +46,10 @@ class AppModel private constructor(val context: Context) {
     var syncing by mutableStateOf(false)
         private set
     var loginMessage by mutableStateOf("")
-    var dark by mutableStateOf(prefs.getBoolean("dark", false))
+    var dark by mutableStateOf(prefs.getBoolean(
+        "dark",
+        context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES,
+    ))
         private set
     // Bumped when the server says something changed, so open screens reload.
     var revision by mutableIntStateOf(0)
@@ -208,6 +212,8 @@ class AppModel private constructor(val context: Context) {
     suspend fun collect(payload: JSONObject, meta: JSONObject): Pair<JSONObject, String?> = syncLock.withLock {
         // Kept from before any request: an ended sign-in clears `home` while this is still saving.
         val shown = home ?: throw ApiError(0, "Home data is not loaded. Open Home and try again.")
+        // Same for the owner: a sign-out during the request must not leave the entry queued under nobody.
+        val key = userKey.ifEmpty { savedUser()?.s("id").orEmpty() }
         var warning = "No network connection. Collection saved offline and will sync automatically when back online."
         if (online) {
             try {
@@ -227,11 +233,11 @@ class AppModel private constructor(val context: Context) {
                 if (e.status == 401) warning = "Your sign-in ended. Collection saved on this phone and will upload after you sign in."
             }
         }
-        val key = userKey.ifEmpty { savedUser()?.s("id").orEmpty() }
         payload.put("transactTime", java.time.Instant.now().toString())
         store.enqueue(key, payload, meta)
-        outbox = store.all(key)
-        val row = applyOutbox(shown, outbox).objs("todayTransactions").first { it.s("_id") == "offline-" + payload.s("clientTxId") }
+        val queued = store.all(key)
+        if (key == userKey) outbox = queued
+        val row = applyOutbox(shown, queued).objs("todayTransactions").first { it.s("_id") == "offline-" + payload.s("clientTxId") }
         row to warning
     }
 
@@ -246,10 +252,14 @@ class AppModel private constructor(val context: Context) {
 
     // Agents work where the signal drops, so an unused app stays signed in for a working day, not for ever.
     suspend fun signOutIfIdle() {
-        if (user != null && System.currentTimeMillis() - prefs.getLong("touched", 0) >= 8 * 60 * 60 * 1000) {
-            logout()
-            loginMessage = "Signed out because the app was not used. Please sign in again."
-        }
+        if (user != null && idle()) signOutIdle()
+    }
+
+    fun idle() = System.currentTimeMillis() - prefs.getLong("touched", 0) >= 8 * 60 * 60 * 1000
+
+    suspend fun signOutIdle() {
+        logout()
+        loginMessage = "Signed out because the app was not used. Please sign in again."
     }
 
     suspend fun logout() {

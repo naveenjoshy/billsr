@@ -7,7 +7,6 @@ export const OTP_PURPOSES = [
   'bank_onboard',
   'agent_onboard',
   'user_email_change',
-  'password_reset',
 ]
 export const OTP_MAX_ATTEMPTS = 5
 
@@ -25,7 +24,10 @@ export function normalizeEmail(email) {
 }
 
 export function isValidEmail(email) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizeEmail(email))
+  const value = normalizeEmail(email)
+  // Length first: the last pattern backtracks badly on very long input.
+  // ASCII only: look-alike spellings of one mailbox would each get their own code limits.
+  return value.length <= 254 && /^[\x21-\x7e]+$/.test(value) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 }
 
 export function generateOtpCode() {

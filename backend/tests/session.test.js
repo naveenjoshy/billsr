@@ -46,7 +46,7 @@ describe('session management', () => {
   it('regenerates session ID on login and sets HttpOnly, Secure, SameSite=Strict cookies with 10m access and 7d refresh maxAge', async () => {
     const userId = new mongoose.Types.ObjectId()
     const oldSid = 'old_session_id_123'
-    const oldToken = jwt.sign({ sub: String(userId), role: 'Agent', sid: oldSid }, process.env.JWT_SECRET)
+    const oldToken = jwt.sign({ sub: String(userId), role: 'Bank', sid: oldSid }, process.env.JWT_SECRET)
     const passwordHash = await bcrypt.hash('ValidPass@1', 4)
 
     jest.spyOn(User, 'findOne').mockImplementation(async () => ({
@@ -54,7 +54,7 @@ describe('session management', () => {
       userID: 'agentuser',
       name: 'Agent One',
       email: 'agent@example.com',
-      role: 'Agent',
+      role: 'Bank',
       is_active: true,
       first_login_at: new Date(),
       password_hash: passwordHash,

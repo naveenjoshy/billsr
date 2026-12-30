@@ -60,6 +60,10 @@ export const bankSchemas = {
     suspend: { type: 'boolean', required: true },
     reason: { type: 'string' },
   }),
+  setAgentDevice: requireStrictBody({
+    action: { type: 'string', required: true },
+    code: { type: 'string', required: true },
+  }),
   approveAgentUpdate: requireEmptyBody,
   rejectAgentUpdate: requireStrictBody({
     reason: { type: 'string' },

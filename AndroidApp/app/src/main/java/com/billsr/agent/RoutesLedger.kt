@@ -1,5 +1,8 @@
 package com.billsr.agent
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -67,7 +70,10 @@ fun RoutesScreen(app: AppModel) {
                 if (ordered.isEmpty()) Text("No customers added yet. Add customers below.")
                 ordered.forEachIndexed { i, c ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${i + 1}. ${c.s("name")}\n${c.s("shopName")}", Modifier.weight(1f))
+                        Box(Modifier.size(28.dp).background(Accent, CircleShape), contentAlignment = Alignment.Center) {
+                            Text("${i + 1}", color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        }
+                        Text("${c.s("name")}\n${c.s("shopName")}", Modifier.weight(1f).padding(horizontal = 10.dp))
                         TextButton({ swap(i, i - 1) }, enabled = !busy && i > 0) { Text("↑") }
                         TextButton({ swap(i, i + 1) }, enabled = !busy && i < ordered.lastIndex) { Text("↓") }
                         TextButton({ save(ids - c.s("_id")) }, enabled = !busy) { Text("✕") }
@@ -81,7 +87,7 @@ fun RoutesScreen(app: AppModel) {
                     val other = routes.firstOrNull { c.s("_id") in it.strings("customerIds") }?.s("name")
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(c.s("name") + if (other != null) " (on $other)" else "", Modifier.weight(1f))
-                        TextButton({ save(ids + c.s("_id")) }, enabled = !busy) { Text("Add") }
+                        Primary("Add", !busy, Modifier) { save(ids + c.s("_id")) }
                     }
                 }
             }
@@ -153,17 +159,26 @@ fun LedgerScreen(app: AppModel, onSelect: (JSONObject) -> Unit) {
         val summary = data.obj("summary")
         val receipts = summary.obj("receipts")
         val payments = summary.obj("payments")
-        Panel(data.obj("bank").s("name")) {
-            KeyValue("Total Receipts", money(receipts.d("total")), Green, true)
-            KeyValue("  Cash / Transfer", "${money(receipts.d("cash"))} / ${money(receipts.d("transfer"))}")
-            KeyValue("Total Payments", money(payments.d("total")), Rust, true)
-            KeyValue("  Cash / Transfer", "${money(payments.d("cash"))} / ${money(payments.d("transfer"))}")
-            KeyValue("Cash Balance at Hand", money(summary.d("cashBalanceAtHand")), bold = true)
+        Text(data.obj("bank").s("name"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((label, side, color) in listOf(Triple("TOTAL RECEIPTS", receipts, Green), Triple("TOTAL PAYMENTS", payments, Color.Unspecified))) {
+                Box(Modifier.weight(1f)) {
+                    Panel {
+                        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(money(side.d("total")), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color)
+                        Text("Cash: ${money(side.d("cash"))}\nTransfer: ${money(side.d("transfer"))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        Panel(border = Green.copy(alpha = 0.5f)) {
+            Text("CASH BALANCE AT HAND", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(money(summary.d("cashBalanceAtHand")), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Green)
             KeyValue("Cash not yet handed over", money(summary.d("currentHeldCash")))
         }
         val rows = data.objs("transactions")
         val groups = LedgerGroups(rows)
-        Primary("Print Slip") {
+        Primary("Print Slip", icon = R.drawable.ic_succ_printer) {
             context.printHtml("Ledger $day", ledgerHtml(data, groups, dateText(day), dateTimeText(Instant.now().toString())))
         }
         Text("Transactions • ${dateText(day)} (${rows.size} records)", fontWeight = FontWeight.Bold)

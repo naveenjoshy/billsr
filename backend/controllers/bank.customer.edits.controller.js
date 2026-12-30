@@ -6,6 +6,7 @@ import { Customer } from '../models/Customer.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
+import { PHOTO_IN_USE_MESSAGE, isPhotoUsedByAnother } from '../utils/photoOwnership.js'
 import { deletePhotoIfReplaced, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { sendIfLockBusy, withLeases, withTxLock } from '../utils/txLock.js'
 import { sendIfSchemeUnavailable, touchEnrollableSchemes } from '../utils/enrolment.js'
@@ -36,6 +37,9 @@ export async function updateBankCustomer(req, res) {
       const { accountNo, category, name, shopName, phone, email, emailVerificationToken, address, enrolledSchemeIds, schemeTargets, agentId, latitude, longitude, customerPhotoUrl, shopPhotoUrl } = req.body ?? {}
       if (!isPhotoKeyOrEmpty('customer_photo', customerPhotoUrl) || !isPhotoKeyOrEmpty('shop_photo', shopPhotoUrl)) {
         return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Photos must be uploaded images.' })
+      }
+      if (await isPhotoUsedByAnother([customerPhotoUrl, shopPhotoUrl], customer._id)) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: PHOTO_IN_USE_MESSAGE })
       }
 
       let nextAccountNo = customer.account_no

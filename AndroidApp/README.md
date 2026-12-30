@@ -23,6 +23,17 @@ For a real phone or a release, pass your HTTPS addresses:
 
 Plain HTTP works in debug builds only. A release build is not signed; add a signing config before you distribute it.
 
+## Phone approval
+
+Agents sign in only from the phone their bank has approved; the website refuses agent sign-in. The first sign-in shows a device
+code. The bank admin opens Agent Management, compares the code and presses **Approve Phone**. Every password and fingerprint
+sign-in checks it. Reinstalling the app, clearing its data or changing phones needs a new approval. Removing a phone signs it
+out at once when it is online; one that is offline can still open its saved copy until it next reaches the server, which then
+refuses it.
+
+**Before deploying to a live server:** install the app on every agent's phone and have agents upload any collections queued in
+the web app. After the deploy they can no longer sign in on the website to upload them.
+
 ## Biometric sign-in
 
 After a password login the app offers it. The server issues a device token (`POST /api/auth/device`), the phone stores it

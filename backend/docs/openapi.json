@@ -3906,6 +3906,53 @@
           }
         ]
       }
+    },
+    "/api/bank/agents/{id}/device": {
+      "post": {
+        "tags": [
+          "Bank"
+        ],
+        "summary": "Approve, reject or remove an agent phone",
+        "operationId": "post_AgentDevice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "action": "approve",
+                "code": "AB12CD34"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "The phone request changed"
+          }
+        }
+      }
     }
   },
   "components": {

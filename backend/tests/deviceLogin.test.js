@@ -3,6 +3,8 @@ import bcrypt from 'bcryptjs'
 import mongoose from 'mongoose'
 import request from 'supertest'
 import { createApp } from '../app.js'
+import { Agent } from '../models/Agent.js'
+import { Bank } from '../models/Bank.js'
 import { DeviceCredential } from '../models/DeviceCredential.js'
 import { User } from '../models/User.js'
 import { startReplSet, stopReplSet } from './mongoReplSet.js'
@@ -27,7 +29,21 @@ describe('biometric device sign-in', () => {
       userID: 'fieldagent', name: 'Field Agent', email: 'field@example.com', role: 'Agent',
       password_hash: await bcrypt.hash('ValidPass@1', 4), first_login_at: new Date(),
     })
-    const login = await request(app).post('/api/auth/login').send({ username: 'fieldagent', password: 'ValidPass@1' })
+    const owner = await User.create({ userID: 'bankadmin', name: 'Bank Admin', email: 'bank@example.com', role: 'Bank', password_hash: user.password_hash, first_login_at: new Date() })
+    const bank = await Bank.create({ user_id: owner._id, bank_name: 'Test Bank', address: 'A', phone: '9000000000', license_expiry: new Date(Date.now() + 365 * 86400e3) })
+    const agent = await Agent.create({ user_id: user._id, bank_id: bank._id, address: 'x', phone_no: '+919876500001', cash_holding_limit: 1000, cash_holding_days: 3 })
+    const phone = 'a'.repeat(64)
+    const signIn = (id = '') => request(app).post('/api/auth/login').set('X-Device-Id', id).send({ username: 'fieldagent', password: 'ValidPass@1' })
+    assert.equal((await signIn()).body.code, 'DEVICE_REQUIRED')
+    const waiting = await signIn(phone)
+    assert.equal(waiting.status, 403)
+    assert.equal(waiting.body.code, 'DEVICE_NOT_APPROVED')
+    const bankLogin = await request(app).post('/api/auth/login').send({ username: 'bankadmin', password: 'ValidPass@1' })
+    const decide = (action, code) => request(app).post(`/api/bank/agents/${agent._id}/device`).set('Cookie', bankLogin.headers['set-cookie']).send({ action, code })
+    const code = waiting.body.message.slice(-8)
+    assert.equal((await decide('approve', '00000000')).status, 409)
+    assert.equal((await decide('approve', code)).status, 200)
+    const login = await signIn(phone)
     assert.equal(login.status, 200)
     const enrol = await request(app).post('/api/auth/device').set('Cookie', login.headers['set-cookie']).send({})
     assert.equal(enrol.status, 201)
@@ -36,14 +52,25 @@ describe('biometric device sign-in', () => {
     const stored = await DeviceCredential.findOne({ user_id: user._id }).lean()
     assert.notEqual(stored.token_hash, deviceToken)
 
-    const again = await request(app).post('/api/auth/device/login').send({ deviceToken })
+    const again = await request(app).post('/api/auth/device/login').set('X-Device-Id', phone).send({ deviceToken })
     assert.equal(again.status, 200)
     assert.ok(again.headers['set-cookie'].some((c) => c.startsWith('refreshToken=')))
 
-    assert.equal((await request(app).post('/api/auth/device/login').send({ deviceToken: 'wrong' })).status, 401)
+    assert.equal((await request(app).post('/api/auth/device/login').set('X-Device-Id', phone).send({ deviceToken: 'wrong' })).status, 401)
+
+    assert.equal((await request(app).post('/api/auth/device/login').set('X-Device-Id', 'b'.repeat(64)).send({ deviceToken })).status, 403)
+
+    // Removing the phone ends its fingerprint sign-in and its sessions.
+    assert.equal((await decide('remove', code)).status, 200)
+    assert.equal((await request(app).post('/api/auth/device/login').set('X-Device-Id', phone).send({ deviceToken })).status, 401)
+    assert.equal((await request(app).get('/api/auth/me').set('Cookie', login.headers['set-cookie'])).status, 401)
+    await signIn(phone)
+    assert.equal((await decide('approve', code)).status, 200)
+    const fresh = await signIn(phone)
+    const { body: { deviceToken: second } } = await request(app).post('/api/auth/device').set('Cookie', fresh.headers['set-cookie']).send({})
 
     await User.updateOne({ _id: user._id }, { password_hash: await bcrypt.hash('OtherPass@2', 4) })
-    const stale = await request(app).post('/api/auth/device/login').send({ deviceToken })
+    const stale = await request(app).post('/api/auth/device/login').set('X-Device-Id', phone).send({ deviceToken: second })
     assert.equal(stale.status, 401)
     assert.equal(stale.body.code, 'DEVICE_CREDENTIAL_INVALID')
     assert.equal(await DeviceCredential.countDocuments(), 0)

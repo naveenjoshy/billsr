@@ -74,7 +74,9 @@ function parseTransactionInput(body) {
   const rawAmount = Number(amount)
   const transactAmount = Number.isFinite(rawAmount) ? roundMoney(rawAmount) : NaN
   if (!Number.isFinite(transactAmount) || transactAmount <= 0) return { error: 'Valid positive amount is required.' }
-  return { input: { customerId, schemeId, type, mode, clientTxId: clientId, transactAmount } }
+  // One spelling per id: the balance locks are keyed by these strings, and hex ids also parse in capitals.
+  const canonical = (id) => String(new mongoose.Types.ObjectId(id))
+  return { input: { customerId: canonical(customerId), schemeId: schemeId && canonical(schemeId), type, mode, clientTxId: clientId, transactAmount } }
 }
 
 // A reused client id only counts as a replay when it matches this request's customer, type and amount.
@@ -156,6 +158,7 @@ async function resolveScheme(agent, schemeId, enrolledCustomerSchemes) {
   }
   if (enrolledCustomerSchemes.length > 0 && enrolledCustomerSchemes[0].scheme_id) {
     const activeScheme = enrolledCustomerSchemes[0].scheme_id
+    if (activeScheme.status !== 'A') return { error: 'Selected scheme does not exist or is inactive.' }
     return { finalSchemeId: activeScheme._id, activeScheme }
   }
   const activeScheme = await Scheme.findOne({ bank_id: agent.bank_id, status: 'A' }).lean()
@@ -320,6 +323,11 @@ export async function createAgentTransaction(req, res) {
   }
   if (!customer) {
     return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found or not assigned to you.' })
+  }
+
+  // Money already taken can still be recorded after a move. Money cannot be paid out any more.
+  if (movedAway && type === 'W') {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'This customer has moved to another agent, so a withdrawal can no longer be recorded. Contact the bank.' })
   }
 
   const blocked = customerBlockMessage(customer)

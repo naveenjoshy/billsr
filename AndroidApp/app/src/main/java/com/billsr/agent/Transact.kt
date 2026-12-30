@@ -1,5 +1,9 @@
 package com.billsr.agent
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,10 +24,21 @@ private fun schemesOf(home: JSONObject, customer: JSONObject): List<JSONObject> 
     return all.filter { it.s("_id") == customer.s("schemeId") }.ifEmpty { all }
 }
 
+// The web's shop picture. Its navy ink is lifted to the text colour so it shows on the dark theme.
+@Composable
+private fun StoreBadge(modifier: Modifier = Modifier) {
+    Box(modifier) {
+        Badge(MaterialTheme.colorScheme.surfaceVariant, 40.dp) {
+            Icon(painterResource(R.drawable.ic_tx_merchant_store), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
 @Composable
 private fun CustomerRow(customer: JSONObject, onClick: () -> Unit) {
     Panel(onClick = onClick) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            StoreBadge(Modifier.padding(end = 10.dp))
             Column(Modifier.weight(1f)) {
                 Text(customer.s("name"), fontWeight = FontWeight.Bold)
                 Text(
@@ -77,8 +92,14 @@ fun TransactScreen(app: AppModel, initialCustomerId: String, go: (Screen) -> Uni
             return@Page
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Field(query, { query = it }, "Search name, shop, phone or account", Modifier.weight(1f))
-            Secondary("Scan", modifier = Modifier) { scanning = true }
+            Field(query, { query = it }, "Search customer", Modifier.weight(1f))
+            Button(
+                { scanning = true }, Modifier.weight(1f).padding(top = 8.dp).height(56.dp), shape = MaterialTheme.shapes.medium,
+                colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Color.White),
+            ) {
+                Icon(painterResource(R.drawable.ic_scan_qr), null, Modifier.size(16.dp))
+                Text("  Scan QR", fontWeight = FontWeight.Bold)
+            }
         }
         val customers = home.objs("customers")
         val customer = customers.firstOrNull { it.s("_id") == customerId }
@@ -95,7 +116,13 @@ fun TransactScreen(app: AppModel, initialCustomerId: String, go: (Screen) -> Uni
             val onRoute = route?.strings("customerIds")?.mapNotNull { byId[it] }.orEmpty()
             val paid = home.objs("todayTransactions").filter { it.s("statusCode") != "C" }.map { it.s("customerId") }.toSet()
             val pending = onRoute.filter { it.s("_id") !in paid }
-            Text("Pending Today (${pending.size} remaining)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Panel("Select a Customer") {
+                Text("Search above, scan a customer QR code, or pick from the customers not collected from today.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Pending Today", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("${pending.size} remaining", color = Accent, fontWeight = FontWeight.Bold)
+            }
             if (route != null) Dropdown("Route", routes.map { it.s("_id") to it.s("name") }, route.s("_id"), app::selectRoute)
             if (route == null) Text("No routes yet. Create one from the Routes tab.")
             else if (pending.isEmpty()) Text(if (onRoute.isEmpty()) "No customers on this route yet. Add them from the Routes tab." else "All customers on this route have a transaction recorded today.")
@@ -112,7 +139,11 @@ fun TransactScreen(app: AppModel, initialCustomerId: String, go: (Screen) -> Uni
             val short = !deposit && value > balance
             val schemeName = current?.s("name")?.ifEmpty { current.s("schemeName") } ?: customer.s("schemeName").ifEmpty { "Standard Scheme" }
 
-            Panel(customer.s("name")) {
+            Panel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StoreBadge(Modifier.padding(end = 10.dp))
+                    Text(customer.s("name"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
                 Text(listOf(customer.s("shopName"), customer.s("accountNo"), customer.s("phone")).filter { it.isNotEmpty() }.joinToString(" • "))
                 KeyValue("BALANCE", money(balance), bold = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -124,14 +155,14 @@ fun TransactScreen(app: AppModel, initialCustomerId: String, go: (Screen) -> Uni
                 else Text(schemeName)
                 if (!canWithdraw) Text("Deposit Only", color = Amber)
             }
-            Choices(listOf("D" to "Deposit", "W" to "Withdraw"), effective, { it == "D" || canWithdraw }) { type = it }
-            Choices(listOf("C" to "Cash", "T" to "Transfer"), mode) { mode = it }
+            Choices(listOf("D" to "Deposit", "W" to "Withdraw"), effective, { it == "D" || canWithdraw }, mapOf("D" to R.drawable.ic_tx_deposit_arrow, "W" to R.drawable.ic_tx_withdraw_arrow)) { type = it }
+            Choices(listOf("C" to "Cash", "T" to "Transfer"), mode, icons = mapOf("C" to R.drawable.ic_tx_cash, "T" to R.drawable.ic_tx_transfer)) { mode = it }
             val target = current?.d("monthlyTarget") ?: 0.0
             if (target > 0) {
                 val collected = current?.d("collectedMonth") ?: 0.0
                 val percent = minOf(Math.round(collected / target * 100), 100)
                 KeyValue("Target: ${moneyShort(target)}", "Collected: ${moneyShort(collected)} ($percent%)")
-                LinearProgressIndicator({ percent / 100f }, Modifier.fillMaxWidth(), color = Green)
+                LinearProgressIndicator({ percent / 100f }, Modifier.fillMaxWidth(), color = Indigo, trackColor = Indigo.copy(alpha = 0.2f))
             }
             Field(
                 amount,
@@ -139,6 +170,7 @@ fun TransactScreen(app: AppModel, initialCustomerId: String, go: (Screen) -> Uni
                 if (deposit) "Collection amount" else "Payout amount",
                 keyboard = KeyboardType.Decimal,
                 prefix = "₹ ",
+                leading = R.drawable.ic_tx_amount,
                 error = if (short) "Amount (${money(value)}) exceeds available balance (${money(balance)})" else null,
             )
             KeyValue("Balance After", money(if (deposit) balance + value else maxOf(balance - value, 0.0)), if (deposit) Green else Rust, true)
@@ -150,6 +182,7 @@ fun TransactScreen(app: AppModel, initialCustomerId: String, go: (Screen) -> Uni
                     else -> "Disburse & Generate Slip"
                 },
                 value > 0 && !busy && !short,
+                icon = R.drawable.ic_tx_collect_print,
             ) {
                 // Read before the first suspension, so a second tap cannot post twice.
                 busy = true
@@ -200,6 +233,11 @@ fun TransactScreen(app: AppModel, initialCustomerId: String, go: (Screen) -> Uni
 fun ReceiptScreen(receipt: Receipt, go: (Screen) -> Unit) {
     val context = LocalContext.current
     Page {
+        if (!receipt.offline) {
+            Box(Modifier.align(Alignment.CenterHorizontally)) {
+                Badge(Green.copy(alpha = 0.16f), 64.dp) { WebImage(R.drawable.ic_succ_big_check, 30.dp) }
+            }
+        }
         Text(
             when { receipt.offline -> "Saved Offline"; receipt.duplicate -> "Duplicate Receipt"; else -> "Transaction Successful" },
             style = MaterialTheme.typography.headlineSmall,
@@ -208,20 +246,21 @@ fun ReceiptScreen(receipt: Receipt, go: (Screen) -> Unit) {
         if (receipt.offline) Text("Queued on this phone and will upload when the network returns.")
         Panel(receipt.customer) {
             Text("Account: ${receipt.account} • ${receipt.scheme}")
-            KeyValue(if (receipt.isDeposit) "Deposit (${if (receipt.isCash) "Cash" else "Transfer"})" else "Withdrawal (${if (receipt.isCash) "Cash" else "Transfer"})", money(receipt.amount), bold = true)
-            KeyValue("Date", receipt.date)
-            KeyValue("Receipt", "#${receipt.receiptNo}")
+            KeyValue(if (receipt.isDeposit) "Deposit (${if (receipt.isCash) "Cash" else "Transfer"})" else "Withdrawal (${if (receipt.isCash) "Cash" else "Transfer"})", money(receipt.amount), bold = true, icon = if (receipt.isCash) R.drawable.ic_succ_cash_mode else R.drawable.ic_tx_transfer)
+            KeyValue("Date", receipt.date, icon = R.drawable.ic_succ_calendar)
+            KeyValue("Receipt", "#${receipt.receiptNo}", icon = R.drawable.ic_succ_verified)
             receipt.opening?.let { KeyValue("Previous Balance", money(it)) }
             receipt.closing?.let { KeyValue("New Net Balance", money(it), bold = true) }
-            KeyValue("Agent", receipt.agent)
+            KeyValue("Agent", receipt.agent, icon = R.drawable.ic_succ_agent_badge)
+            if (receipt.phone.isNotEmpty()) KeyValue("Phone", receipt.phone, icon = R.drawable.ic_succ_phone)
             KeyValue("Bank", receipt.bankName)
         }
-        Primary("Print Slip (58mm)") { context.printHtml("Receipt ${receipt.receiptNo}", receiptHtml(receipt)) }
+        Primary("Print Slip (58mm)", icon = R.drawable.ic_succ_printer) { context.printHtml("Receipt ${receipt.receiptNo}", receiptHtml(receipt)) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Secondary("Send WhatsApp", modifier = Modifier.weight(1f)) { context.whatsapp(receipt.phone, eReceiptMessage(receipt)) }
-            Secondary("Send SMS", modifier = Modifier.weight(1f)) { context.sms(receipt.phone, smsMessage(receipt)) }
+            Secondary("Send WhatsApp", modifier = Modifier.weight(1f), icon = R.drawable.ic_tx_share_whatsapp) { context.whatsapp(receipt.phone, eReceiptMessage(receipt)) }
+            Secondary("Send SMS", modifier = Modifier.weight(1f), icon = R.drawable.ic_tx_share_sms) { context.sms(receipt.phone, smsMessage(receipt)) }
         }
         Text(eReceiptMessage(receipt), style = MaterialTheme.typography.bodySmall)
-        Secondary(if (receipt.duplicate) "Return to Home" else "Next Customer") { go(if (receipt.duplicate) Screen.Home else Screen.Transact()) }
+        Secondary(if (receipt.duplicate) "Return to Home" else "Next Customer", icon = if (receipt.duplicate) R.drawable.ic_nav_home else R.drawable.ic_succ_scan_qr) { go(if (receipt.duplicate) Screen.Home else Screen.Transact()) }
     }
 }

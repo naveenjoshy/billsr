@@ -88,6 +88,9 @@ export const approveAgentUpdate = (id) => post(`/api/bank/agents/${id}/approve-u
 export const rejectAgentUpdate = (id, reason = '') =>
   post(`/api/bank/agents/${id}/reject-update`, reason ? { reason } : {})
 
+export const setAgentDevice = (id, action, code) =>
+  post(`/api/bank/agents/${id}/device`, { action, code })
+
 export const setAgentStatus = (id, suspend, reason = '') =>
   post(`/api/bank/agents/${id}/suspension`, { suspend, reason })
 

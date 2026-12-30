@@ -4,6 +4,9 @@ import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { withAuditTransaction } from '../utils/auditTx.js'
+import { deviceCode } from '../utils/deviceApproval.js'
+import { DeviceCredential } from '../models/DeviceCredential.js'
+import { Session } from '../models/Session.js'
 import { Customer } from '../models/Customer.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
@@ -104,6 +107,9 @@ async function loadAgentActivity(bank, agentIds, activeStart, activeEnd) {
   }
 }
 
+const toDeviceView = (device) =>
+  device?.hash ? { code: deviceCode(device.hash), name: device.name, at: device.at } : null
+
 // One agent's row on the bank's agents screen: cash held against the limit, today's and total activity, and recent entries.
 async function buildAgentRow(agent, { netByAgent, todayByAgent, totalByAgent, customersByAgent, recentByAgent, customerMap, now }) {
   const agentKey = String(agent._id)
@@ -157,6 +163,8 @@ async function buildAgentRow(agent, { netByAgent, todayByAgent, totalByAgent, cu
     passwordResetPending: agent.password_reset_flag === true,
     lastPasswordChange: agent.last_password_change_date ?? null,
     pendingUpdate: agent.pending_update?.requested_at ? agent.pending_update : null,
+    device: toDeviceView(agent.device),
+    deviceRequest: toDeviceView(agent.device_request),
     printerId: `BT-PRN-${(agent.user_id?.userID || agentKey).slice(-4).toUpperCase()}`,
     gpsPing: `12m ago (${branchName.split(' ')[0] || 'Market'})`,
     recent: recent.map((tx) => {
@@ -563,5 +571,63 @@ export async function createAgent(req, res) {
     if (sendIfDuplicateUser(error, res)) return
     console.error('Create agent error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: MESSAGES.BANK.CREATE_AGENT_ERROR })
+  }
+}
+
+// Approve or reject the phone waiting for approval, or remove the approved one. The code names the phone the
+// admin looked at, so a request that arrived in the meantime is never approved by mistake.
+export async function setAgentDevice(req, res) {
+  try {
+    const bank = await findOwnBank(req, res)
+    if (!bank) return
+
+    const { id } = req.params
+    const { action, code } = req.body
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.BANK.INVALID_ID })
+    }
+    const done = { approve: 'approved', reject: 'rejected', remove: 'removed' }[action]
+    if (!done) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'action must be approve, reject or remove' })
+    }
+    const agent = await Agent.findOne({ _id: id, bank_id: bank._id })
+    if (!agent) {
+      return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.BANK.AGENT_NOT_FOUND })
+    }
+    const source = action === 'remove' ? agent.device : agent.device_request
+    if (!source?.hash || deviceCode(source.hash) !== code) {
+      return res.status(HTTP_STATUS.CONFLICT).json({ message: 'That phone request has changed. Refresh and check again.' })
+    }
+
+    const { hash, name } = source
+    if (action === 'approve') agent.device = { hash, name, at: new Date() }
+    if (action === 'remove') agent.device = undefined
+    else agent.device_request = undefined
+
+    const signOut = action !== 'reject'
+    await withAuditTransaction(async (session) => {
+      await agent.save({ session })
+      // The phone this replaces or removes loses its sign-ins at once.
+      if (signOut) {
+        await Session.deleteMany({ user_id: agent.user_id }).session(session)
+        await DeviceCredential.deleteMany({ user_id: agent.user_id }).session(session)
+      }
+      await AuditLog.create([{
+        bank_id: bank._id,
+        collection_name: 'agents',
+        document_id: agent._id,
+        description: `Phone ${done}: ${name} (code ${code})`,
+        changed_field: 'device',
+        updated_by: req.auth.sub,
+      }], { session })
+    })
+    if (signOut) {
+      emitToUser(agent.user_id, 'session:revoked', { reason: 'Your bank changed the phone approved for this account.' })
+    }
+
+    res.json({ message: `Phone ${done}.` })
+  } catch (error) {
+    console.error('Agent device error:', error)
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Could not update the agent phone.' })
   }
 }

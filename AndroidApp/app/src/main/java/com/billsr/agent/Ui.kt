@@ -1,5 +1,10 @@
 package com.billsr.agent
 
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.unit.Dp
 import android.Manifest
 import android.app.DatePickerDialog
 import android.content.pm.PackageManager
@@ -42,18 +47,48 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.time.LocalDate
 
-val Green = Color(0xFF0F9D6C)
-val Rust = Color(0xFFC2410C)
-val Amber = Color(0xFFB45309)
+// The web app's palette (frontend/src/index.css, darkTheme.css and the agent page styles).
+val Accent = Color(0xFFFF633B)
+val Green = Color(0xFF10B981)
+val Rust = Color(0xFFDC2626)
+val Amber = Color(0xFFD97706)
+val Teal = Color(0xFF1F6F62)
+val Indigo = Color(0xFF6366F1)
+private val Corner = RoundedCornerShape(8.dp)
 
 @Composable
 fun BillsrTheme(dark: Boolean, content: @Composable () -> Unit) {
-    val colors = if (dark) {
-        darkColorScheme(primary = Color(0xFFF5C451), onPrimary = Color(0xFF182232), background = Color(0xFF090D16), surface = Color(0xFF111827), surfaceContainer = Color(0xFF182232))
-    } else {
-        lightColorScheme(primary = Color(0xFF182232), background = Color(0xFFF4F6FA), surface = Color.White, surfaceContainer = Color.White)
-    }
-    MaterialTheme(colorScheme = colors, content = content)
+    val card = if (dark) Color(0xFF0F172A) else Color.White
+    val raised = if (dark) Color(0xFF1E293B) else Color(0xFFEFF4FF)
+    val line = if (dark) Color(0xFF1E293B) else Color(0xFFE2E8F0)
+    val text = if (dark) Color(0xFFF1F5F9) else Color(0xFF0F172A)
+    val muted = if (dark) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    val colors = base.copy(
+        primary = Accent, onPrimary = Color.White, primaryContainer = Color(0xFFFFD5CA), onPrimaryContainer = Color(0xFF7C2D12),
+        secondaryContainer = raised, onSecondaryContainer = text,
+        background = if (dark) Color(0xFF090D16) else Color(0xFFF8F9FF), onBackground = text,
+        surface = card, onSurface = text, surfaceVariant = raised, onSurfaceVariant = muted,
+        surfaceContainerLowest = card, surfaceContainerLow = card, surfaceContainer = card,
+        surfaceContainerHigh = card, surfaceContainerHighest = raised,
+        outline = if (dark) Color(0xFF334155) else Color(0xFFCBD5E1), outlineVariant = line,
+    )
+    MaterialTheme(colorScheme = colors, shapes = Shapes(Corner, Corner, Corner, Corner, Corner), content = content)
+}
+
+@Composable
+fun Pill(text: String, color: Color, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier.background(color.copy(alpha = 0.16f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
+        color = color, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
+    )
+}
+
+// The rounded square with a letter or icon that leads list rows and action tiles.
+@Composable
+fun Badge(color: Color, size: Dp = 44.dp, content: @Composable () -> Unit) {
+    Box(Modifier.size(size).background(color, Corner), contentAlignment = Alignment.Center) { content() }
 }
 
 @Composable
@@ -75,22 +110,48 @@ fun Page(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> U
 }
 
 @Composable
-fun Panel(title: String = "", onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Panel(
+    title: String = "",
+    onClick: (() -> Unit)? = null,
+    color: Color = Color.Unspecified,
+    border: Color = Color.Unspecified,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Card(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        colors = CardDefaults.cardColors(containerColor = color.takeOrElse { MaterialTheme.colorScheme.surfaceContainer }),
+        border = BorderStroke(1.dp, border.takeOrElse { MaterialTheme.colorScheme.outlineVariant }),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (title.isNotEmpty()) Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             content()
         }
     }
 }
 
+// An image from the web app, in its own colours.
 @Composable
-fun KeyValue(label: String, value: String, color: Color = Color.Unspecified, bold: Boolean = false) {
+fun WebImage(image: Int, size: Dp = 16.dp) {
+    Image(painterResource(image), null, Modifier.size(size))
+}
+
+// A web icon that takes the text colour, followed by the button label.
+@Composable
+private fun ButtonLabel(text: String, icon: Int?, bold: Boolean = false) {
+    icon?.let {
+        Icon(painterResource(it), null, Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+    }
+    Text(text, fontWeight = if (bold) FontWeight.Bold else null)
+}
+
+@Composable
+fun KeyValue(label: String, value: String, color: Color = Color.Unspecified, bold: Boolean = false, icon: Int? = null) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, Modifier.padding(end = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            icon?.let { WebImage(it) }
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Text(value, color = color, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
     }
 }
@@ -107,6 +168,7 @@ fun Field(
     lines: Int = 1,
     secret: Boolean = false,
     prefix: String = "",
+    leading: Int? = null,
 ) {
     var shown by remember { mutableStateOf(false) }
     OutlinedTextField(
@@ -114,6 +176,11 @@ fun Field(
         onValueChange = onChange,
         label = { Text(label) },
         modifier = modifier.fillMaxWidth(),
+        shape = Corner,
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+        ),
         singleLine = lines == 1,
         minLines = lines,
         enabled = enabled,
@@ -122,7 +189,12 @@ fun Field(
         prefix = if (prefix.isEmpty()) null else ({ Text(prefix) }),
         keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboard),
         visualTransformation = if (secret && !shown) PasswordVisualTransformation() else VisualTransformation.None,
-        trailingIcon = if (secret) ({ TextButton({ shown = !shown }) { Text(if (shown) "Hide" else "Show") } }) else null,
+        leadingIcon = leading?.let { { Icon(painterResource(it), null, Modifier.size(16.dp)) } },
+        trailingIcon = if (secret) ({
+            IconButton({ shown = !shown }) {
+                Icon(painterResource(R.drawable.ic_eye), if (shown) "Hide password" else "Show password", Modifier.size(18.dp), tint = if (shown) Accent else LocalContentColor.current)
+            }
+        }) else null,
     )
 }
 
@@ -131,20 +203,26 @@ fun PhoneField(digits: String, onChange: (String) -> Unit, label: String, error:
     Field(digits, { onChange(phoneDigits(it)) }, label, keyboard = KeyboardType.Phone, error = error, prefix = "+91 ")
 
 @Composable
-fun Primary(text: String, enabled: Boolean = true, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
-    Button(onClick, modifier.heightIn(min = 48.dp), enabled = enabled) { Text(text) }
+fun Primary(text: String, enabled: Boolean = true, modifier: Modifier = Modifier.fillMaxWidth(), icon: Int? = null, onClick: () -> Unit) {
+    Button(onClick, modifier.heightIn(min = 48.dp), enabled = enabled, shape = Corner) { ButtonLabel(text, icon, bold = true) }
 }
 
 @Composable
-fun Secondary(text: String, enabled: Boolean = true, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
-    OutlinedButton(onClick, modifier.heightIn(min = 48.dp), enabled = enabled) { Text(text) }
+fun Secondary(text: String, enabled: Boolean = true, modifier: Modifier = Modifier.fillMaxWidth(), icon: Int? = null, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick, modifier.heightIn(min = 48.dp), enabled = enabled, shape = Corner,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+    ) { ButtonLabel(text, icon) }
 }
 
 @Composable
-fun <T> Choices(options: List<Pair<T, String>>, selected: T, enabled: (T) -> Boolean = { true }, onSelect: (T) -> Unit) {
+fun <T> Choices(options: List<Pair<T, String>>, selected: T, enabled: (T) -> Boolean = { true }, icons: Map<T, Int> = emptyMap(), onSelect: (T) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for ((value, label) in options) {
-            FilterChip(selected == value, { onSelect(value) }, { Text(label, maxLines = 1) }, Modifier.weight(1f), enabled = enabled(value))
+            FilterChip(
+                selected == value, { onSelect(value) }, { Text(label, maxLines = 1) }, Modifier.weight(1f), enabled = enabled(value),
+                leadingIcon = icons[value]?.let { image -> { Icon(painterResource(image), null, Modifier.size(16.dp)) } },
+            )
         }
     }
 }
@@ -315,7 +393,8 @@ fun LocationButton(latitude: Double?, longitude: Double?, onLocation: (Double, D
         if (granted.values.any { it }) locate() else context.toast("Location permission is needed to capture the shop position.")
     }
     Text(if (latitude != null && longitude != null) "GPS: %.6f, %.6f".format(latitude, longitude) else "No shop location captured")
-    Secondary(if (busy) "Reading GPS..." else "Capture shop location", !busy) {
+    val refresh = latitude != null && longitude != null
+    Secondary(if (busy) "Reading GPS..." else "Capture shop location", !busy, icon = if (refresh) R.drawable.ic_gps_refresh else R.drawable.ic_gps_pin) {
         if (context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             locate()
         } else {

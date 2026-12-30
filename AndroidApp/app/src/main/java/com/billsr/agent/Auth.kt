@@ -1,5 +1,7 @@
 package com.billsr.agent
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -62,11 +64,12 @@ fun LoginScreen(app: AppModel, biometric: BiometricLogin, onSignedIn: suspend (J
 
     Page(Modifier.safeDrawingPadding()) {
         Spacer(Modifier.height(48.dp))
-        Text("Billsr Agent", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Image(painterResource(R.drawable.billsr_logo), "Billsr", Modifier.width(96.dp).align(Alignment.CenterHorizontally))
+        Text("Billsr Operations Portal", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally))
         if (app.loginMessage.isNotEmpty()) Text(app.loginMessage, color = MaterialTheme.colorScheme.error)
-        Field(id, { id = it }, "Email or Agent ID", enabled = !busy, keyboard = KeyboardType.Email)
-        Field(password, { password = it }, "Password", enabled = !busy, secret = true)
-        Primary(if (busy) "Verifying..." else "Login", !busy && id.isNotBlank() && password.isNotEmpty()) {
+        Field(id, { id = it }, "Email or Agent ID", enabled = !busy, keyboard = KeyboardType.Email, leading = R.drawable.ic_email)
+        Field(password, { password = it }, "Password", enabled = !busy, secret = true, leading = R.drawable.ic_password)
+        Primary(if (busy) "Verifying..." else "Login", !busy && id.isNotBlank() && password.isNotEmpty(), icon = R.drawable.ic_login) {
             scope.launch {
                 busy = true
                 message = ""

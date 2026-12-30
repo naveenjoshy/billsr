@@ -18,7 +18,7 @@ describe('verifyEmailOtpController attempt cap', () => {
     const row = {
       _id: 'challenge-1',
       attempts: 0,
-      code_hash: hashOtpCode({ code: '123456', target: email, purpose: 'password_reset' }),
+      code_hash: hashOtpCode({ code: '123456', target: email, purpose: 'user_email_change' }),
     }
 
     // findOne returns a snapshot, like a real read that happens before a concurrent write.
@@ -35,7 +35,7 @@ describe('verifyEmailOtpController attempt cap', () => {
       Array.from({ length: 20 }, () => {
         const res = createMockRes()
         return verifyEmailOtpController(
-          { auth: { sub: 'user-1' }, body: { email, purpose: 'password_reset', code: '000000' } },
+          { auth: { sub: 'user-1' }, body: { email, purpose: 'user_email_change', code: '000000' } },
           res,
         ).then(() => res)
       }),

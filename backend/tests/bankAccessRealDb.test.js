@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals'
 import assert from 'node:assert/strict'
 import bcrypt from 'bcryptjs'
+import crypto from 'node:crypto'
 import mongoose from 'mongoose'
 import { startReplSet, stopReplSet } from './mongoReplSet.js'
 import { Agent } from '../models/Agent.js'
@@ -21,9 +22,10 @@ afterAll(async () => { await stopReplSet(replSet) })
 afterEach(() => jest.restoreAllMocks())
 
 const PASSWORD = 'ValidPass@1'
+const PHONE = 'a'.repeat(64)
 const signIn = async (userID, ip, password = PASSWORD) => {
   const res = createMockRes()
-  await login({ ip, cookies: {}, body: { username: userID, password } }, res)
+  await login({ ip, cookies: {}, headers: { 'x-device-id': PHONE }, body: { username: userID, password } }, res)
   return res
 }
 const makeUser = async (userID, role) => User.create({
@@ -35,7 +37,7 @@ it('refuses login, requests, renewal and live connections once the bank is suspe
   const bankUser = await makeUser('bankowner', 'Bank')
   const agentUser = await makeUser('bankagent', 'Agent')
   const bank = await Bank.create({ user_id: bankUser._id, bank_name: 'B', address: 'A', phone: '9000000000', license_expiry: new Date(Date.now() + 2 * 86400e3) })
-  await Agent.collection.insertOne({ user_id: agentUser._id, bank_id: bank._id })
+  await Agent.collection.insertOne({ user_id: agentUser._id, bank_id: bank._id, device: { hash: crypto.createHash('sha256').update(PHONE).digest('hex') } })
 
   const sessions = []
   for (const user of [bankUser, agentUser]) {

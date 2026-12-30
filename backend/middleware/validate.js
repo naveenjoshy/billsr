@@ -123,7 +123,8 @@ export const USER_ID = /^[A-Za-z._-]+$/
 export const NAME = /^[A-Za-z\s.'-]+$/
 
 export function validateEmailFormat(email) {
-  if (!EMAIL.test(email)) {
+  // Length first: the pattern backtracks badly on very long input.
+  if (email.length > 254 || !EMAIL.test(email)) {
     throw new Error('Email is invalid')
   }
   const atIndex = email.indexOf('@')

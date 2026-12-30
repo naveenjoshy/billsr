@@ -4,6 +4,7 @@ import {
   createAgent,
   listAgentCustomers,
   listAgents,
+  setAgentDevice,
   setAgentSuspension,
   updateAgent,
   updateAgentLimit,
@@ -55,6 +56,7 @@ router.put('/agents/:id/limit', bankSchemas.updateAgentLimit, updateAgentLimit)
 router.post('/agents/:id/approve-update', bankSchemas.approveAgentUpdate, approveAgentUpdate)
 router.post('/agents/:id/reject-update', bankSchemas.rejectAgentUpdate, rejectAgentUpdate)
 router.post('/agents/:id/suspension', bankSchemas.setAgentSuspension, setAgentSuspension)
+router.post('/agents/:id/device', bankSchemas.setAgentDevice, setAgentDevice)
 router.get('/agents/:id/customers', listAgentCustomers)
 router.post('/agents/reallocate-customers', bankSchemas.reallocateAgentCustomers, reallocateAgentCustomers)
 router.get('/transactions', listTransactions)

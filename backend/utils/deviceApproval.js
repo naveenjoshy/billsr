@@ -11,14 +11,14 @@ export const deviceCode = (hash) => hash.slice(0, 8).toUpperCase()
 export async function deviceRefusal(req, userId) {
   const refuse = (message, code) => ({ status: HTTP_STATUS.FORBIDDEN, body: { message, code } })
   const agent = await Agent.findOne({ user_id: userId }).select('bank_id device device_request').lean()
-  const id = req.get('x-device-id') ?? ''
+  const id = req.headers?.['x-device-id'] ?? ''
   if (!agent || !/^[0-9a-f]{64}$/.test(id)) {
     return refuse('Agents can sign in only from their approved phone, using the Billsr Agent app.', 'DEVICE_REQUIRED')
   }
   const hash = crypto.createHash('sha256').update(id).digest('hex')
   if (agent.device?.hash === hash) return null
   if (agent.device_request?.hash !== hash) {
-    const name = (req.get('x-device-name') ?? '').replace(/[^\w .()-]/g, '').trim().slice(0, 60) || 'Unknown phone'
+    const name = String(req.headers?.['x-device-name'] ?? '').replace(/[^\w .()-]/g, '').trim().slice(0, 60) || 'Unknown phone'
     await Agent.updateOne({ _id: agent._id }, { $set: { device_request: { hash, name, at: new Date() } } })
     await AuditLog.create({
       bank_id: agent.bank_id,

@@ -9,6 +9,7 @@ import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
+import { PHOTO_IN_USE_MESSAGE, isPhotoUsedByAnother } from '../utils/photoOwnership.js'
 import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { sendIfLockBusy, withLeases, withTxLock } from '../utils/txLock.js'
 import { schemeLockKey, sendIfSchemeUnavailable, touchEnrollableSchemes } from '../utils/enrolment.js'
@@ -99,6 +100,9 @@ export async function onboardCustomer(req, res) {
 
   if (!isPhotoKeyOrEmpty('customer_photo', customerPhotoUrl) || !isPhotoKeyOrEmpty('shop_photo', shopPhotoUrl)) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Photos must be uploaded images.' })
+  }
+  if (await isPhotoUsedByAnother([customerPhotoUrl, shopPhotoUrl])) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: PHOTO_IN_USE_MESSAGE })
   }
 
   const accountNo = typeof rawAccountNo === 'string' ? rawAccountNo.trim() : ''
@@ -278,6 +282,9 @@ export async function updateAgentCustomer(req, res) {
       const { accountNo, category, name, shopName, phone, email, emailVerificationToken, address, enrolledSchemeIds, schemeTargets, latitude, longitude, customerPhotoUrl, shopPhotoUrl } = req.body ?? {}
       if (!isPhotoKeyOrEmpty('customer_photo', customerPhotoUrl) || !isPhotoKeyOrEmpty('shop_photo', shopPhotoUrl)) {
         return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Photos must be uploaded images.' })
+      }
+      if (await isPhotoUsedByAnother([customerPhotoUrl, shopPhotoUrl], customer._id)) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: PHOTO_IN_USE_MESSAGE })
       }
 
       let nextAccountNo = customer.account_no
