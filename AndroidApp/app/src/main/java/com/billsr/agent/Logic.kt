@@ -43,6 +43,12 @@ fun amountText(value: Double, decimals: Boolean = true): String {
 fun money(value: Double): String = amountText(value).let { if (it.startsWith("-")) "-₹" + it.drop(1) else "₹$it" }
 fun moneyShort(value: Double): String = amountText(value, false).let { if (it.startsWith("-")) "-₹" + it.drop(1) else "₹$it" }
 
+// Keyboards often swap in curly quotes and long dashes; those become plain. Other scripts and emoji are dropped.
+fun englishOnly(text: String): String = text
+    .replace('\u2018', '\'').replace('\u2019', '\'').replace('\u201C', '"').replace('\u201D', '"')
+    .replace('\u2013', '-').replace('\u2014', '-').replace("\u2026", "...").replace('\u00A0', ' ')
+    .filter { it in ' '..'~' || it == '\n' || it == '\t' }
+
 // Net balance as the web's Home shows it: always signed, paise only when there are any (580.5, 582).
 // The sign comes from the rounded text, so a tiny float leftover never shows as -₹0.
 fun netText(value: Double): String = amountText(value).trimEnd('0').trimEnd('.').let { if (it.startsWith("-")) "-₹" + it.drop(1) else "+₹$it" }

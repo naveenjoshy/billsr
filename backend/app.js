@@ -14,6 +14,7 @@ import uploadRoutes from './routes/upload.routes.js';
 import otpRoutes from './routes/otp.routes.js';
 import customerRoutes from './routes/customer.routes.js';
 import { HTTP_STATUS } from './constants/httpConstants.js';
+import { requireEnglishInput } from './middleware/englishOnly.js';
 
 // Builds the Express app without listening or connecting to the database,
 // so tests can drive it with Supertest. server.js owns startup.
@@ -40,6 +41,7 @@ export function createApp() {
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser());
+  app.use(requireEnglishInput);
 
   app.use('/api/auth', authRoutes);
   app.use('/api/admin', adminRoutes);

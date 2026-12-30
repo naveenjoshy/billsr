@@ -172,7 +172,7 @@ fun Field(
     var shown by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = value,
-        onValueChange = onChange,
+        onValueChange = { onChange(if (secret) it else englishOnly(it)) },
         label = { Text(label) },
         modifier = modifier.fillMaxWidth(),
         shape = Corner,
@@ -186,7 +186,11 @@ fun Field(
         isError = error != null,
         supportingText = error?.let { { Text(it) } },
         prefix = if (prefix.isEmpty()) null else ({ Text(prefix) }),
-        keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboard),
+        keyboardOptions = KeyboardOptions(keyboardType = when {
+            secret -> KeyboardType.Password
+            keyboard == KeyboardType.Text -> KeyboardType.Ascii // asks the phone for its English keyboard
+            else -> keyboard
+        }),
         visualTransformation = if (secret && !shown) PasswordVisualTransformation() else VisualTransformation.None,
         leadingIcon = leading?.let { { Icon(painterResource(it), null, Modifier.size(16.dp)) } },
         trailingIcon = if (secret) ({

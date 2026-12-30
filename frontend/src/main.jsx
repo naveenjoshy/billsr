@@ -7,6 +7,9 @@ import { store } from './store'
 import { ThemeProvider } from './context/ThemeContext'
 import { ToastProvider } from './context/ToastContext'
 import { Loader } from './components/Loader'
+import { installEnglishOnly } from './utils/englishOnly'
+
+installEnglishOnly()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

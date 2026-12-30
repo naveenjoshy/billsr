@@ -108,4 +108,10 @@ class LogicTest {
         assertTrue("1,23,456.00" in printed)
         assertNull(Slip().row("CUSTOMER:", "\u0D30\u0D3E\u0D27").escPos())
     }
+
+    @Test
+    fun typedTextKeepsOnlyEnglish() {
+        assertEquals("Ravi ", englishOnly("Ravi \u0D30\u0D3E\uD83D\uDE00"))
+        assertEquals("St. John's - #4", englishOnly("St. John\u2019s \u2014 #4"))
+    }
 }
