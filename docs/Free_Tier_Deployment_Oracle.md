@@ -249,6 +249,13 @@ pm2 restart billsr-api
 
 ### Redeploy after an update
 
+Updating to the release that adds agent phone approval? Agents can no longer sign in on the website, so do this **before** you deploy:
+
+1. Ask every agent to open the web app with a network connection and check that no collection is waiting to upload. Anything still waiting in a browser cannot be uploaded afterwards.
+2. Give each agent the Billsr Agent Android app.
+
+After the deploy, each agent signs in on the phone once, and their bank approves the phone on the Agents screen.
+
 Run these on the VM every time you ship new code:
 
 ```bash

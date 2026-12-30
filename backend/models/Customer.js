@@ -50,6 +50,10 @@ CustomerSchema.index({ agent_id: 1, status: 1 });
 CustomerSchema.index({ bank_id: 1, status: 1 });
 CustomerSchema.index({ approval_status: 1 });
 CustomerSchema.index({ phone: 1 });
+// The photo ownership check looks a key up across all four places it can be stored.
+for (const field of ['customer_photo_url', 'shop_photo_url', 'pending_update.customer_photo_url', 'pending_update.shop_photo_url']) {
+  CustomerSchema.index({ [field]: 1 }, { sparse: true });
+}
 // Customer portal sign-in looks records up by email, ignoring letter case.
 CustomerSchema.index({ email: 1 }, { collation: { locale: 'en', strength: 2 } });
 CustomerSchema.index({ name: 'text', shop_name: 'text' });

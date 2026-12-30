@@ -54,10 +54,11 @@ export async function updateBankCustomer(req, res) {
 
       const previousEmail = normalizeEmail(customer.email)
       const nextEmail = email !== undefined ? normalizeEmail(email) : previousEmail
-      if (nextEmail && !isValidEmail(nextEmail)) {
+      const emailChanged = email !== undefined && nextEmail !== previousEmail
+      // Only a new address is checked: one saved under the older rules must not block other edits.
+      if (emailChanged && nextEmail && !isValidEmail(nextEmail)) {
         return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Please enter a valid email address.' })
       }
-      const emailChanged = email !== undefined && nextEmail !== previousEmail
       if (
         emailChanged &&
         nextEmail &&

@@ -7,6 +7,8 @@ import '../models/Agent.js'
 import '../models/Scheme.js'
 import { createAgentTransaction } from '../controllers/agent.transactions.controller.js'
 import { refreshToken } from '../controllers/auth.controller.js'
+import { onboardCustomer, updateAgentCustomer } from '../controllers/agent.customers.controller.js'
+import { updateBankCustomer } from '../controllers/bank.customer.edits.controller.js'
 import { Customer } from '../models/Customer.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Session } from '../models/Session.js'
@@ -45,6 +47,34 @@ describe('audit fixes against a real database', () => {
     assert.equal(await isPhotoUsedByAnother(['customer_photo/x.jpg'], oid()), true)
     assert.equal(await isPhotoUsedByAnother(['customer_photo/x.jpg'], owner._id), false)
     assert.equal(await isPhotoUsedByAnother(['customer_photo/new.jpg', null]), false)
+  })
+
+  it('refuses another customer\'s photo on every screen that saves one, and keeps old addresses editable', async () => {
+    const { agent, customer } = await collector()
+    const bankUser = oid()
+    await mongoose.connection.collection('banks').insertOne({ _id: agent.bank_id, user_id: bankUser, license_expiry: new Date(Date.now() + 86400e3) })
+    const taken = `customer_photo/${'1'.repeat(36)}.jpg`
+    await Customer.create({ agent_id: oid(), bank_id: oid(), account_no: 'PX', name: 'Other', phone: '1', customer_photo_url: taken })
+    await Customer.collection.updateOne({ _id: customer._id }, { $set: { email: 'jos\u00e9@example.com' } })
+
+    const call = async (handler, userId, body) => {
+      const res = createMockRes()
+      await handler({ auth: { sub: String(userId) }, params: { id: String(customer._id) }, body }, res)
+      return res
+    }
+    const onboarding = { name: 'New', phone: '9000000000', shopName: 'S', address: 'A', category: 'Retail', customerPhotoUrl: taken }
+    for (const [handler, userId, body] of [
+      [onboardCustomer, agent.user_id, onboarding],
+      [updateAgentCustomer, agent.user_id, { customerPhotoUrl: taken }],
+      [updateBankCustomer, bankUser, { customerPhotoUrl: taken }],
+    ]) {
+      const res = await call(handler, userId, body)
+      assert.equal(res.statusCode, 400)
+      assert.match(res.body.message, /belongs to another customer/)
+    }
+
+    const edit = await call(updateBankCustomer, bankUser, { name: 'Renamed', email: 'jos\u00e9@example.com' })
+    assert.equal(edit.statusCode, 200, edit.body?.message)
   })
 
   async function collector({ schemeStatus = 'A' } = {}) {
@@ -97,8 +127,19 @@ describe('audit fixes against a real database', () => {
     const res = createMockRes()
     res.cookie = () => res
     res.clearCookie = () => res
-    return { userId, res, run: () => refreshToken({ cookies: { refreshToken: token } }, res) }
+    return { userId, res, token, run: () => refreshToken({ cookies: { refreshToken: token } }, res) }
   }
+
+  it('lets many tabs renew the same login at once', async () => {
+    const tabs = await renewal()
+    const codes = await Promise.all(Array.from({ length: 10 }, async () => {
+      const res = createMockRes()
+      res.cookie = () => res
+      await refreshToken({ cookies: { refreshToken: tabs.token } }, res)
+      return res.statusCode
+    }))
+    assert.deepEqual(codes, Array(10).fill(200))
+  })
 
   it('renews a session, and not one revoked while the renewal is in flight', async () => {
     const ok = await renewal()

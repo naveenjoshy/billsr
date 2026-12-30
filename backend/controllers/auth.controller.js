@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs'
 import crypto from 'node:crypto'
 import jwt from 'jsonwebtoken'
+import mongoose from 'mongoose'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
@@ -59,19 +60,25 @@ async function createFreshSession(userId, oldSid = null, graceMs = 0) {
   }
   if (oldSid && graceMs) {
     // One transaction, so a renewal cannot outlive a password reset or phone removal that runs at the same time.
-    return withAuditTransaction(async (session) => {
-      // Only the first renewal starts the window; repeats must not extend it.
-      await Session.updateOne(
-        { session_id: oldSid, superseded: { $ne: true } },
-        { $set: { expires_at: new Date(Date.now() + graceMs), superseded: true } },
-        { session },
-      )
-      // A real write, so a delete running now conflicts; it matches nothing once the old session is revoked.
-      const held = await Session.updateOne({ session_id: oldSid }, { $set: { last_activity_at: now } }, { session })
-      if (!held.matchedCount) return null
-      await Session.create([fresh], { session })
-      return sid
-    }, { retryTransient: true })
+    const session = await mongoose.startSession()
+    try {
+      // withTransaction retries for as long as parallel renewals clash on the old session.
+      return await session.withTransaction(async () => {
+        // Only the first renewal starts the window; repeats must not extend it.
+        await Session.updateOne(
+          { session_id: oldSid, superseded: { $ne: true } },
+          { $set: { expires_at: new Date(Date.now() + graceMs), superseded: true } },
+          { session },
+        )
+        // A real write, so a delete running now conflicts; it matches nothing once the old session is revoked.
+        const held = await Session.updateOne({ session_id: oldSid }, { $set: { last_activity_at: now } }, { session })
+        if (!held.matchedCount) return null
+        await Session.create([fresh], { session })
+        return sid
+      })
+    } finally {
+      await session.endSession()
+    }
   }
   if (oldSid) await Session.deleteOne({ session_id: oldSid })
   await Session.create(fresh)

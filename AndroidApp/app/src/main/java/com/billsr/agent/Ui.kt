@@ -113,13 +113,12 @@ fun Page(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> U
 fun Panel(
     title: String = "",
     onClick: (() -> Unit)? = null,
-    color: Color = Color.Unspecified,
     border: Color = Color.Unspecified,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        colors = CardDefaults.cardColors(containerColor = color.takeOrElse { MaterialTheme.colorScheme.surfaceContainer }),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         border = BorderStroke(1.dp, border.takeOrElse { MaterialTheme.colorScheme.outlineVariant }),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

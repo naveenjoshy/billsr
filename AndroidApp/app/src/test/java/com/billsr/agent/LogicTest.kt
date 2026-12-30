@@ -19,6 +19,7 @@ class LogicTest {
         assertEquals("+₹100", netText(100.0))
         assertEquals("-₹12,34,567.05", netText(-1234567.05))
         assertEquals("+₹0", netText(0.0))
+        assertEquals("+₹0", netText(-0.001))
     }
 
     @Test

@@ -44,7 +44,8 @@ fun money(value: Double): String = amountText(value).let { if (it.startsWith("-"
 fun moneyShort(value: Double): String = amountText(value, false).let { if (it.startsWith("-")) "-₹" + it.drop(1) else "₹$it" }
 
 // Net balance as the web's Home shows it: always signed, paise only when there are any (580.5, 582).
-fun netText(value: Double): String = (if (value < 0) "-₹" else "+₹") + amountText(abs(value)).trimEnd('0').trimEnd('.')
+// The sign comes from the rounded text, so a tiny float leftover never shows as -₹0.
+fun netText(value: Double): String = amountText(value).trimEnd('0').trimEnd('.').let { if (it.startsWith("-")) "-₹" + it.drop(1) else "+₹$it" }
 
 fun instantOf(iso: String): Instant? = runCatching { Instant.parse(iso) }.getOrNull()
 fun istDayKey(at: Instant = Instant.now()): String = at.atZone(IST).toLocalDate().toString()

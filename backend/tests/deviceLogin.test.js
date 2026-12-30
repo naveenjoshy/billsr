@@ -40,7 +40,7 @@ describe('biometric device sign-in', () => {
     assert.equal(waiting.body.code, 'DEVICE_NOT_APPROVED')
     const bankLogin = await request(app).post('/api/auth/login').send({ username: 'bankadmin', password: 'ValidPass@1' })
     const decide = (action, code) => request(app).post(`/api/bank/agents/${agent._id}/device`).set('Cookie', bankLogin.headers['set-cookie']).send({ action, code })
-    const code = waiting.body.message.slice(-8)
+    const code = waiting.body.message.slice(-16)
     assert.equal((await decide('approve', '00000000')).status, 409)
     assert.equal((await decide('approve', code)).status, 200)
     const login = await signIn(phone)

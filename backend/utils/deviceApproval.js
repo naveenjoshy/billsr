@@ -4,7 +4,7 @@ import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
 
 // What the agent and the bank admin both see, so the admin can tell which phone they are approving.
-export const deviceCode = (hash) => hash.slice(0, 8).toUpperCase()
+export const deviceCode = (hash) => hash.slice(0, 16).toUpperCase()
 
 // Agents sign in only from the one phone their bank has approved. Returns null when this request comes from it,
 // otherwise the reply to send. A new phone is recorded as waiting for approval.
