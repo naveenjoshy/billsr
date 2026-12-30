@@ -6,6 +6,7 @@ import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { withAuditTransaction } from '../utils/auditTx.js'
 import { Bank } from '../models/Bank.js'
+import { DeviceCredential, DEVICE_CREDENTIAL_MS } from '../models/DeviceCredential.js'
 import { Session, SESSION_COOKIE_OPTS, SESSION_INACTIVITY_MS } from '../models/Session.js'
 import { User } from '../models/User.js'
 import { fieldFromSchema, NAME, USER_ID, validateEmailFormat, validateSection } from '../middleware/validate.js'
@@ -574,6 +575,68 @@ export async function checkUserIdAvailability(req, res) {
       message: 'Unable to check user ID availability',
     })
   }
+}
+
+const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex')
+
+// One phone per agent: enrolling again replaces the earlier phone.
+export async function enrolDevice(req, res) {
+  const user = await User.findById(req.auth.sub)
+  if (!user || !user.is_active) {
+    return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.UNAUTHORIZED_ACCESS })
+  }
+  const deviceToken = crypto.randomBytes(32).toString('hex')
+  const bankId = (await Agent.findOne({ user_id: user._id }).select('bank_id').lean())?.bank_id ?? null
+  await withAuditTransaction(async (session) => {
+    await DeviceCredential.deleteMany({ user_id: user._id }).session(session)
+    await DeviceCredential.create([{
+      user_id: user._id,
+      token_hash: sha256(deviceToken),
+      password_stamp: sha256(user.password_hash),
+      expires_at: new Date(Date.now() + DEVICE_CREDENTIAL_MS),
+    }], { session })
+    await AuditLog.create([{
+      bank_id: bankId,
+      collection_name: 'users',
+      document_id: user._id,
+      description: `Biometric sign-in turned on for ${user.userID}`,
+      changed_field: 'device_credential',
+      updated_by: user._id,
+    }], { session })
+  })
+  res.status(HTTP_STATUS.CREATED).json({ deviceToken })
+}
+
+export async function removeDevice(req, res) {
+  await DeviceCredential.deleteMany({ user_id: req.auth.sub })
+  res.status(HTTP_STATUS.NO_CONTENT).end()
+}
+
+export async function deviceLogin(req, res) {
+  const credential = await DeviceCredential.findOne({
+    token_hash: sha256(req.body.deviceToken),
+    expires_at: { $gt: new Date() },
+  })
+  const user = credential && await User.findById(credential.user_id)
+  if (!user || !user.is_active || user.role !== 'Agent' || !user.first_login_at || sha256(user.password_hash) !== credential.password_stamp) {
+    if (credential) await credential.deleteOne()
+    return res.status(HTTP_STATUS.UNAUTHORIZED).json({
+      message: 'Biometric sign-in is no longer valid. Please sign in with your password.',
+      code: 'DEVICE_CREDENTIAL_INVALID',
+    })
+  }
+  const blocked = await bankAccessError(user._id, user.role)
+  if (blocked) {
+    return res.status(blocked.errorStatus).json({ message: blocked.errorMessage, code: blocked.errorCode })
+  }
+  credential.expires_at = new Date(Date.now() + DEVICE_CREDENTIAL_MS)
+  await credential.save()
+  user.last_login_at = new Date()
+  await user.save()
+  const sid = await createFreshSession(user._id, extractSessionIdFromReq(req))
+  issueTokens(res, user, { sid })
+  const notice = await licenseNotice(user._id).catch(() => null)
+  res.json({ user: publicUser(user), ...(notice && { notice }) })
 }
 
 export async function logout(req, res) {

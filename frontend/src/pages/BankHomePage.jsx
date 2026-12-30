@@ -13,6 +13,7 @@ import {
   getBankTransactions,
 } from '../services/bankService'
 import { istDayKey } from '../utils/dateFormat'
+import { Loader } from '../components/Loader'
 
 const statusMeta = {
   P: { label: 'Pending', tone: 'pending' },
@@ -444,7 +445,7 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
                   </tr>
                 )}
                 {txLoading && sortedTransactions.length === 0 && (
-                  <tr><td className="bank-empty" colSpan="8">Loading transactions…</td></tr>
+                  <tr><td className="bank-empty" colSpan="8"><Loader /></td></tr>
                 )}
               </tbody>
             </table>

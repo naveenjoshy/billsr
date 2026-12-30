@@ -8,6 +8,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // Root.jsx registers the worker, so the customer page can skip it.
+      injectRegister: false,
       includeAssets: ['favicon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
       manifest: {
         name: 'Billsr',
@@ -34,7 +36,11 @@ export default defineConfig({
         ],
       },
       workbox: {
-        navigateFallbackDenylist: [/^\/api\//, /^\/socket\.io\//],
+        // The plugin only sets these itself when it also injects the registration.
+        skipWaiting: true,
+        clientsClaim: true,
+        // /customer always comes from the network, even where staff have installed the app.
+        navigateFallbackDenylist: [/^\/api\//, /^\/socket\.io\//, /^\/customer\/?(\?|$)/],
         runtimeCaching: [
           {
             urlPattern: /^\/api\//,

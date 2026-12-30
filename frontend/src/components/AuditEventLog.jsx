@@ -3,6 +3,7 @@ import { csvCell, downloadCsv } from '../utils/csv'
 import { getBankAuditEvents } from '../services/bankService'
 import './AuditEventLog.css'
 import { istDayEnd, istDayKey, istDayStart } from '../utils/dateFormat'
+import { Loader } from './Loader'
 
 const PRESETS = [
   { key: 'all', label: 'All Time' },
@@ -366,7 +367,7 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
         <div className="ael-body-list">
           {loading && (
             <div className="ael-state-empty">
-              <div className="am-spinner" /> Loading audit history…
+              <Loader />
             </div>
           )}
 

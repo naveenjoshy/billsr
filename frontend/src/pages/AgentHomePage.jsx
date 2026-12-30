@@ -46,6 +46,7 @@ import { normalizePhoneDigits, PHONE_DIGITS, PHONE_PREFIX } from '../utils/valid
 import PhoneInput from '../components/PhoneInput'
 import { buildTransactionEReceiptMessage } from '../components/messages/TransactionEReceiptTemplate'
 import { buildTransactionSmsMessage } from '../components/messages/TransactionSmsTemplate'
+import { Loader } from '../components/Loader'
 
 const formatTime = (dateStr) => {
   if (!dateStr) return '—'
@@ -1042,9 +1043,8 @@ export default function AgentHomePage({ user, onLoggedOut }) {
           )}
 
           {isLoading && !homeData ? (
-            <div className="agent-loading-state" role="status">
-              <div className="agent-spinner" />
-              <span>Connecting to database feed...</span>
+            <div className="agent-loading-state">
+              <Loader />
             </div>
           ) : (
             <>

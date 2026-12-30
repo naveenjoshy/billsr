@@ -16,6 +16,7 @@ import { toStoredPhone, validatePhone } from '../utils/validators'
 import { useToast } from '../context/ToastContext'
 import './BankAgentManagementPage.css'
 import { istDayKey } from '../utils/dateFormat'
+import { Loader } from '../components/Loader'
 
 const PAGE_SIZE = 5
 
@@ -645,7 +646,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                   {loading && !agents.length && (
                     <tr>
                       <td colSpan={6} className="am-empty-row">
-                        <div className="am-spinner" /> Loading field agents…
+                        <Loader />
                       </td>
                     </tr>
                   )}

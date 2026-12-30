@@ -7,6 +7,10 @@ export const authSchemas = {
     password: { type: 'string', required: true },
   }),
   refresh: requireEmptyBody,
+  enrolDevice: requireEmptyBody,
+  deviceLogin: requireStrictBody({
+    deviceToken: { type: 'string', required: true },
+  }),
   logout: requireEmptyBody,
   passwordResetVerify: requireStrictBody({
     email: { type: 'string', required: true },

@@ -13,6 +13,7 @@ import { money } from '../utils/money'
 import { formatDateDDMMYYYY, istDayKey } from '../utils/dateFormat'
 import '../App.css'
 import './CustomerPortalPage.css'
+import { Loader } from '../components/Loader'
 
 const RANGES = [
   ['today', 'Today'],
@@ -137,7 +138,7 @@ function Statement({ account, onExpired }) {
         )}
       </div>
 
-      {loading && <p role="status">Loading statement...</p>}
+      {loading && <Loader />}
       {!loading && result.error && <p role="alert" className="cp-error">{result.error}</p>}
       {data && (
         <>
@@ -211,7 +212,7 @@ export default function CustomerPortalPage() {
     signedOut()
   }
 
-  if (profile === null) return <main className="login-page"><p role="status">Loading...</p></main>
+  if (profile === null) return <main className="login-page"><Loader /></main>
   if (profile === false) {
     return (
       <>

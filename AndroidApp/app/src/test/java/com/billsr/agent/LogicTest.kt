@@ -1,0 +1,93 @@
+package com.billsr.agent
+
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.time.Instant
+
+class LogicTest {
+    @Test
+    fun moneyUsesIndianGrouping() {
+        assertEquals("₹12,34,567.50", money(1234567.5))
+        assertEquals("-₹1,000.00", money(-1000.0))
+        assertEquals("₹0.00", money(-0.001))
+        assertEquals("₹1,00,000", moneyShort(100000.0))
+        assertEquals("₹551", moneyShort(550.5))
+    }
+
+    @Test
+    fun qrAndValidators() {
+        val id = "0123456789abcdef01234567"
+        assertEquals(id, decodeCustomerQr("BILLSR:CUST:$id"))
+        assertEquals(id, decodeCustomerQr("{\"customerId\":\"$id\"}"))
+        assertNull(decodeCustomerQr("ACC-1042"))
+        assertEquals("9876543210", phoneDigits("+91 98765 43210"))
+        assertEquals(false, isStrongPassword("Password1"))
+        assertEquals(true, isStrongPassword("Passw0rd!"))
+    }
+
+    private fun home() = JSONObject(
+        """{"cashHold":{"held":100,"limit":1000},"today":{"collected":100,"payouts":0,"net":100},
+        "customers":[{"_id":"c1","balance":500,"enrolledSchemes":[{"schemeId":"s1","balance":500,"resetsMonthly":true}]}],
+        "todayTransactions":[]}""",
+    )
+
+    private fun item(id: String, amount: Int, type: String, at: String) = JSONObject(
+        """{"clientTxId":"$id","status":"pending","createdAt":"$at",
+        "payload":{"clientTxId":"$id","customerId":"c1","schemeId":"s1","amount":$amount,"type":"$type","mode":"C","transactTime":"$at"}}""",
+    )
+
+    @Test
+    fun queuedEntriesMoveBalancesAndCash() {
+        val now = Instant.parse("2026-12-30T06:00:00Z")
+        val out = applyOutbox(home(), listOf(item("a", 200, "D", now.toString()), item("b", 50, "W", now.toString())), now)
+        assertEquals(650.0, out.objs("customers")[0].d("balance"), 0.001)
+        assertEquals(250.0, out.obj("cashHold").d("held"), 0.001)
+        assertEquals(250.0, out.obj("today").d("net"), 0.001)
+        assertEquals(2, out.objs("todayTransactions").size)
+    }
+
+    @Test
+    fun lastMonthsEntryCountsForCashButNotThisMonthsBalance() {
+        val now = Instant.parse("2026-12-01T06:00:00Z")
+        val out = applyOutbox(home(), listOf(item("a", 200, "D", "2026-11-30T06:00:00Z")), now)
+        assertEquals(500.0, out.objs("customers")[0].d("balance"), 0.001)
+        assertEquals(300.0, out.obj("cashHold").d("held"), 0.001)
+        assertEquals(0.0, resetPastMonthBalances(home(), "2026-11-30T06:00:00Z", now).objs("customers")[0].d("balance"), 0.001)
+    }
+
+    private class MemoryOutbox(vararg ids: String) : Outbox {
+        val items = ids.map { JSONObject("""{"clientTxId":"$it","status":"pending","payload":{"clientTxId":"$it"}}""") }.toMutableList()
+        override fun pending(userKey: String) = items.filter { it.s("status") == "pending" }
+        override fun remove(clientTxId: String) { items.removeAll { it.s("clientTxId") == clientTxId } }
+        override fun fail(clientTxId: String, message: String) { items.first { it.s("clientTxId") == clientTxId }.put("status", "failed") }
+    }
+
+    @Test
+    fun syncKeepsEntriesOnNetworkTroubleAndMarksRefusals() = runBlocking {
+        val outbox = MemoryOutbox("ok", "refused", "offline", "later")
+        val sent = mutableListOf<String>()
+        val result = syncOutbox(outbox, "u") { payload ->
+            sent.add(payload.s("clientTxId"))
+            when (payload.s("clientTxId")) {
+                "refused" -> throw ApiError(400, "No")
+                "offline" -> throw ApiError(0, "Server unreachable")
+            }
+        }
+        assertEquals(listOf("ok", "refused", "offline"), sent)
+        assertEquals(1, result.synced)
+        assertEquals(1, result.failed)
+        assertEquals(2, result.remaining)
+        assertEquals(listOf("refused", "offline", "later"), outbox.items.map { it.s("clientTxId") })
+    }
+
+    @Test
+    fun expiredSignInKeepsEveryEntry() = runBlocking {
+        val outbox = MemoryOutbox("a", "b")
+        val result = syncOutbox(outbox, "u") { throw ApiError(401, "Unauthorized") }
+        assertEquals(true, result.authRequired)
+        assertEquals(2, outbox.pending("u").size)
+    }
+}

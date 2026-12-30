@@ -24,6 +24,7 @@ import { LOGIN_EXPIRED_EVENT } from './services/apiClient'
 import { connectSocket, disconnectSocket, signOutIdle, IDLE_LOGOUT_EVENT } from './services/socketClient'
 import { useSocketEvent } from './hooks/useSocketEvent'
 import './App.css'
+import { Loader } from './components/Loader'
 
 function App() {
   const dispatch = useDispatch()
@@ -106,7 +107,7 @@ function App() {
   if (isCheckingSession) {
     return (
       <main className="login-page">
-        <p role="status">Checking session...</p>
+        <Loader />
       </main>
     )
   }

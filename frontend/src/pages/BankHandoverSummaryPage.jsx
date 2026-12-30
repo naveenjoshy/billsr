@@ -7,6 +7,7 @@ import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import { useToast } from '../context/ToastContext'
 import { TRANSACTION_CHANGE_EVENTS, useSocketEvent } from '../hooks/useSocketEvent'
 import { getBankDashboard, verifyBankHandover } from '../services/bankService'
+import { Loader } from '../components/Loader'
 
 function formatDateTime(value) {
   return formatDateTimeDDMMYYYY(value)
@@ -315,7 +316,7 @@ export default function BankHandoverSummaryPage({ user, onNavigate, onUserUpdate
                 )}
                 {loading && filtered.length === 0 && (
                   <tr>
-                    <td className="bank-empty" colSpan="8">Loading handover summary…</td>
+                    <td className="bank-empty" colSpan="8"><Loader /></td>
                   </tr>
                 )}
               </tbody>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getAgentCustomers, reallocateCustomers } from '../services/bankService'
 import './ReallocateCustomers.css'
+import { Loader } from './Loader'
 
 export default function ReallocateCustomers({
   sourceAgent,
@@ -261,7 +262,7 @@ export default function ReallocateCustomers({
 
               <div className="vendor-checkbox-list">
                 {loadingCustomers ? (
-                  <div className="vendor-list-loading">Loading vendors…</div>
+                  <div className="vendor-list-loading"><Loader /></div>
                 ) : filteredCustomers.length === 0 ? (
                   <div className="vendor-list-empty">
                     {search ? 'No vendors match your search' : 'No vendors found'}

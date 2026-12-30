@@ -25,6 +25,7 @@ import txCollectPrintIcon from '../assets/agent/tx-collect-print.svg'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
 import { money, moneyShort } from '../utils/money'
+import { Loader } from '../components/Loader'
 
 const isCustomerApproved = (cust) =>
   Boolean(cust && cust.isApproved !== false && cust.status !== 'P')
@@ -544,9 +545,8 @@ export default function AgentTransactionPage({
           )}
 
           {isLoading ? (
-            <div className="agent-tx-loading" role="status">
-              <div className="agent-tx-spinner" />
-              <span>Connecting to live ledger &amp; schemes...</span>
+            <div className="agent-tx-loading">
+              <Loader />
             </div>
           ) : (
             <>

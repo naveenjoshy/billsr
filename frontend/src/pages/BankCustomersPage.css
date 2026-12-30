@@ -765,19 +765,6 @@
   margin: 0 0 12px;
 }
 
-.bcp-spinner {
-  width: 28px;
-  height: 28px;
-  border: 3px solid #e2e8f0;
-  border-top-color: #0f172a;
-  border-radius: 50%;
-  animation: bcpSpin 0.8s linear infinite;
-}
-
-@keyframes bcpSpin {
-  to { transform: rotate(360deg); }
-}
-
 /* ========================================================================= */
 /* MODAL STYLES                                                              */
 /* ========================================================================= */

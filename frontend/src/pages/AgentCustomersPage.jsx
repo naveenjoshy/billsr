@@ -29,6 +29,7 @@ import txShareWhatsappIcon from '../assets/agent/tx-share-whatsapp.svg'
 import succPrinterIcon from '../assets/agent/succ-printer.svg'
 import { money } from '../utils/money'
 import { istDayKey } from '../utils/dateFormat'
+import { Loader } from '../components/Loader'
 
 export default function AgentCustomersPage({
   user,
@@ -432,8 +433,7 @@ export default function AgentCustomersPage({
 
           {isLoading ? (
             <div className="agent-customers-loading">
-              <div className="agent-customers-spinner" />
-              <span>Loading customer portfolio...</span>
+              <Loader />
             </div>
           ) : filteredCustomers.length === 0 ? (
             <div className="agent-customers-empty">
@@ -853,8 +853,7 @@ export default function AgentCustomersPage({
               <div className="report-modal-body">
                 {isLoadingReport ? (
                   <div className="report-loading">
-                    <div className="agent-customers-spinner" />
-                    <span>Generating statement...</span>
+                    <Loader />
                   </div>
                 ) : !reportData ? (
                   <div className="report-loading">

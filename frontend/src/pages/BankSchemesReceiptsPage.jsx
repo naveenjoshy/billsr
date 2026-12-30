@@ -10,6 +10,7 @@ import {
   updateBankScheme,
 } from '../services/bankService'
 import './BankSchemesReceiptsPage.css'
+import { Loader } from '../components/Loader'
 
 const DEFAULT_THERMAL_FIELDS = [
   { field_name: 'Bank Header & Branch', data_type: 'string', is_mandatory: true, print_order: 1 },
@@ -337,7 +338,7 @@ export default function BankSchemesReceiptsPage({ user, onUserUpdated, onLoggedO
           </div>
 
           {loading ? (
-            <div className="schemes-empty">Loading financial schemes from database...</div>
+            <div className="schemes-empty"><Loader /></div>
           ) : error ? (
             <div className="schemes-empty" style={{ color: '#ef4444' }}>
               {error}

@@ -6,6 +6,7 @@ import { usePersistedRouteId } from '../hooks/usePersistedRouteId'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
 import './AgentCollectionRoutePage.css'
+import { Loader } from '../components/Loader'
 
 export default function AgentCollectionRoutePage({
   user,
@@ -113,7 +114,7 @@ export default function AgentCollectionRoutePage({
 
         <main className="route-main">
           {isLoading ? (
-            <p className="route-status" role="status">Loading routes...</p>
+            <Loader />
           ) : (
             <>
               <section className="route-card">

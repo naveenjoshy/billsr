@@ -15,6 +15,7 @@ import iconPrintPass from '../assets/onboard/9c3d3.svg'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
 import CustomerQrPassCard from '../components/CustomerQrPassCard'
+import { Loader } from '../components/Loader'
 
 export default function AgentCustomerOnboardingPage({
   user,
@@ -500,7 +501,7 @@ export default function AgentCustomerOnboardingPage({
                 </div>
 
                 {schemesLoading ? (
-                  <div className="onboard-schemes-empty">Loading available schemes...</div>
+                  <div className="onboard-schemes-empty"><Loader /></div>
                 ) : schemesError ? (
                   <div className="onboard-schemes-empty is-error">
                     <span>{schemesError}</span>

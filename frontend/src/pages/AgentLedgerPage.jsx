@@ -13,6 +13,7 @@ import ThermalLedgerSlip from '../components/ThermalLedgerSlip'
 import { formatDateDDMMYYYY } from '../utils/dateFormat'
 import { money } from '../utils/money'
 import { istDayKey, istDayStart } from '../utils/dateFormat'
+import { Loader } from '../components/Loader'
 
 const formatTimeOnly = (d) => {
   if (!d) return '--:--'
@@ -364,9 +365,8 @@ export default function AgentLedgerPage({
             </div>
 
             {isLoading ? (
-              <div className="agent-loading-state" role="status">
-                <div className="agent-spinner" />
-                <span>Loading daily transactions...</span>
+              <div className="agent-loading-state">
+                <Loader />
               </div>
             ) : transactions.length === 0 ? (
               <div className="agent-ledger-empty-state">

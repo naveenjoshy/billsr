@@ -17,6 +17,7 @@ import {
   rejectBankCancellation,
 } from '../services/bankService'
 import './BankTransactionLedgerPage.css'
+import { Loader } from '../components/Loader'
 
 const formatDate = (isoString) => {
   if (!isoString) return '—'
@@ -987,8 +988,7 @@ export default function BankTransactionLedgerPage({
                 {loading ? (
                   <tr>
                     <td colSpan={8} className="table-loading-cell">
-                      <div className="table-spinner" />
-                      Loading transactions…
+                      <Loader />
                     </td>
                   </tr>
                 ) : error ? (

@@ -27,6 +27,7 @@ import LocationEditField from '../components/LocationEditField'
 import { buildBankCustomerStatementMessage } from '../components/messages/BankCustomerStatementMessageTemplate'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
 import './BankCustomersPage.css'
+import { Loader } from '../components/Loader'
 
 const STATUS_FILTERS = [
   { key: 'all', label: 'All Customers' },
@@ -832,8 +833,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
         <div className="bcp-table-card">
           {isLoading ? (
             <div className="bcp-loading-state">
-              <div className="bcp-spinner" />
-              <span>Loading customer portfolio...</span>
+              <Loader />
             </div>
           ) : customers.length === 0 ? (
             <div className="bcp-empty-state">
@@ -1885,8 +1885,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
             <div className="bcp-report-body">
               {isLoadingReport ? (
                 <div className="bcp-loading-state">
-                  <div className="bcp-spinner" />
-                  <span>Compiling ledger statement...</span>
+                  <Loader />
                 </div>
               ) : !reportData ? (
                 <div className="bcp-empty-state">

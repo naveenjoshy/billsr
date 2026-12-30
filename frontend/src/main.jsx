@@ -6,13 +6,14 @@ import Root from './Root.jsx'
 import { store } from './store'
 import { ThemeProvider } from './context/ThemeContext'
 import { ToastProvider } from './context/ToastContext'
+import { Loader } from './components/Loader'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <Provider store={store}>
       <ThemeProvider>
         <ToastProvider>
-          <Suspense fallback={<p role="status">Loading...</p>}>
+          <Suspense fallback={<Loader />}>
             <Root />
           </Suspense>
         </ToastProvider>

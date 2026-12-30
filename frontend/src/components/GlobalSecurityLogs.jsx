@@ -14,6 +14,7 @@ import securityIcon from '../assets/super-admin/nav-security.svg'
 import searchIcon from '../assets/super-admin/search.svg'
 import calendarIcon from '../assets/super-admin/authority-calendar.svg'
 import { istDayKey } from '../utils/dateFormat'
+import { Loader } from './Loader'
 
 const PAGE_SIZE = 50
 
@@ -560,8 +561,7 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
 
         {isLoading ? (
           <div className="gsl-loading-state">
-            <div className="gsl-spinner" />
-            <p>Querying cryptographic audit logs across tenant banks...</p>
+            <Loader />
           </div>
         ) : logs.length === 0 ? (
           <div className="gsl-empty-state">

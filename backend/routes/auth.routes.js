@@ -2,6 +2,9 @@ import { Router } from 'express'
 import rateLimit from 'express-rate-limit'
 import {
   checkUserIdAvailability,
+  deviceLogin,
+  enrolDevice,
+  removeDevice,
   login,
   logout,
   me,
@@ -35,6 +38,9 @@ export const loginLimiter = rateLimit({
 
 router.get('/check-userid', requireAuth, requireRole('Superadmin', 'Bank'), checkUserIdAvailability)
 router.post('/login', loginLimiter, authSchemas.login, login)
+router.post('/device', requireAuth, requireRole('Agent'), authSchemas.enrolDevice, enrolDevice)
+router.delete('/device', requireAuth, requireRole('Agent'), removeDevice)
+router.post('/device/login', loginLimiter, authSchemas.deviceLogin, deviceLogin)
 router.post('/refresh', authSchemas.refresh, refreshToken)
 router.post('/password-reset/send-otp', passwordResetLimiter, authSchemas.passwordResetVerify, ...passwordResetAccountLimiters, sendPasswordResetOtp)
 router.post('/password-reset', passwordResetLimiter, authSchemas.passwordReset, resetPassword)
