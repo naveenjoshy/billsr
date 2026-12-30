@@ -1,6 +1,6 @@
 # Module List: Billsr Daily Collection Management System
 
-This list describes the modules each user type can use, based on the current frontend screens and backend endpoints. Endpoints are in [openapi.json](../backend/docs/openapi.json). Screens are in `frontend/src/pages/` and `frontend/src/components/`.
+This list describes the modules each user type can use, based on the current web screens, Android app, and backend endpoints. Endpoints are in [openapi.json](../backend/docs/openapi.json). Web screens are in `frontend/src/pages/` and `frontend/src/components/`; the native Android agent app is in `AndroidApp/`.
 
 ## Overview
 
@@ -8,12 +8,12 @@ This list describes the modules each user type can use, based on the current fro
 | :--- | :--- | :--- | :--- |
 | Super Admin (platform developer) | `Superadmin` | Email or user ID and password | `SuperAdminHomePage` |
 | Bank Admin | `Bank` | Email or user ID and password | `BankHomePage` and the bank pages below |
-| Collection Agent | `Agent` | Email or user ID and password | `AgentHomePage` and its tabs |
-| Customer | none | Not a system user. Customers are records managed by agents and bank admins. | None |
+| Collection Agent | `Agent` | Email or user ID and password, or biometric fingerprint on an approved Android phone | `AndroidApp` (`Home`, `Customers`, `Transact`, `RoutesLedger`, `Handover`, `Onboard`, `Profile`); web `AgentHomePage` |
+| Customer | None (`Customer` record) | Email + 6-digit OTP at `/customer` | `CustomerPortalPage` |
 
-**Shared modules** (all user types) are listed in Section 4.
+**Shared modules** (staff roles) are listed in Section 5.
 
-**Customers are not users.** The system has no customer login or customer portal. Customers appear as records in the agent and bank modules, and receive receipts and statements through messages and printouts.
+**Customers do not have staff `User` accounts.** Once a customer's email is OTP-verified and their enrollment is approved by the bank, they can sign in to the Customer Portal (`/customer`) to view their accounts and statements.
 
 ---
 
@@ -29,9 +29,10 @@ The Super Admin is the platform developer. The role has global scope across all 
 * Onboard a new bank: name, address, phone, CEO, designation, licence expiry, initial account status, grace period end, and the Bank Admin login (user ID, email, temporary password).
 * View each bank's agent count, licence expiry, days left, and compliance status.
 * Extend a bank's licence by days or to a custom date. A justification is required.
+* Send a licence renewal reminder email to a bank.
 * Suspend or reactivate a bank. A justification is required.
 
-**Endpoints:** `GET /api/admin/banks`, `POST /api/admin/banks`, `POST /api/admin/banks/:id/extend`, `POST /api/admin/banks/:id/suspension`.
+**Endpoints:** `GET /api/admin/banks`, `POST /api/admin/banks`, `POST /api/admin/banks/:id/extend`, `POST /api/admin/banks/:id/renewal-reminder`, `POST /api/admin/banks/:id/suspension`.
 
 **Access rule:** a suspended bank, or an expired licence with no current grace period, blocks the bank and its agents.
 
@@ -47,6 +48,16 @@ The Super Admin is the platform developer. The role has global scope across all 
 * Review previous and new values for each change, with the user who made it.
 
 **Endpoints:** `GET /api/admin/audit-logs`.
+
+### SA-4. Record Status
+**Purpose:** inspect and override the status of individual records across banks (including inactive or cancelled ones).
+**Screen:** Super Admin home, "Records" view (`#records`). Uses `AdminRecordStatus` component.
+**Features:**
+* Search and list up to 100 recent records by kind: receipts (`A`, `P`, `C`), customers (`A`, `I`), agents (`Active`, `Suspended`), and handovers (`Verified`, `Pending`).
+* Filter by status and date range.
+* Update a record's status directly (e.g., activate/deactivate, verify/unverify, or change receipt status).
+
+**Endpoints:** `GET /api/admin/records`, `PATCH /api/admin/records/:kind/:id/status`.
 
 ---
 
@@ -76,10 +87,11 @@ The Bank Admin manages one bank. Every screen is limited to that bank's records.
 * Change an agent's cash-holding limit and holding days, with a reason logged in the audit trail.
 * Approve or reject an agent's profile change request.
 * Suspend or reactivate an agent. A reason is required.
+* Approve, reject, or remove an agent's registered Android phone using its device code.
 * View an agent's customers.
 * Reallocate all or selected customers from one agent to another.
 
-**Endpoints:** `GET /api/bank/agents`, `POST /api/bank/agents`, `PUT /api/bank/agents/:id`, `PUT /api/bank/agents/:id/limit`, `POST /api/bank/agents/:id/approve-update`, `POST /api/bank/agents/:id/reject-update`, `PUT /api/bank/agents/:id/status`, `POST /api/bank/agents/:id/suspension`, `GET /api/bank/agents/:id/customers`, `POST /api/bank/agents/reallocate-customers`, `POST /api/uploads`.
+**Endpoints:** `GET /api/bank/agents`, `POST /api/bank/agents`, `PUT /api/bank/agents/:id`, `PUT /api/bank/agents/:id/limit`, `POST /api/bank/agents/:id/approve-update`, `POST /api/bank/agents/:id/reject-update`, `PUT /api/bank/agents/:id/status`, `POST /api/bank/agents/:id/suspension`, `POST /api/bank/agents/:id/device`, `GET /api/bank/agents/:id/customers`, `POST /api/bank/agents/reallocate-customers`, `POST /api/uploads`.
 
 ### BA-3. Customer Management
 **Purpose:** approve, maintain, and control customer records.
@@ -151,7 +163,7 @@ The Bank Admin manages one bank. Every screen is limited to that bank's records.
 
 ## 3. Collection Agent Modules
 
-The agent works in the field, mainly on a phone-sized screen. Each module is a tab in `AgentHomePage` or a page it opens. Only the agent's own customers, routes, and transactions are visible.
+The agent works in the field using the native Android app (`AndroidApp/`, Kotlin + Jetpack Compose); agents sign in only from a bank-approved Android phone, and the website refuses agent sign-in. Web agent screens also exist in `frontend/src/pages/Agent*.jsx`. Only the agent's own customers, routes, and transactions are visible.
 
 ### AG-1. Home
 **Purpose:** start-of-day and at-a-glance status.
@@ -222,18 +234,42 @@ The agent works in the field, mainly on a phone-sized screen. Each module is a t
 
 ### AG-7. Profile Updates
 **Purpose:** change the agent's own details.
-**Screen:** profile edit in the agent app (shared `updateProfile` flow, see SH-4).
+**Screen:** profile edit in the Android app (`Profile.kt`) and web (`updateProfile` flow, see SH-4).
 **Features:** changes to name, email, phone, address, ID type, and ID number go to the bank for approval.
 **Endpoints:** `PATCH /api/auth/profile`. Bank approval is in BA-2.
 
+### AG-8. Device Approval, Biometric Sign-In & Offline Mode
+**Purpose:** secure field sign-in and uninterrupted collections without network connectivity.
+**Screens:** `Auth.kt`, `BiometricLogin.kt`, `Store.kt` in `AndroidApp/` (plus `offlineCollections.js` in `frontend/src/utils/`).
+**Features:**
+* **Phone approval:** first sign-in generates a device code that the Bank Admin must approve in BA-2 before the agent can use the app.
+* **Biometric sign-in:** after a password login, the agent can enrol the phone for fingerprint sign-in; the server issues a device token stored encrypted via Android Keystore (expires after 30 days of inactivity, password change, or suspension).
+* **Offline collection queue:** collections recorded without network connectivity are saved locally on the phone and uploaded in order when connectivity returns, using `clientTransactionId` to prevent duplicates.
+
+**Endpoints:** `POST /api/auth/device`, `DELETE /api/auth/device`, `POST /api/auth/device/login`.
+
 ---
 
-## 4. Shared Modules (all user types)
+## 4. Customer Portal
+
+### CU-1. Customer Portal
+**Purpose:** allow approved customers with a verified email to view their accounts and statements.
+**Screen:** `CustomerPortalPage` (`/customer`).
+**Features:**
+* Sign in with email and a 6-digit OTP (subject to per-email hourly code limits and daily login limits).
+* View all approved customer accounts linked to that email across banks, including agent contact details and enrolled scheme balances.
+* View and filter transaction statements by preset range (`today`, `week`, `month`, `financialYear`) or `custom` date range.
+
+**Endpoints:** `POST /api/customer/otp/send`, `POST /api/customer/otp/verify`, `POST /api/customer/logout`, `GET /api/customer/me`, `GET /api/customer/accounts/:id/statement`.
+
+---
+
+## 5. Shared Modules (staff roles)
 
 ### SH-1. Sign-In
-**Screen:** `LoginPage` (shared login for all roles).
-**Features:** sign in with email or user ID and password. Routes to the role's home screen. Shows a message after too many failed attempts.
-**Endpoints:** `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `GET /api/auth/me`.
+**Screen:** `LoginPage` (web for Super Admin and Bank Admin) and `Auth.kt` (Android app for Agents).
+**Features:** sign in with email or user ID and password (or biometric device token for agents). Routes to the role's home screen. Shows a message after too many failed attempts.
+**Endpoints:** `POST /api/auth/login`, `POST /api/auth/device/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `GET /api/auth/me`.
 
 ### SH-2. First Login and Password Change
 **Features:** a new user with a temporary password must set their own before using the app. Password rules: 8 to 72 bytes plus strength checks.
@@ -257,44 +293,46 @@ The agent works in the field, mainly on a phone-sized screen. Each module is a t
 **Endpoints:** `POST /api/uploads`.
 
 ### SH-7. Printing and Messages
-**Features:** thermal and A4/A3 printouts for receipts, ledgers, statements, handover reports, and QR pass cards. SMS and e-receipt message text is built for sharing. Bluetooth printing from a native app is not built (see the TRD, Section 7).
+**Features:** thermal and A4/A3 printouts for receipts, ledgers, statements, handover reports, and QR pass cards, plus Android system print dialog support in `AndroidApp`. SMS, WhatsApp, and e-receipt message text is built for sharing (including the Customer Portal link). Direct Bluetooth thermal printing from the native app is not built (see the TRD, Section 7).
 
 ---
 
-## 5. Module-to-Role Access Matrix
+## 6. Module-to-Role Access Matrix
 
-| Module                                    | Super Admin   | Bank Admin    | Agent |
-| SA-1 Bank Management                      | Yes           | No            | No |
-| SA-2 Cross-bank directory                 | Yes           | No            | No |
-| SA-3 Security and Audit Logs              | Yes           | No            | No |
-| BA-1 Dashboard                            | No            | Yes           | No |
-| BA-2 Agent Management                     | No            | Yes           | No |
-| BA-3 Customer Management                  | No            | Yes           | No |
-| BA-4 Transactions and Ledger              | No            | Yes           | No |
-| BA-5 Cash Handovers                       | No            | Yes           | No |
-| BA-6 Schemes and Receipts                 | No            | Yes           | No |
-| BA-7 Audit Events                         | No            | Yes           | No |
-| BA-8 Reports and Statements               | No            | Yes           | No |
-| AG-1 Home                                 | No            | No            | Yes |
-| AG-2 Customers                            | No            | No            | Yes |
-| AG-3 Customer Onboarding                  | No            | No            | Yes |
-| AG-4 Transactions                         | No            | No            | Yes |
-| AG-5 Routes                               | No            | No            | Yes |
-| AG-6 Ledger and Handover                  | No            | No            | Yes |
-| AG-7 Profile Updates                      | No            | No            | Yes |
-| SH-1 to SH-7 Shared                       | Yes           | Yes           | Yes |
+| Module                                    | Super Admin   | Bank Admin    | Agent | Customer |
+| :--- | :--- | :--- | :--- | :--- |
+| SA-1 Bank Management                      | Yes           | No            | No    | No |
+| SA-2 Cross-bank directory                 | Yes           | No            | No    | No |
+| SA-3 Security and Audit Logs              | Yes           | No            | No    | No |
+| SA-4 Record Status                        | Yes           | No            | No    | No |
+| BA-1 Dashboard                            | No            | Yes           | No    | No |
+| BA-2 Agent Management                     | No            | Yes           | No    | No |
+| BA-3 Customer Management                  | No            | Yes           | No    | No |
+| BA-4 Transactions and Ledger              | No            | Yes           | No    | No |
+| BA-5 Cash Handovers                       | No            | Yes           | No    | No |
+| BA-6 Schemes and Receipts                 | No            | Yes           | No    | No |
+| BA-7 Audit Events                         | No            | Yes           | No    | No |
+| BA-8 Reports and Statements               | No            | Yes           | No    | No |
+| AG-1 Home                                 | No            | No            | Yes   | No |
+| AG-2 Customers                            | No            | No            | Yes   | No |
+| AG-3 Customer Onboarding                  | No            | No            | Yes   | No |
+| AG-4 Transactions                         | No            | No            | Yes   | No |
+| AG-5 Routes                               | No            | No            | Yes   | No |
+| AG-6 Ledger and Handover                  | No            | No            | Yes   | No |
+| AG-7 Profile Updates                      | No            | No            | Yes   | No |
+| AG-8 Device, Biometric & Offline          | No            | No            | Yes   | No |
+| CU-1 Customer Portal                      | No            | No            | No    | Yes |
+| SH-1 to SH-7 Shared                       | Yes           | Yes           | Yes   | No |
 
 Note: `GET /api/auth/check-userid` is limited to Super Admin and Bank Admin roles. It checks whether a user ID is free.
 
 ---
 
-## 6. Modules Not Yet Built
+## 7. Modules Not Yet Built
 
 | Item | Where it is referenced | Status |
 | :--- | :--- | :--- |
 | Compliance & Params | Bank navigation, Governance group | Placeholder, no screen or endpoint |
 | Settings & License | Bank navigation, Governance group | Placeholder, no screen or endpoint |
-| Automatic licence enforcement and renewal reminders | PRD 3.2, TRD 10 | Not implemented |
-| Bluetooth printing from a native app | PRD 3.9, TRD 7 | Not implemented |
-| Offline agent mode | PRD 2 (Module 3) | Not implemented |
-| Customer portal | README (Customer role) | Not implemented; customers are not system users |
+| Automatic licence enforcement and scheduled renewal reminders | PRD 3.2, TRD 10 | Not implemented (manual renewal reminder email is implemented in SA-1) |
+| Direct Bluetooth thermal printing from the native app | PRD 3.9, TRD 7 | Not implemented (Android print dialog is supported) |
