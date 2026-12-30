@@ -5,7 +5,7 @@ import {
   getAgentCustomers,
   getGlobalAuditLogs,
 } from '../services/adminService'
-import { csvCell } from '../utils/csv'
+import { csvCell, downloadCsv } from '../utils/csv'
 import BankPagination from './BankPagination'
 
 import './GlobalSecurityLogs.css'
@@ -269,16 +269,7 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
       csvCell(log.id),
     ])
 
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n')
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.setAttribute('href', url)
-    link.setAttribute('download', `global_security_audit_logs_${istDayKey()}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    URL.revokeObjectURL(url)
+    downloadCsv(`global_security_audit_logs_${istDayKey()}.csv`, [headers.join(','), ...rows.map((r) => r.join(','))])
   }
 
   // Print Report

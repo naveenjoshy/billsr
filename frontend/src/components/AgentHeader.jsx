@@ -9,6 +9,7 @@ import {
   describeFailedEntries,
   OUTBOX_UPDATED_EVENT,
   removeOfflineTransaction,
+  retryFailedTransactions,
   syncOfflineTransactions,
 } from '../utils/offlineCollections'
 import './AgentHeader.css'
@@ -88,6 +89,11 @@ export default function AgentHeader({
     },
     [userKey, refreshOutboxCounts, toast],
   )
+
+  const handleRetryFailed = async () => {
+    await retryFailedTransactions(userKey)
+    await handleSync(false)
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -171,6 +177,11 @@ export default function AgentHeader({
                 : pendingCount > 0
                   ? `Sync (${pendingCount})`
                   : `${failedCount} Failed`}
+            </button>
+          )}
+          {failedCount > 0 && (
+            <button type="button" className="agent-sync-pill" disabled={isSyncing || !isOnline} onClick={handleRetryFailed}>
+              Retry
             </button>
           )}
           {rightAction}

@@ -11,6 +11,7 @@ import { User } from '../models/User.js'
 import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl } from '../utils/s3.js'
 import { DAY_MS, effectiveStatus, num, sumBy } from './bank.common.js'
+import { latestBalances } from '../utils/latestBalances.js'
 import { enrolledSchemeView } from '../utils/enrolment.js'
 import { toRouteView } from './agent.route.controller.js'
 import { istDayBounds, istDayKey, istDayStart } from '../utils/istDay.js'
@@ -250,25 +251,7 @@ export async function getAgentHome(req, res) {
   const customerIds = assignedCustomers.map((c) => c._id)
   const [customerSchemes, latestTxs, custSchemeMonthMap] = await Promise.all([
     CustomerScheme.find({ customer_id: { $in: customerIds } }).populate('scheme_id').lean(),
-    customerIds.length > 0
-      ? Transaction.aggregate([
-          {
-            $match: {
-              customer_id: { $in: customerIds },
-              transaction_status: { $ne: 'C' },
-              'balance_snapshot.new_balance': { $ne: null },
-            },
-          },
-          { $sort: { customer_id: 1, scheme_id: 1, collect_date: -1, _id: -1 } },
-          {
-            $group: {
-              _id: { customer_id: '$customer_id', scheme_id: '$scheme_id' },
-              new_balance: { $first: '$balance_snapshot.new_balance' },
-              last_date: { $first: '$collect_date' },
-            },
-          },
-        ]).allowDiskUse(true)
-      : Promise.resolve([]),
+    latestBalances(customerIds),
     monthCollectionsByScheme(customerIds),
   ])
 

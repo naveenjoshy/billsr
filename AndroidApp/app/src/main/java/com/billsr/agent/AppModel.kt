@@ -145,8 +145,14 @@ class AppModel private constructor(val context: Context) {
         offlineSince = savedAt
     }
 
+    // An unreadable queue is not an empty one: the handover must not go ahead.
+    var outboxUnreadable = false
+        private set
+
     fun refreshOutbox() {
+        outboxUnreadable = false
         outbox = runCatching { store.all(userKey) }.getOrElse {
+            outboxUnreadable = true
             homeError = "The saved collections on this phone could not be read. Do not clear the app; contact your bank."
             emptyList()
         }
@@ -244,6 +250,12 @@ class AppModel private constructor(val context: Context) {
         val row = applyOutbox(shown, queued, now).objs("todayTransactions").first { it.s("_id") == "offline-" + payload.s("clientTxId") }
         row to warning
     }.also { entryIds.saved(payload) }
+
+    suspend fun retryFailed() {
+        store.retryFailed(userKey)
+        refreshOutbox()
+        sync(announce = true)
+    }
 
     suspend fun discardFailed() {
         failedItems.forEach { store.remove(it.s("clientTxId")) }

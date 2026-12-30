@@ -29,6 +29,9 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
   const [endDate, setEndDate] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
   const [searchTerm, setSearchTerm] = useState('')
+  // Set while the server holds older events than those shown: the dates asked for and where to carry on.
+  const [older, setOlder] = useState(null)
+  const [loadingOlder, setLoadingOlder] = useState(false)
 
   // Escape key listener
   useEffect(() => {
@@ -55,6 +58,7 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true)
     setLoadFailed(false)
+    setOlder(null)
 
     // The chosen dates go to the server: it returns only the newest 100, so filtering here alone would miss older days.
     const daysBack = { today: 0, '7days': 7, '30days': 30 }[datePreset]
@@ -66,6 +70,7 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
         // With dates chosen, an empty answer is a real answer.
         if (active && res?.events && (res.events.length > 0 || fromDay || toDay)) {
           setEvents(res.events)
+          if (res.hasMore) setOlder({ startDate: fromDay, endDate: toDay, before: res.oldest })
         } else if (active && initialEvents.length > 0) {
           setEvents(initialEvents)
         }
@@ -84,6 +89,19 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
       active = false
     }
   }, [isOpen, initialEvents, datePreset, startDate, endDate])
+
+  const handleLoadOlder = async () => {
+    setLoadingOlder(true)
+    try {
+      const res = await getBankAuditEvents(older)
+      setEvents((shown) => [...shown, ...res.events.filter((e) => !shown.some((s) => s.id === e.id))])
+      setOlder(res.hasMore ? { ...older, before: res.oldest } : null)
+    } catch {
+      setLoadFailed(true)
+    } finally {
+      setLoadingOlder(false)
+    }
+  }
 
   // Filter events by date range, type, and search term
   const filteredEvents = useMemo(() => {
@@ -333,9 +351,14 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
             {datePreset !== 'all' && (
               <span className="ael-active-filter-tag"> • Filtered by date</span>
             )}
-            {events.length >= 100 && ' • Only the newest 100 are loaded. Choose dates to see older ones.'}
+            {older && ' • Older events are not loaded yet, so filters and export leave them out.'}
           </span>
           <div className="ael-meta-actions">
+            {older && (
+              <button type="button" className="ael-btn-reset-filters" onClick={handleLoadOlder} disabled={loadingOlder}>
+                {loadingOlder ? 'Loading…' : 'Load older'}
+              </button>
+            )}
             {(datePreset !== 'all' || typeFilter !== 'all' || searchTerm) && (
               <button
                 type="button"

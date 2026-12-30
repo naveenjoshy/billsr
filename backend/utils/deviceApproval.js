@@ -2,6 +2,7 @@ import crypto from 'crypto'
 import { HTTP_STATUS } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
+import { emitToBank } from '../realtime/socket.js'
 
 // What the agent and the bank admin both see, so the admin can tell which phone they are approving.
 export const deviceCode = (hash) => hash.slice(0, 16).toUpperCase()
@@ -28,6 +29,7 @@ export async function deviceRefusal(req, userId) {
       changed_field: 'device_request',
       updated_by: userId,
     })
+    emitToBank(agent.bank_id, 'agent:device_requested', { agentId: String(agent._id), deviceName: name })
   }
   return refuse(`This phone is waiting for your bank's approval. Device code: ${deviceCode(hash)}`, 'DEVICE_NOT_APPROVED')
 }

@@ -99,13 +99,16 @@ fun HandoverScreen(app: AppModel) {
             scope.launch {
                 try {
                     // Queued collections are part of the cash being handed over, so they must reach the server first.
-                    app.sync()
+                    app.refreshOutbox()
+                    if (!app.outboxUnreadable) app.sync()
                     val pending = app.pendingCount
                     val failed = app.failedItems.size
-                    if (pending > 0) {
+                    if (app.outboxUnreadable) {
+                        context.toast("The saved collections on this phone could not be read, so the handover cannot be confirmed.")
+                    } else if (pending > 0) {
                         context.toast("$pending offline collection(s) are not uploaded yet. Wait for the upload, then confirm.")
                     } else if (failed > 0) {
-                        context.toast("$failed offline collection(s) failed to upload. Discard them from the header, then confirm.")
+                        context.toast("$failed offline collection(s) failed to upload. Retry or discard them from the header, then confirm.")
                     } else {
                         // Printed from what the server saved: the upload above can change the totals on screen.
                         val fresh = app.api.get("/api/agent/handover/summary?fromDate=$from&toDate=$to")

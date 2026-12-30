@@ -123,6 +123,14 @@ export default function BankShell({
     { debounceMs: 300 },
   )
 
+  useSocketEvent('agent:device_requested', ({ deviceName }) => {
+    toast.info(`An agent's phone (${deviceName}) is waiting for approval in Agent Management.`, 'Phone Approval')
+  })
+
+  useSocketEvent('transaction:offline_refused', () => {
+    toast.warning("An agent's offline collection was refused. See the Audit & Event Log in Agent Management.", 'Collection Not Recorded', 8000)
+  })
+
   useSocketEvent('handover:submitted', () => {
     toast.info('An agent has submitted a new cash handover for verification.', 'New Handover')
   })

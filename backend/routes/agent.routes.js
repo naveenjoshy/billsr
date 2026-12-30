@@ -10,6 +10,7 @@ import { createAgentRoute, setAgentRouteCustomers } from '../controllers/agent.r
 import { requestTransactionCancellation, withdrawCancellationRequest } from '../controllers/agent.cancellation.controller.js'
 import { getHandoverSummary, confirmHandover } from '../controllers/agent.handover.controller.js'
 import { requireAuth, requireRole } from '../middleware/auth.js'
+import { recordRefusedOffline } from '../utils/refusedOffline.js'
 import { agentSchemas } from '../middleware/requestSchemas.js'
 
 const router = Router()
@@ -23,7 +24,7 @@ router.put('/routes/:id/customers', agentSchemas.setRouteCustomers, setAgentRout
 router.put('/customers/:id', agentSchemas.updateCustomer, updateAgentCustomer)
 router.get('/customers/:id/transactions', getCustomerTransactionReport)
 router.get('/transactions/:id', getAgentTransactionDetail)
-router.post('/transact', agentSchemas.transact, createAgentTransaction)
+router.post('/transact', recordRefusedOffline, agentSchemas.transact, createAgentTransaction)
 router.post('/customers', agentSchemas.onboardCustomer, onboardCustomer)
 router.post('/transactions/:id/cancel-request', agentSchemas.cancelRequest, requestTransactionCancellation)
 router.post('/transactions/:id/withdraw-cancel', agentSchemas.withdrawCancel, withdrawCancellationRequest)

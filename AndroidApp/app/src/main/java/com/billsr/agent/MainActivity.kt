@@ -230,6 +230,9 @@ private fun AgentApp(app: AppModel, biometric: BiometricLogin) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!app.online) Pill("Offline", Amber)
                         Spacer(Modifier.weight(1f))
+                        if (failed.isNotEmpty()) {
+                            TextButton({ scope.launch { app.retryFailed() } }, enabled = !app.syncing && app.online) { Text("Retry") }
+                        }
                         if (unsent) {
                             TextButton(
                                 { if (app.pendingCount > 0) scope.launch { app.sync(announce = true) } else discard = true },

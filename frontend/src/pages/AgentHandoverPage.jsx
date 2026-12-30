@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { TRANSACTION_CHANGE_EVENTS, useSocketEvent } from '../hooks/useSocketEvent'
 import { getHandoverSummary, confirmHandover, createAgentTransaction } from '../services/agentService'
-import { listOfflineTransactions, syncOfflineTransactions } from '../utils/offlineCollections'
+import { readOfflineTransactions, syncOfflineTransactions } from '../utils/offlineCollections'
 import AgentHeader from '../components/AgentHeader'
 import AgentBottomNav from '../components/AgentBottomNav'
 import ThermalHandoverReport from '../components/ThermalHandoverReport'
@@ -135,12 +135,16 @@ export default function AgentHandoverPage({
         // Upload offline collections first: the server closes the day at confirm time, so a later upload would be refused.
         const { remainingCount = 0 } = await syncOfflineTransactions(user, createAgentTransaction)
         // Failed uploads were never recorded; the agent must discard them from the header before handing over.
-        const failedLeft = (await listOfflineTransactions(user)).filter((i) => i.status === 'failed').length
+        const failedLeft = (
+          await readOfflineTransactions(user).catch(() => {
+            throw new Error('The saved collections on this device could not be read, so the handover cannot be confirmed.')
+          })
+        ).filter((i) => i.status === 'failed').length
         if (remainingCount > 0 || failedLeft > 0) {
           toast.error(
             remainingCount > 0
               ? `${remainingCount} offline collection${remainingCount > 1 ? 's are' : ' is'} not uploaded yet. Wait for the upload, then confirm.`
-              : `${failedLeft} offline collection${failedLeft > 1 ? 's' : ''} failed to upload. Discard ${failedLeft > 1 ? 'them' : 'it'} from the header, then confirm.`,
+              : `${failedLeft} offline collection${failedLeft > 1 ? 's' : ''} failed to upload. Retry or discard ${failedLeft > 1 ? 'them' : 'it'} from the header, then confirm.`,
             'Handover',
             5000,
           )

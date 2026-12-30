@@ -546,7 +546,10 @@ export async function getAuditEvents(req, res) {
     const bank = await findOwnBank(req, res)
     if (!bank) return
 
-    const { startDate, endDate, type } = req.query ?? {}
+    const { startDate, endDate, type, before } = req.query ?? {}
+    if ([startDate, endDate, before].some((d) => d && Number.isNaN(new Date(d).getTime()))) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid date.' })
+    }
 
     const dateQuery = {}
     if (startDate) {
@@ -555,6 +558,8 @@ export async function getAuditEvents(req, res) {
     if (endDate) {
       dateQuery.$lte = istDayBounds(endDate).end
     }
+    // Older pages: everything before the last event already shown.
+    if (before) dateQuery.$lt = new Date(before)
 
     const auditFilter = buildBankAuditFilter(bank._id, dateQuery)
 
@@ -570,7 +575,7 @@ export async function getAuditEvents(req, res) {
       events = events.filter((e) => e.type === type)
     }
 
-    res.json({ events })
+    res.json({ events, hasMore: auditLogs.length === 100, oldest: auditLogs.at(-1)?.updated_date ?? null })
   } catch (error) {
     console.error('Get audit events error:', error)
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to load audit events' })

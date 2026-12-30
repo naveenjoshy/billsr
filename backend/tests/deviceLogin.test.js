@@ -7,6 +7,9 @@ import { Agent } from '../models/Agent.js'
 import { Bank } from '../models/Bank.js'
 import { DeviceCredential } from '../models/DeviceCredential.js'
 import { User } from '../models/User.js'
+import http from 'node:http'
+import { io as connectClient } from 'socket.io-client'
+import { closeSocket, initSocket } from '../realtime/socket.js'
 import { startReplSet, stopReplSet } from './mongoReplSet.js'
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret_for_unit_tests'
@@ -32,12 +35,30 @@ describe('biometric device sign-in', () => {
     const owner = await User.create({ userID: 'bankadmin', name: 'Bank Admin', email: 'bank@example.com', role: 'Bank', password_hash: user.password_hash, first_login_at: new Date() })
     const bank = await Bank.create({ user_id: owner._id, bank_name: 'Test Bank', address: 'A', phone: '9000000000', license_expiry: new Date(Date.now() + 365 * 86400e3) })
     const agent = await Agent.create({ user_id: user._id, bank_id: bank._id, address: 'x', phone_no: '+919876500001', cash_holding_limit: 1000, cash_holding_days: 3 })
+    const server = initSocket(http.createServer())
+    const httpServer = server.httpServer
+    await new Promise((resolve) => httpServer.listen(0, resolve))
+    const owned = await request(app).post('/api/auth/login').send({ username: 'bankadmin', password: 'ValidPass@1' })
+    const client = connectClient(`http://localhost:${httpServer.address().port}`, {
+      transports: ['websocket'], forceNew: true, reconnection: false,
+      extraHeaders: { Cookie: owned.headers['set-cookie'].map((c) => c.split(';')[0]).join('; ') },
+    })
+    await new Promise((resolve, reject) => client.once('connect', resolve).once('connect_error', reject))
+    const told = []
+    client.on('agent:device_requested', (payload) => told.push(payload))
     const phone = 'a'.repeat(64)
     const signIn = (id = '') => request(app).post('/api/auth/login').set('X-Device-Id', id).send({ username: 'fieldagent', password: 'ValidPass@1' })
     assert.equal((await signIn()).body.code, 'DEVICE_REQUIRED')
     const waiting = await signIn(phone)
     assert.equal(waiting.status, 403)
     assert.equal(waiting.body.code, 'DEVICE_NOT_APPROVED')
+    // The bank is told at once, and only once for the same phone.
+    await signIn(phone)
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    assert.equal(told.length, 1)
+    assert.equal(told[0].agentId, String(agent._id))
+    client.close()
+    await closeSocket()
     const bankLogin = await request(app).post('/api/auth/login').send({ username: 'bankadmin', password: 'ValidPass@1' })
     const decide = (action, code) => request(app).post(`/api/bank/agents/${agent._id}/device`).set('Cookie', bankLogin.headers['set-cookie']).send({ action, code })
     const code = waiting.body.message.slice(-16)

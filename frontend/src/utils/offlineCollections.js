@@ -169,21 +169,32 @@ export async function enqueueOfflineTransaction(user, payload, meta = {}) {
   return item
 }
 
-export async function listOfflineTransactions(user) {
+// Throws when the queue cannot be read, for callers that must not mistake that for an empty queue.
+export async function readOfflineTransactions(user) {
   const userKey = getOfflineUserKey(user)
+  const db = await openOfflineDb()
+  const items = await new Promise((resolve, reject) => {
+    const tx = db.transaction(OUTBOX_STORE, 'readonly')
+    const index = tx.objectStore(OUTBOX_STORE).index('byUserKey')
+    const req = index.getAll(userKey)
+    req.onsuccess = () => resolve(req.result || [])
+    req.onerror = () => reject(req.error)
+  })
+  return items.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
+}
+
+export async function listOfflineTransactions(user) {
   try {
-    const db = await openOfflineDb()
-    const items = await new Promise((resolve, reject) => {
-      const tx = db.transaction(OUTBOX_STORE, 'readonly')
-      const index = tx.objectStore(OUTBOX_STORE).index('byUserKey')
-      const req = index.getAll(userKey)
-      req.onsuccess = () => resolve(req.result || [])
-      req.onerror = () => reject(req.error)
-    })
-    return items.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
+    return await readOfflineTransactions(user)
   } catch {
     return []
   }
+}
+
+// Puts refused entries back in the queue, for when the cause has been fixed.
+export async function retryFailedTransactions(user) {
+  const failed = (await listOfflineTransactions(user)).filter((i) => i.status === 'failed')
+  await Promise.all(failed.map((i) => updateOfflineTransaction(i.clientTxId, { status: 'pending', errorMessage: null })))
 }
 
 export async function removeOfflineTransaction(clientTxId) {

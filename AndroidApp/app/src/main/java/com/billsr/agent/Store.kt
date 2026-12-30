@@ -59,6 +59,11 @@ class Store(context: Context) : Outbox {
         items.onEach { if (it.s("clientTxId") == clientTxId) it.put("status", "failed").put("errorMessage", message) }
     }
 
+    // Puts refused entries back in the queue, for when the cause has been fixed.
+    fun retryFailed(userKey: String) = edit { items ->
+        items.onEach { if (it.s("userKey") == userKey && it.s("status") == "failed") it.put("status", "pending") }
+    }
+
     @Synchronized
     fun saveSnapshot(userKey: String, data: JSONObject) {
         runCatching {

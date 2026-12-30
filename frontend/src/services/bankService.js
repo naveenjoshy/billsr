@@ -105,6 +105,7 @@ export const getBankAuditEvents = (query = {}) => {
   if (query.startDate) params.set('startDate', query.startDate)
   if (query.endDate) params.set('endDate', query.endDate)
   if (query.type && query.type !== 'all') params.set('type', query.type)
+  if (query.before) params.set('before', query.before)
   const qs = params.toString()
   return request(`/api/bank/audit-events${qs ? `?${qs}` : ''}`)
 }

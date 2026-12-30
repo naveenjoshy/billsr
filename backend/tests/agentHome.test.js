@@ -32,6 +32,8 @@ describe('getAgentHome customer list', () => {
     jest.spyOn(CustomerScheme, 'find').mockImplementation(() => ({ populate: () => chain([]) }))
     // The home query chains allowDiskUse on its aggregate; a promise that also has allowDiskUse covers both uses.
     jest.spyOn(Transaction, 'aggregate').mockImplementation(() => Object.assign(Promise.resolve([]), { allowDiskUse: async () => [] }))
+    jest.spyOn(CustomerScheme, 'aggregate').mockResolvedValue([])
+    jest.spyOn(Customer, 'aggregate').mockResolvedValue([])
     return {
       agentId,
       customerFind: jest.spyOn(Customer, 'find').mockImplementation((filter) =>

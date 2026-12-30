@@ -6,6 +6,7 @@ import { Customer } from '../models/Customer.js'
 import { withAuditTransaction } from '../utils/auditTx.js'
 import { recordMove } from '../utils/customerMoves.js'
 import { findOwnBank } from './bank.common.js'
+import { emitToAgent, emitToBank } from '../realtime/socket.js'
 
 export async function reallocateAgentCustomers(req, res) {
   try {
@@ -75,6 +76,11 @@ export async function reallocateAgentCustomers(req, res) {
       }], { session })
       return count
     })
+
+    const moved = { previousAgentId: String(sourceAgent._id), agentId: String(targetAgent._id), action: 'reallocated' }
+    emitToAgent(sourceAgent._id, 'customer:updated', moved)
+    emitToAgent(targetAgent._id, 'customer:updated', moved)
+    emitToBank(bank._id, 'customer:updated', moved)
 
     const [remainingSource, newTargetCount] = await Promise.all([
       Customer.countDocuments({ agent_id: sourceAgent._id, bank_id: bank._id }),
