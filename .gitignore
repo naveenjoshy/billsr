@@ -73,6 +73,23 @@ Thumbs.db
 # tokenade — legacy per-project embedding model cache (now global)
 .fastembed_cache/
 
-# Local AI assistant state
+# Android / Gradle
+.gradle/
+.kotlin/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.jks
+*.keystore
+*.hprof
+*.iml
+.cxx/
+.externalNativeBuild/
+captures/
+
+# Local AI assistant & browser tooling state
 .gemini/
 .claude/
+.playwright-mcp/
