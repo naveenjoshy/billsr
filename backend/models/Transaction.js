@@ -42,6 +42,20 @@ TransactionSchema.index({ agent_id: 1, transaction_status: 1 });
 TransactionSchema.index({ scheme_id: 1 });
 TransactionSchema.index({ transact_mode: 1 });
 TransactionSchema.index({ agent_id: 1, handover_status: 1, collect_date: 1 });
-TransactionSchema.index({ agent_id: 1, client_tx_id: 1 }, { unique: true, sparse: true });
+// Only entries that carry a phone-side id must be unique. A sparse index would also count the ones without it, as duplicates.
+TransactionSchema.index(
+  { agent_id: 1, client_tx_id: 1 },
+  { name: 'agent_client_tx_unique', unique: true, partialFilterExpression: { client_tx_id: { $type: 'string' } } },
+);
 
 export const Transaction = mongoose.model('Transaction', TransactionSchema);
+
+// The old sparse version of the index above rejected an agent's second entry without a phone-side id.
+export async function dropLegacyClientTxIndex() {
+  // Code 26: a new database has no transactions collection yet, so there is nothing to drop.
+  const indexes = await Transaction.collection.indexes().catch((err) => {
+    if (err?.code === 26) return [];
+    throw err;
+  });
+  if (indexes.some((i) => i.name === 'agent_id_1_client_tx_id_1')) await Transaction.collection.dropIndex('agent_id_1_client_tx_id_1');
+}

@@ -25,8 +25,8 @@ describe('getDashboard against a real MongoDB replica set', () => {
     const agentId = new mongoose.Types.ObjectId()
     const agentUserId = new mongoose.Types.ObjectId()
     await mongoose.connection.collection('users').insertMany([
-      { _id: userId, userID: 'BANK01', name: 'Bank Admin', role: 'Bank' },
-      { _id: agentUserId, userID: 'AG01', name: 'Field Agent', role: 'Agent' },
+      { _id: userId, userID: 'BANK01', email: 'bank01@example.com', name: 'Bank Admin', role: 'Bank' },
+      { _id: agentUserId, userID: 'AG01', email: 'ag01@example.com', name: 'Field Agent', role: 'Agent' },
     ])
     await mongoose.connection.collection('banks').insertOne({
       _id: bankId, user_id: userId, bank_name: 'Test Bank', address: 'Main St', phone: '100',

@@ -1,7 +1,7 @@
 import { jest, describe, it, expect, beforeAll, afterAll } from '@jest/globals'
 import mongoose from 'mongoose'
 import { DAY_MS, netCashByAgent } from '../controllers/bank.common.js'
-import { Transaction } from '../models/Transaction.js'
+import { dropLegacyClientTxIndex, Transaction } from '../models/Transaction.js'
 import { TxLock } from '../models/TxLock.js'
 import { withTxLock } from '../utils/txLock.js'
 import { startReplSet, stopReplSet } from './mongoReplSet.js'
@@ -42,6 +42,19 @@ describe('against a real MongoDB replica set', () => {
     expect(net.get(String(a2)).oldestMs).toBe(now - 2 * DAY_MS)
     await Transaction.deleteMany({ bank_id: bankId })
   }, 60000)
+
+  it('allows many entries without a phone-side id, but never the same id twice', async () => {
+    // The old index is put back first, as on a database that already has it.
+    await Transaction.collection.createIndex({ agent_id: 1, client_tx_id: 1 }, { unique: true, sparse: true })
+    await dropLegacyClientTxIndex()
+    const agent_id = new mongoose.Types.ObjectId()
+    const bank_id = new mongoose.Types.ObjectId()
+    const add = (receipt_no, extra) => Transaction.collection.insertOne({ agent_id, bank_id, receipt_no, ...extra })
+    await add('N1')
+    await add('N2')
+    await add('N3', { client_tx_id: 'phone-1' })
+    await expect(add('N4', { client_tx_id: 'phone-1' })).rejects.toMatchObject({ code: 11000 })
+  })
 
   it('writes nothing when another process took the lease before the transaction started', async () => {
     const key = 'lease_fence_test'
