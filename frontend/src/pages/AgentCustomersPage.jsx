@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TRANSACTION_CHANGE_EVENTS, useSocketEvent } from '../hooks/useSocketEvent'
 import {
   getAgentCustomers,
@@ -128,6 +128,9 @@ export default function AgentCustomersPage({
     return [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
   }, [customers, searchQuery])
 
+  // Counts the edit windows opened, so an upload that finishes late cannot fill the next person's form.
+  const editWindow = useRef(0)
+
   const handleEditPhotoChange = (field, purpose) => async (e) => {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -137,9 +140,11 @@ export default function AgentCustomersPage({
       toast.error(fileErr, 'Validation Error')
       return
     }
+    const openedIn = editWindow.current
     setUploadingEditPhoto(field)
     try {
       const key = await uploadPhoto(purpose, file)
+      if (openedIn !== editWindow.current) return
       const preview = URL.createObjectURL(file)
       if (field === 'customer') {
         setEditCustomerPhotoKey(key)
@@ -149,14 +154,16 @@ export default function AgentCustomersPage({
         setEditShopPhotoPreview(preview)
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Photo upload failed.', 'Upload Error')
+      if (openedIn === editWindow.current) toast.error(err instanceof Error ? err.message : 'Photo upload failed.', 'Upload Error')
     } finally {
-      setUploadingEditPhoto('')
+      if (openedIn === editWindow.current) setUploadingEditPhoto('')
     }
   }
 
   // Open Edit Modal
   const handleOpenEdit = (customer) => {
+    editWindow.current += 1
+    setUploadingEditPhoto('')
     setEditingCustomer(customer)
     setEditCustomerPhotoKey(null)
     setEditShopPhotoKey(null)
@@ -272,77 +279,45 @@ export default function AgentCustomersPage({
   }
 
   // Open Statement / Report Modal
-  const handleOpenReport = useCallback((customer, range = 'today') => {
-    setReportingCustomer(customer)
-    setReportRange(range)
+  // Only the answer to the newest request is shown, so one customer's statement never lands in another's window.
+  const reportRequest = useRef(0)
+
+  const loadReport = useCallback((customerId, range) => {
+    const request = ++reportRequest.current
     setReportData(null)
     setIsLoadingReport(true)
-
-    getCustomerTransactionReport(customer._id, {
+    getCustomerTransactionReport(customerId, {
       range,
       startDate: reportStartDate,
       endDate: reportEndDate,
     })
       .then((data) => {
-        setReportData(data)
+        if (request === reportRequest.current) setReportData(data)
       })
       .catch((err) => {
-        toast.error(
-          err instanceof Error ? err.message : 'Unable to generate Statement.',
-          'Report Error',
-        )
+        if (request !== reportRequest.current) return
+        toast.error(err instanceof Error ? err.message : 'Unable to generate Statement.', 'Report Error')
       })
       .finally(() => {
-        setIsLoadingReport(false)
+        if (request === reportRequest.current) setIsLoadingReport(false)
       })
   }, [reportStartDate, reportEndDate, toast])
+
+  const handleOpenReport = useCallback((customer, range = 'today') => {
+    setReportingCustomer(customer)
+    setReportRange(range)
+    loadReport(customer._id, range)
+  }, [loadReport])
 
   // Change Date Range Filter in Report Modal
   const handleChangeReportRange = (range) => {
     setReportRange(range)
-    if (!reportingCustomer) return
-
-    setIsLoadingReport(true)
-    getCustomerTransactionReport(reportingCustomer._id, {
-      range,
-      startDate: reportStartDate,
-      endDate: reportEndDate,
-    })
-      .then((data) => {
-        setReportData(data)
-      })
-      .catch((err) => {
-        toast.error(
-          err instanceof Error ? err.message : 'Unable to filter statement.',
-          'Report Error',
-        )
-      })
-      .finally(() => {
-        setIsLoadingReport(false)
-      })
+    if (reportingCustomer) loadReport(reportingCustomer._id, range)
   }
 
   // Custom date submit
   const handleApplyCustomDate = () => {
-    if (!reportingCustomer) return
-    setIsLoadingReport(true)
-    getCustomerTransactionReport(reportingCustomer._id, {
-      range: 'custom',
-      startDate: reportStartDate,
-      endDate: reportEndDate,
-    })
-      .then((data) => {
-        setReportData(data)
-      })
-      .catch((err) => {
-        toast.error(
-          err instanceof Error ? err.message : 'Unable to apply custom dates.',
-          'Report Error',
-        )
-      })
-      .finally(() => {
-        setIsLoadingReport(false)
-      })
+    if (reportingCustomer) loadReport(reportingCustomer._id, 'custom')
   }
 
   // Print Thermal Report (ESC/POS 58mm)

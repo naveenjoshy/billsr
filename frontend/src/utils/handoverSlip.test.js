@@ -1,6 +1,6 @@
 import { it } from 'node:test'
 import assert from 'node:assert/strict'
-import { confirmForSlip } from './handoverSlip.js'
+import { confirmForSlip, forDates } from './handoverSlip.js'
 
 it('prints the totals the server saved, not the ones read before confirming', async () => {
   const slip = await confirmForSlip('2026-12-29', '2026-12-30', {
@@ -12,4 +12,12 @@ it('prints the totals the server saved, not the ones read before confirming', as
   assert.equal(slip.transactionCount, 2)
   assert.deepEqual(slip.collected, { total: 700 })
   assert.deepEqual([slip.agentName, slip.dailyBreakdown], ['Asha', ['day']])
+})
+
+it('drops a report once either date has changed', () => {
+  const summary = { fromDate: '2026-12-29', toDate: '2026-12-30', cashInHand: 500 }
+
+  assert.equal(forDates(summary, '2026-12-29', '2026-12-30'), summary)
+  assert.equal(forDates(summary, '2026-12-28', '2026-12-30'), null)
+  assert.equal(forDates(summary, '2026-12-29', '2026-12-29'), null)
 })

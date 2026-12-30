@@ -9,7 +9,7 @@ import { useToast } from '../context/ToastContext'
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import './AgentHandoverPage.css'
 import '../styles/thermal-print.css'
-import { confirmForSlip } from '../utils/handoverSlip'
+import { confirmForSlip, forDates } from '../utils/handoverSlip'
 import { money } from '../utils/money'
 import { istDayKey, istDayStart } from '../utils/dateFormat'
 
@@ -59,10 +59,9 @@ export default function AgentHandoverPage({
 
   const [fromDate, setFromDate] = useState(defaultFrom)
   const [toDate, setToDate] = useState(defaultTo)
-  const [summary, setSummary] = useState(null)
+  const [loadedSummary, setSummary] = useState(null)
   const [loading, setLoading] = useState(Boolean(defaultFrom && defaultTo && defaultFrom <= defaultTo))
   const [confirming, setConfirming] = useState(false)
-  const [confirmed, setConfirmed] = useState(false)
   // What the server saved: offline uploads during confirm can change the totals after the report was made.
   const [confirmedSummary, setConfirmedSummary] = useState(null)
   // Confirmed history record expanded inline below its date row
@@ -92,7 +91,6 @@ export default function AgentHandoverPage({
     setLoading(true)
     setSummary(null)
     setViewingHistory(null)
-    setConfirmed(false)
     setConfirmedSummary(null)
     try {
       const data = await getHandoverSummary(fromDate, toDate)
@@ -124,6 +122,8 @@ export default function AgentHandoverPage({
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Confirm & Print ────────────────────────────────────────────────────────
+  const summary = forDates(loadedSummary, fromDate, toDate)
+  const confirmed = forDates(confirmedSummary, fromDate, toDate)
   const overlaps = summary?.overlaps ?? []
   const isZeroHandover = Number(summary?.cashInHand || 0) <= 0
 
@@ -148,7 +148,6 @@ export default function AgentHandoverPage({
           return
         }
         setConfirmedSummary(await confirmForSlip(fromDate, toDate, { getSummary: getHandoverSummary, confirm: confirmHandover }))
-        setConfirmed(true)
         // Reload summary so the saved handover appears in history.
         getHandoverSummary(fromDate, toDate)
           .then((data) => setSummary(data))
@@ -166,7 +165,7 @@ export default function AgentHandoverPage({
   }
 
   // ── Report shown in the print area (current handover or a history duplicate) ──
-  const slip = confirmedSummary ?? summary
+  const slip = confirmed ?? summary
   const currentReport = slip && {
     title: 'CASH HANDOVER REPORT',
     periodFrom: displayDate(fromDate),

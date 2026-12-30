@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import BankShell from '../components/BankShell'
 import BankPagination from '../components/BankPagination'
 import { TRANSACTION_CHANGE_EVENTS, useSocketEvent } from '../hooks/useSocketEvent'
@@ -362,6 +362,8 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
 
   // --- ACTIONS: Direct Master Edit ---
   const handleOpenEdit = (cust) => {
+    editWindow.current += 1
+    setUploadingEditPhoto('')
     setEditingCustomer(cust)
     setEditAccountNo(cust.accountNo || '')
     setEditCategory(cust.type || cust.category || DEFAULT_CUSTOMER_CATEGORY)
@@ -402,6 +404,9 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
     )
   }
 
+  // Counts the edit windows opened, so an upload that finishes late cannot fill the next person's form.
+  const editWindow = useRef(0)
+
   const handleEditPhotoChange = (field, purpose) => async (e) => {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -411,9 +416,11 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
       toast.error(fileErr, 'Validation Error')
       return
     }
+    const openedIn = editWindow.current
     setUploadingEditPhoto(field)
     try {
       const key = await uploadPhoto(purpose, file)
+      if (openedIn !== editWindow.current) return
       const preview = URL.createObjectURL(file)
       if (field === 'customer') {
         setEditCustomerPhotoKey(key)
@@ -423,9 +430,9 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
         setEditShopPhotoPreview(preview)
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Photo upload failed.', 'Upload Error')
+      if (openedIn === editWindow.current) toast.error(err instanceof Error ? err.message : 'Photo upload failed.', 'Upload Error')
     } finally {
-      setUploadingEditPhoto('')
+      if (openedIn === editWindow.current) setUploadingEditPhoto('')
     }
   }
 
@@ -563,64 +570,43 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
   }
 
   // --- ACTIONS: Transaction Statement & Report ---
-  const handleOpenReport = (cust, range = 'today') => {
-    setReportingCustomer(cust)
-    setReportRange(range)
-    setIsLoadingReport(true)
+  // Only the answer to the newest request is shown, so one customer's statement never lands in another's window.
+  const reportRequest = useRef(0)
 
-    getBankCustomerTransactionReport(cust._id, {
+  const loadReport = (customerId, range) => {
+    const request = ++reportRequest.current
+    setReportData(null)
+    setIsLoadingReport(true)
+    getBankCustomerTransactionReport(customerId, {
       range,
       startDate: reportStartDate,
       endDate: reportEndDate,
     })
       .then((data) => {
-        setReportData(data)
+        if (request === reportRequest.current) setReportData(data)
       })
       .catch((err) => {
+        if (request !== reportRequest.current) return
         toast.error(err instanceof Error ? err.message : 'Unable to generate statement', 'Report Error')
       })
       .finally(() => {
-        setIsLoadingReport(false)
+        if (request === reportRequest.current) setIsLoadingReport(false)
       })
+  }
+
+  const handleOpenReport = (cust, range = 'today') => {
+    setReportingCustomer(cust)
+    setReportRange(range)
+    loadReport(cust._id, range)
   }
 
   const handleChangeReportRange = (range) => {
     setReportRange(range)
-    if (!reportingCustomer) return
-    setIsLoadingReport(true)
-    getBankCustomerTransactionReport(reportingCustomer._id, {
-      range,
-      startDate: reportStartDate,
-      endDate: reportEndDate,
-    })
-      .then((data) => {
-        setReportData(data)
-      })
-      .catch((err) => {
-        toast.error(err instanceof Error ? err.message : 'Unable to generate statement', 'Report Error')
-      })
-      .finally(() => {
-        setIsLoadingReport(false)
-      })
+    if (reportingCustomer) loadReport(reportingCustomer._id, range)
   }
 
   const handleApplyCustomDate = () => {
-    if (!reportingCustomer) return
-    setIsLoadingReport(true)
-    getBankCustomerTransactionReport(reportingCustomer._id, {
-      range: 'custom',
-      startDate: reportStartDate,
-      endDate: reportEndDate,
-    })
-      .then((data) => {
-        setReportData(data)
-      })
-      .catch((err) => {
-        toast.error(err instanceof Error ? err.message : 'Unable to generate statement', 'Report Error')
-      })
-      .finally(() => {
-        setIsLoadingReport(false)
-      })
+    if (reportingCustomer) loadReport(reportingCustomer._id, 'custom')
   }
 
   const handlePrintReport = () => {

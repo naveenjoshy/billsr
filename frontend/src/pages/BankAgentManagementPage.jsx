@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TRANSACTION_CHANGE_EVENTS, useSocketEvent } from '../hooks/useSocketEvent'
 import AddAgent from '../components/AddAgent'
 import AuditEventLog from '../components/AuditEventLog'
@@ -210,9 +210,14 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
     setAdjustError('')
   }
 
+  // Counts the edit windows opened, so an upload that finishes late cannot fill the next person's form.
+  const editWindow = useRef(0)
+
   // Open Edit Agent Modal
   const handleOpenEdit = (agentToEdit) => {
     if (!agentToEdit) return
+    editWindow.current += 1
+    setUploadingEditPhoto('')
     setEditingAgent(agentToEdit)
     setEditAddress(agentToEdit.address || '')
     setEditPhone(String(agentToEdit.phone || '').replace(/^\+91/, ''))
@@ -237,14 +242,17 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
       return
     }
     setEditError('')
+    const openedIn = editWindow.current
     setUploadingEditPhoto(purpose)
     try {
-      setKey(await uploadPhoto(purpose, file))
+      const key = await uploadPhoto(purpose, file)
+      if (openedIn !== editWindow.current) return
+      setKey(key)
       setPreview(URL.createObjectURL(file))
     } catch (err) {
-      setEditError(err.message || 'Upload failed')
+      if (openedIn === editWindow.current) setEditError(err.message || 'Upload failed')
     } finally {
-      setUploadingEditPhoto('')
+      if (openedIn === editWindow.current) setUploadingEditPhoto('')
     }
   }
 

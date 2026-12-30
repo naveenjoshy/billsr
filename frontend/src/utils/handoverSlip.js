@@ -11,3 +11,7 @@ export async function confirmForSlip(fromDate, toDate, { getSummary, confirm }) 
     transactionCount: handover.transaction_count,
   }
 }
+
+// A report belongs to the dates it was made for. After a date changes it must be made again.
+export const forDates = (summary, fromDate, toDate) =>
+  summary?.fromDate === fromDate && summary?.toDate === toDate ? summary : null
