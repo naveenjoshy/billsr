@@ -53,11 +53,15 @@ fun CustomersScreen(app: AppModel, go: (Screen) -> Unit) {
             if (error.isEmpty()) Loader()
             return@Page
         }
+        if (all.isEmpty()) {
+            EmptyState(R.drawable.ic_nav_customers, "No customers yet", "Onboard your first customer to start collecting.", "Onboard Customer") { go(Screen.Onboard) }
+            return@Page
+        }
         val q = query.trim().lowercase()
         val shown = all.filter { c -> listOf("name", "shopName", "phone", "accountNo").any { c.s(it).lowercase().contains(q) } }
             .sortedBy { it.s("name").lowercase() }
         Text("Showing ${shown.size} of ${all.size} Customers")
-        if (shown.isEmpty()) Text(if (q.isEmpty()) "You have not onboarded any customers yet." else "No results matching \"$query\".")
+        if (shown.isEmpty()) Text("No results matching \"$query\".")
         for (c in shown) {
             Panel(onClick = { detail = c }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -375,6 +375,8 @@ export default function AgentHomePage({ user, onLoggedOut }) {
   const utilization = hold ? Number(hold.utilization || 0) : 0
   const barWidth = Math.min(Math.max(utilization, 0), 100)
 
+  const hasCustomers = Boolean(homeData?.customers?.length)
+
   const handleAction = (actionKey) => {
     if (actionKey === 'transact' || actionKey === 'deposit') {
       setSelectedCustomerId('')
@@ -1143,6 +1145,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                     type="button"
                     className="agent-action-btn"
                     onClick={() => handleAction('qr')}
+                    disabled={!hasCustomers}
                     data-node-id="4:1784"
                   >
                     <div className="agent-action-icon-bg bg-orange" data-node-id="4:1786">
@@ -1155,6 +1158,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                     type="button"
                     className="agent-action-btn"
                     onClick={() => handleAction('transact')}
+                    disabled={!hasCustomers}
                     data-node-id="4:1791"
                   >
                     <div className="agent-action-icon-bg bg-emerald" data-node-id="4:1793">
@@ -1169,6 +1173,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                     type="button"
                     className="agent-action-btn"
                     onClick={() => handleAction('print')}
+                    disabled={!todayTransactions.length && !homeData?.lastTransaction}
                     data-node-id="4:1805"
                   >
                     <div className="agent-action-icon-bg bg-slate" data-node-id="4:1807">
@@ -1183,6 +1188,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                     type="button"
                     className="agent-action-btn"
                     onClick={() => handleAction('handover')}
+                    disabled={!hasCustomers && !(hold?.held > 0)}
                     data-node-id="4:1812"
                   >
                     <div className="agent-action-icon-bg bg-navy" data-node-id="4:1814">
@@ -1238,7 +1244,9 @@ export default function AgentHomePage({ user, onLoggedOut }) {
 
                 <div className="agent-vendor-list" data-node-id="4:1831">
                   {todayTransactions.length === 0 ? (
-                    <div className="agent-empty-queue">No transactions recorded yet today. Tap Transact to record a collection.</div>
+                    <div className="agent-empty-queue">
+                      {hasCustomers ? 'No transactions recorded yet today. Tap Transact to record a collection.' : 'No transactions yet. Onboard a customer to start collecting.'}
+                    </div>
                   ) : (
                     todayTransactions.map((item, index) => {
                       const isDeposit = item.type === 'D'

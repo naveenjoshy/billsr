@@ -1668,3 +1668,9 @@
 .dark .agent-ereceipt-preview-text {
   color: #e2e8f0;
 }
+
+.agent-action-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+  transform: none;
+}

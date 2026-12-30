@@ -93,7 +93,7 @@ fun TransactScreen(app: AppModel, initialCustomerId: String, go: (Screen) -> Uni
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Field(query, { query = it }, "Search customer", Modifier.weight(1f))
             Button(
-                { scanning = true }, Modifier.weight(1f).padding(top = 8.dp).height(56.dp), shape = MaterialTheme.shapes.medium,
+                { scanning = true }, Modifier.weight(1f).padding(top = 8.dp).height(56.dp), enabled = home.objs("customers").isNotEmpty(), shape = MaterialTheme.shapes.medium,
                 colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Color.White),
             ) {
                 Icon(painterResource(R.drawable.ic_scan_qr), null, Modifier.size(16.dp))

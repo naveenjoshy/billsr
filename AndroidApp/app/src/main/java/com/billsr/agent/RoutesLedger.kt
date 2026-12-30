@@ -55,9 +55,10 @@ fun RoutesScreen(app: AppModel) {
         val route = routes.firstOrNull { it.s("_id") == app.routeId } ?: routes.firstOrNull()
         val customers = home.objs("customers")
         val byId = customers.associateBy { it.s("_id") }
-        Panel("My Routes") {
-            if (routes.isEmpty()) Text("No routes yet. Tap “+ Create Route” to add your first route.")
-            else Dropdown("Route", routes.map { it.s("_id") to "${it.s("name")} (${it.strings("customerIds").size})" }, route!!.s("_id"), app::selectRoute)
+        if (route == null) {
+            EmptyState(R.drawable.ic_nav_routes, "No routes yet", "Create a route to set the order you collect from your customers.", "+ Create Route") { creating = true }
+        } else Panel("My Routes") {
+            Dropdown("Route", routes.map { it.s("_id") to "${it.s("name")} (${it.strings("customerIds").size})" }, route.s("_id"), app::selectRoute)
             Secondary("+ Create Route") { creating = true }
         }
         if (route != null) {
@@ -184,7 +185,8 @@ fun LedgerScreen(app: AppModel, onSelect: (JSONObject) -> Unit) {
         }
         val rows = data.objs("transactions")
         val groups = LedgerGroups(rows)
-        Primary("Print Slip", icon = R.drawable.ic_succ_printer) {
+        // Nothing to print on a day with no money in or out (cancelled entries do not count).
+        Primary("Print Slip", receipts.d("total") != 0.0 || payments.d("total") != 0.0, icon = R.drawable.ic_succ_printer) {
             context.printSlip("Ledger $day", ledgerSlip(data, groups, dateText(day), dateTimeText(Instant.now().toString())))
         }
         Text("Transactions • ${dateText(day)} (${rows.size} records)", fontWeight = FontWeight.Bold)

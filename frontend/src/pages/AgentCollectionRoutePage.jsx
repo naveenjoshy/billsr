@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext'
 import { usePersistedRouteId } from '../hooks/usePersistedRouteId'
 import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
+import routesIcon from '../assets/Agents/Images/nav-routes.svg'
 import './AgentCollectionRoutePage.css'
 import { Loader } from '../components/Loader'
 
@@ -117,20 +118,27 @@ export default function AgentCollectionRoutePage({
             <Loader />
           ) : (
             <>
-              <section className="route-card">
-                <div className="route-head-row">
-                  <h2 className="route-card-title">My Routes</h2>
-                  <button
-                    type="button"
-                    className="route-primary-btn route-new-btn"
-                    onClick={() => setCreateModalOpen(true)}
-                  >
+              {routes.length === 0 ? (
+                <section className="route-card route-empty-state">
+                  <img src={routesIcon} alt="" width="32" height="32" />
+                  <h2 className="route-card-title">No routes yet</h2>
+                  <p className="route-empty">Create a route to set the order you collect from your customers.</p>
+                  <button type="button" className="route-primary-btn" onClick={() => setCreateModalOpen(true)}>
                     + Create Route
                   </button>
-                </div>
-                {routes.length === 0 ? (
-                  <p className="route-empty">No routes yet. Tap &ldquo;+ Create Route&rdquo; to add your first route.</p>
-                ) : (
+                </section>
+              ) : (
+                <section className="route-card">
+                  <div className="route-head-row">
+                    <h2 className="route-card-title">My Routes</h2>
+                    <button
+                      type="button"
+                      className="route-primary-btn route-new-btn"
+                      onClick={() => setCreateModalOpen(true)}
+                    >
+                      + Create Route
+                    </button>
+                  </div>
                   <select
                     className="route-select"
                     value={selectedRoute?._id || ''}
@@ -143,8 +151,8 @@ export default function AgentCollectionRoutePage({
                       </option>
                     ))}
                   </select>
-                )}
-              </section>
+                </section>
+              )}
 
               {selectedRoute && (
                 <>

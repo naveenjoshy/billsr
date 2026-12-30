@@ -415,13 +415,17 @@ export default function AgentCustomersPage({
               <div className="empty-icon-wrap">
                 <img src={txMerchantStoreIcon} alt="" width="32" height="32" />
               </div>
-              <h3>No matching customers found</h3>
+              <h3>{customers.length === 0 ? 'No customers yet' : 'No matching customers found'}</h3>
               <p>
-                {searchQuery
-                  ? `No results matching "${searchQuery}". Try a different keyword.`
-                  : 'You have not onboarded any customers yet.'}
+                {customers.length === 0
+                  ? 'Onboard your first customer to start collecting.'
+                  : `No results matching "${searchQuery}". Try a different keyword.`}
               </p>
-              {searchQuery && (
+              {customers.length === 0 ? (
+                <button type="button" className="empty-action-btn" onClick={onNavigateOnboard}>
+                  Onboard Customer
+                </button>
+              ) : (
                 <button
                   type="button"
                   className="empty-action-btn"

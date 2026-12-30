@@ -1149,3 +1149,8 @@
   color: #5eead4;
   border-color: rgba(20, 184, 166, 0.32);
 }
+
+.agent-tx-scan-qr-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

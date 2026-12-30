@@ -603,6 +603,7 @@ export default function AgentTransactionPage({
                     type="button"
                     className="agent-tx-scan-qr-btn"
                     onClick={() => setIsQrScannerOpen(true)}
+                    disabled={!agentData?.customers?.length}
                     title="Scan customer QR code"
                     aria-label="Scan customer QR code"
                   >

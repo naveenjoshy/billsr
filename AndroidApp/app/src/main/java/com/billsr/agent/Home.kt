@@ -144,14 +144,15 @@ fun HomeScreen(app: AppModel, go: (Screen) -> Unit, onSelect: (JSONObject) -> Un
             KpiTile(R.drawable.ic_cash_in_hand, "Net Bal", netText(today.d("net")), Indigo, Modifier.weight(1f))
         }
         val transactions = home.objs("todayTransactions").sortedByDescending { instantOf(it.s("at")) }
+        val hasCustomers = home.objs("customers").isNotEmpty()
         Panel("Instant Operations") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val last = transactions.firstOrNull() ?: home.optJSONObject("lastTransaction")
                 val tile = Modifier.weight(1f)
-                Operation(R.drawable.ic_scan_qr, "Scan QR", Accent, true, tile) { scanning = true }
-                Operation(R.drawable.ic_transact_action, "Transact", Teal, true, tile) { go(Screen.Transact()) }
+                Operation(R.drawable.ic_scan_qr, "Scan QR", Accent, hasCustomers, tile) { scanning = true }
+                Operation(R.drawable.ic_transact_action, "Transact", Teal, hasCustomers, tile) { go(Screen.Transact()) }
                 Operation(R.drawable.ic_print_slip, "Last Slip", Color.Unspecified, last != null, tile) { go(Screen.Receipt(receiptOf(last!!, home, true))) }
-                Operation(R.drawable.ic_handover, "Handover", Color.Unspecified, true, tile) { go(Screen.Handover) }
+                Operation(R.drawable.ic_handover, "Handover", Color.Unspecified, hasCustomers || hold.d("held") > 0, tile) { go(Screen.Handover) }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -163,7 +164,7 @@ fun HomeScreen(app: AppModel, go: (Screen) -> Unit, onSelect: (JSONObject) -> Un
                 Text(if (refreshing) "Refreshing…" else "Refresh")
             }
         }
-        if (transactions.isEmpty()) Text("No transactions recorded yet today. Tap Transact to record a collection.")
+        if (transactions.isEmpty()) Text(if (hasCustomers) "No transactions recorded yet today. Tap Transact to record a collection." else "No transactions yet. Onboard a customer to start collecting.")
         for (tx in transactions) TransactionRow(tx) { onSelect(tx) }
     }
 

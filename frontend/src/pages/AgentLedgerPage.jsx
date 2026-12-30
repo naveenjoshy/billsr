@@ -234,7 +234,7 @@ export default function AgentLedgerPage({
                 type="button"
                 className="agent-ledger-print-action-btn"
                 onClick={handlePrint}
-                disabled={!dayData}
+                disabled={!summary.receipts.total && !summary.payments.total}
                 title="Print Thermal Daily Ledger Slip"
               >
                 <img src={succPrinterIcon} alt="" width="16" height="16" />
