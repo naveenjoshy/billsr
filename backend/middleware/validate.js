@@ -119,6 +119,7 @@ export function validateSection(input, spec, label) {
 }
 
 export const PHONE = /^\+?[0-9][0-9 ()-]{6,19}$/
+export const PHONE_MESSAGE = 'Phone must be 7–20 digits (may start with +)'
 export const USER_ID = /^[A-Za-z._-]+$/
 export const NAME = /^[A-Za-z\s.'-]+$/
 

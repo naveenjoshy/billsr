@@ -13,6 +13,7 @@ import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../u
 import { effectiveStatus, findOwnBank } from './bank.common.js'
 import { recordMove } from '../utils/customerMoves.js'
 import { parseLocation } from '../utils/geo.js'
+import { PHONE, PHONE_MESSAGE } from '../middleware/validate.js'
 
 export async function updateBankCustomer(req, res) {
   try {
@@ -52,6 +53,11 @@ export async function updateBankCustomer(req, res) {
 
       const { location: nextLocation, error: locationError } = parseLocation(latitude, longitude)
       if (locationError) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: locationError })
+
+      // Only a new number is checked: one saved under the older rules must not block other edits.
+      if (phone?.trim() && phone.trim() !== customer.phone && !PHONE.test(phone.trim())) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: PHONE_MESSAGE })
+      }
 
       const previousEmail = normalizeEmail(customer.email)
       const nextEmail = email !== undefined ? normalizeEmail(email) : previousEmail

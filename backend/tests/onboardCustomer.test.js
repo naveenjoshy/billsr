@@ -23,6 +23,21 @@ describe('onboardCustomer account numbers', () => {
     jest.restoreAllMocks()
   })
 
+  it('answers 400 and saves nothing when the phone number is not a number', async () => {
+    jest.spyOn(Agent, 'findOne').mockImplementation(() => chain({ _id: new mongoose.Types.ObjectId() }))
+    jest.spyOn(User, 'findById').mockImplementation(() => chain({ name: 'Agent One' }))
+    const create = jest.spyOn(Customer, 'create')
+    const res = createMockRes()
+    await onboardCustomer({
+      auth: { sub: String(new mongoose.Types.ObjectId()) },
+      body: { name: 'Ravi Stores', phone: 'abc', shopName: 'Ravi Stores', address: 'Market Road' },
+    }, res)
+
+    assert.equal(res.statusCode, 400)
+    assert.match(res.body.message, /Phone must be/)
+    assert.equal(create.mock.calls.length, 0)
+  })
+
   it('answers 409 and saves nothing when the account number is already used by another customer', async () => {
     const agentId = new mongoose.Types.ObjectId()
     const userId = new mongoose.Types.ObjectId()

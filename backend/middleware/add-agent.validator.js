@@ -4,6 +4,7 @@ import { imageKeyPattern } from '../utils/s3.js'
 import {
   fieldFromSchema,
   PHONE,
+  PHONE_MESSAGE,
   userSpec,
   validatePassword,
   validateSection,
@@ -18,7 +19,7 @@ const imageOverrides = (label, purpose) => ({
 const agentSpec = {
   address: fieldFromSchema(Agent, 'address', { label: 'Address', max: 300 }),
   phone_no: fieldFromSchema(Agent, 'phone_no', {
-    label: 'Phone', pattern: PHONE, message: 'Phone must be 7–20 digits (may start with +)',
+    label: 'Phone', pattern: PHONE, message: PHONE_MESSAGE,
   }),
   agent_id_type: fieldFromSchema(Agent, 'agent_id_type', { label: 'ID type', required: false, max: 60 }),
   agent_id_number: fieldFromSchema(Agent, 'agent_id_number', { label: 'ID number', required: false, max: 60 }),

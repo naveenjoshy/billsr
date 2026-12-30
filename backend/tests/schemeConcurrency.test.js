@@ -47,6 +47,15 @@ describe('simultaneous writes to one scheme', () => {
     expect(results.map((r) => r.statusCode)).toEqual([200, 200, 200])
   })
 
+  it('refuses a blank new name and keeps the old one', async () => {
+    stubBank()
+    const [scheme] = await Scheme.create([{ bank_id: bankId, scheme_name: 'Kept', status: 'A' }])
+    const res = createMockRes()
+    await updateScheme({ auth: { sub: userId }, params: { id: String(scheme._id) }, body: { scheme_name: '   ' } }, res)
+    expect(res.statusCode).toBe(400)
+    expect((await Scheme.findById(scheme._id).lean()).scheme_name).toBe('Kept')
+  })
+
   it('onboardings into one scheme at once all succeed, and so does a delete of another scheme', async () => {
     stubBank()
     const [popular] = await Scheme.create([{ bank_id: bankId, scheme_name: 'Popular', status: 'A' }])

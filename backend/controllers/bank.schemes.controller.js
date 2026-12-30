@@ -107,6 +107,9 @@ export async function updateScheme(req, res) {
     }
 
     const { scheme_name, scheme_description, status, permitted_operation, reset_opening_monthly, receipt_config } = req.body
+    if (scheme_name !== undefined && !scheme_name.trim()) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.SCHEME.NAME_REQUIRED })
+    }
 
     // Loaded inside the lock, so a retried transaction re-reads the scheme and applies the change again.
     const scheme = await withTxLock(schemeLockKey(id), async (session) => {

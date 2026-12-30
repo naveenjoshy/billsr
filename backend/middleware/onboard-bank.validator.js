@@ -5,6 +5,7 @@ import {
   userSpec,
   NAME,
   PHONE,
+  PHONE_MESSAGE,
   validatePassword,
   validateSection,
 } from './validate.js'
@@ -14,7 +15,7 @@ const bankSpec = {
   bank_name: fieldFromSchema(Bank, 'bank_name', { label: 'Bank name', max: 160 }),
   address: fieldFromSchema(Bank, 'address', { label: 'Address', max: 300 }),
   phone: fieldFromSchema(Bank, 'phone', {
-    label: 'Phone', pattern: PHONE, message: 'Phone must be 7–20 digits (may start with +)',
+    label: 'Phone', pattern: PHONE, message: PHONE_MESSAGE,
   }),
   name_ceo: fieldFromSchema(Bank, 'name_ceo', {
     label: 'CEO name',

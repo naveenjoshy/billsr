@@ -20,6 +20,7 @@ import { emitToBank } from '../realtime/socket.js'
 import { istDayKey, istDayStart } from '../utils/istDay.js'
 import { effectiveStatus } from './bank.common.js'
 import { zeroPastCycles } from '../utils/schemeOpening.js'
+import { PHONE, PHONE_MESSAGE } from '../middleware/validate.js'
 
 export async function onboardCustomer(req, res) {
   const agent = await Agent.findOne({ user_id: req.auth.sub })
@@ -52,6 +53,9 @@ export async function onboardCustomer(req, res) {
   }
   if (typeof phone !== 'string' || !phone.trim()) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Valid contact phone number is required.' })
+  }
+  if (!PHONE.test(phone.trim())) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: PHONE_MESSAGE })
   }
   if (typeof shopName !== 'string' || !shopName.trim()) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Business or trade name is required.' })
@@ -298,6 +302,11 @@ export async function updateAgentCustomer(req, res) {
 
       const { location: nextLocation, error: locationError } = parseLocation(latitude, longitude)
       if (locationError) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: locationError })
+
+      // Only a new number is checked: one saved under the older rules must not block other edits.
+      if (phone?.trim() && phone.trim() !== customer.phone && !PHONE.test(phone.trim())) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: PHONE_MESSAGE })
+      }
 
       const previousEmail = normalizeEmail(customer.email)
       const nextEmail = email !== undefined ? normalizeEmail(email) : previousEmail
