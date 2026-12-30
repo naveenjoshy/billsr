@@ -61,6 +61,7 @@ export default function AgentLedgerPage({
       .then((data) => {
         if (!isCancelled) {
           setLedgerData(data)
+          setError(null)
           setIsLoading(false)
         }
       })
@@ -101,8 +102,10 @@ export default function AgentLedgerPage({
     window.print()
   }
 
-  const transactions = ledgerData?.transactions || EMPTY_TRANSACTIONS
-  const summary = ledgerData?.summary || {
+  // A failed load leaves the last day's data behind, which must not show or print under the new date.
+  const dayData = ledgerData?.date === selectedDate ? ledgerData : null
+  const transactions = dayData?.transactions || EMPTY_TRANSACTIONS
+  const summary = dayData?.summary || {
     receipts: { cash: 0, transfer: 0, total: 0, count: 0, cashCount: 0, transferCount: 0 },
     payments: { cash: 0, transfer: 0, total: 0, count: 0, cashCount: 0, transferCount: 0 },
     cashBalanceAtHand: 0,
@@ -231,6 +234,7 @@ export default function AgentLedgerPage({
                 type="button"
                 className="agent-ledger-print-action-btn"
                 onClick={handlePrint}
+                disabled={!dayData}
                 title="Print Thermal Daily Ledger Slip"
               >
                 <img src={succPrinterIcon} alt="" width="16" height="16" />
@@ -298,6 +302,14 @@ export default function AgentLedgerPage({
             </div>
           )}
 
+          {!dayData && isLoading && (
+            <div className="agent-loading-state">
+              <Loader />
+            </div>
+          )}
+
+          {dayData && (
+          <>
           {/* Quick Metrics Bento Grid */}
           <section className="agent-ledger-kpis-grid">
             {/* Total Receipts */}
@@ -364,11 +376,7 @@ export default function AgentLedgerPage({
               </div>
             </div>
 
-            {isLoading ? (
-              <div className="agent-loading-state">
-                <Loader />
-              </div>
-            ) : transactions.length === 0 ? (
+            {transactions.length === 0 ? (
               <div className="agent-ledger-empty-state">
                 <span className="agent-ledger-empty-icon">📅</span>
                 <p>No transactions recorded for {formatDateLabel(selectedDate)}.</p>
@@ -736,6 +744,8 @@ export default function AgentLedgerPage({
               money={money}
             />
           </div>
+          </>
+          )}
         </main>
 
         {/* Bottom Navigation */}

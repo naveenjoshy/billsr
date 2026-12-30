@@ -132,6 +132,12 @@
   background: #e04f28;
 }
 
+.agent-ledger-print-action-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+  transform: none;
+}
+
 /* Date Selector Ribbon */
 .agent-ledger-date-picker-bar {
   display: flex;
