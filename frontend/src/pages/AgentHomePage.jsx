@@ -40,6 +40,7 @@ import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
 import { formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import QrScannerModal from '../components/QrScannerModal'
+import { canHandover } from '../utils/handoverSlip'
 import { decodeCustomerQr } from '../utils/qrPayload'
 import { googleMapsDirectionsUrl } from '../utils/maps'
 import { normalizePhoneDigits, PHONE_DIGITS, PHONE_PREFIX } from '../utils/validators'
@@ -1188,7 +1189,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                     type="button"
                     className="agent-action-btn"
                     onClick={() => handleAction('handover')}
-                    disabled={!hasCustomers && !(hold?.held > 0)}
+                    disabled={!canHandover(hasCustomers, hold?.held)}
                     data-node-id="4:1812"
                   >
                     <div className="agent-action-icon-bg bg-navy" data-node-id="4:1814">
@@ -1245,7 +1246,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                 <div className="agent-vendor-list" data-node-id="4:1831">
                   {todayTransactions.length === 0 ? (
                     <div className="agent-empty-queue">
-                      {hasCustomers ? 'No transactions recorded yet today. Tap Transact to record a collection.' : 'No transactions yet. Onboard a customer to start collecting.'}
+                      {homeData && !hasCustomers ? 'No transactions yet. Onboard a customer to start collecting.' : 'No transactions recorded yet today. Tap Transact to record a collection.'}
                     </div>
                   ) : (
                     todayTransactions.map((item, index) => {

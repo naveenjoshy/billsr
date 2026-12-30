@@ -15,3 +15,6 @@ export async function confirmForSlip(fromDate, toDate, { getSummary, confirm }) 
 // A report belongs to the dates it was made for. After a date changes it must be made again.
 export const forDates = (summary, fromDate, toDate) =>
   summary?.fromDate === fromDate && summary?.toDate === toDate ? summary : null
+
+// An agent whose customers were all moved away must still be able to hand over the cash they hold.
+export const canHandover = (hasCustomers, held) => hasCustomers || Number(held) > 0

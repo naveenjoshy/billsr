@@ -27,11 +27,14 @@ export default function AgentCollectionRoutePage({
 
   const reload = () => getAgentHome().then(setData)
 
+  // Raised by the Retry button to load again.
+  const [attempt, setAttempt] = useState(0)
+
   useEffect(() => {
     reload()
       .catch((err) => toast.error(err instanceof Error ? err.message : 'Unable to load routes.', 'Load Error'))
       .finally(() => setIsLoading(false))
-  }, [toast])
+  }, [toast, attempt])
 
   const routes = useMemo(() => data?.routes || [], [data])
   const selectedRoute = routes.find((r) => r._id === selectedRouteId) || routes[0] || null
@@ -118,7 +121,22 @@ export default function AgentCollectionRoutePage({
             <Loader />
           ) : (
             <>
-              {routes.length === 0 ? (
+              {!data ? (
+                <section className="route-card route-empty-state">
+                  <h2 className="route-card-title">Couldn&apos;t load routes</h2>
+                  <p className="route-empty">Check your connection and try again.</p>
+                  <button
+                    type="button"
+                    className="route-primary-btn"
+                    onClick={() => {
+                      setIsLoading(true)
+                      setAttempt((n) => n + 1)
+                    }}
+                  >
+                    Retry
+                  </button>
+                </section>
+              ) : routes.length === 0 ? (
                 <section className="route-card route-empty-state">
                   <img src={routesIcon} alt="" width="32" height="32" />
                   <h2 className="route-card-title">No routes yet</h2>

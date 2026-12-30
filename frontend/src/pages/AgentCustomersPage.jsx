@@ -46,6 +46,7 @@ export default function AgentCustomersPage({
   const [customers, setCustomers] = useState([])
   const [availableSchemes, setAvailableSchemes] = useState([])
   const [isLoading, setIsLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
 
   // Edit Modal State
@@ -92,10 +93,12 @@ export default function AgentCustomersPage({
   const fetchCustomers = useCallback(() => {
     return getAgentCustomers()
       .then((res) => {
+        setLoadFailed(false)
         setCustomers(res.customers || [])
         setAvailableSchemes(res.availableSchemes || [])
       })
       .catch((err) => {
+        setLoadFailed(true)
         toast.error(
           err instanceof Error ? err.message : 'Unable to load customer...',
           'Connection Error',
@@ -409,6 +412,21 @@ export default function AgentCustomersPage({
           {isLoading ? (
             <div className="agent-customers-loading">
               <Loader />
+            </div>
+          ) : loadFailed && customers.length === 0 ? (
+            <div className="agent-customers-empty">
+              <h3>Couldn&apos;t load customers</h3>
+              <p>Check your connection and try again.</p>
+              <button
+                type="button"
+                className="empty-action-btn"
+                onClick={() => {
+                  setIsLoading(true)
+                  fetchCustomers().finally(() => setIsLoading(false))
+                }}
+              >
+                Retry
+              </button>
             </div>
           ) : filteredCustomers.length === 0 ? (
             <div className="agent-customers-empty">

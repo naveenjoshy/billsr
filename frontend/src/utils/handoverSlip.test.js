@@ -1,6 +1,6 @@
 import { it } from 'node:test'
 import assert from 'node:assert/strict'
-import { confirmForSlip, forDates } from './handoverSlip.js'
+import { confirmForSlip, forDates, canHandover } from './handoverSlip.js'
 
 it('prints the totals the server saved, not the ones read before confirming', async () => {
   const slip = await confirmForSlip('2026-12-29', '2026-12-30', {
@@ -20,4 +20,10 @@ it('drops a report once either date has changed', () => {
   assert.equal(forDates(summary, '2026-12-29', '2026-12-30'), summary)
   assert.equal(forDates(summary, '2026-12-28', '2026-12-30'), null)
   assert.equal(forDates(summary, '2026-12-29', '2026-12-29'), null)
+})
+
+it('keeps handover open while cash is held', () => {
+  assert.equal(canHandover(false, 500), true)
+  assert.equal(canHandover(true, 0), true)
+  assert.equal(canHandover(false, 0), false)
 })

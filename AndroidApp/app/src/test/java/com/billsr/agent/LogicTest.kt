@@ -10,6 +10,14 @@ import java.time.Instant
 
 class LogicTest {
     @Test
+    fun handoverStaysOpenWhileCashIsHeld() {
+        fun home(customers: String, held: Int) = JSONObject("""{"customers":[$customers],"cashHold":{"held":$held}}""")
+        assertTrue(canHandover(home("", 500)))
+        assertTrue(canHandover(home("{}", 0)))
+        assertTrue(!canHandover(home("", 0)))
+    }
+
+    @Test
     fun moneyUsesIndianGrouping() {
         assertEquals("₹12,34,567.50", money(1234567.5))
         assertEquals("-₹1,000.00", money(-1000.0))

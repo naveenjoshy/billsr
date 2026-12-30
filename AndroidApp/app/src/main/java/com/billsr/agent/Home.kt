@@ -152,7 +152,7 @@ fun HomeScreen(app: AppModel, go: (Screen) -> Unit, onSelect: (JSONObject) -> Un
                 Operation(R.drawable.ic_scan_qr, "Scan QR", Accent, hasCustomers, tile) { scanning = true }
                 Operation(R.drawable.ic_transact_action, "Transact", Teal, hasCustomers, tile) { go(Screen.Transact()) }
                 Operation(R.drawable.ic_print_slip, "Last Slip", Color.Unspecified, last != null, tile) { go(Screen.Receipt(receiptOf(last!!, home, true))) }
-                Operation(R.drawable.ic_handover, "Handover", Color.Unspecified, hasCustomers || hold.d("held") > 0, tile) { go(Screen.Handover) }
+                Operation(R.drawable.ic_handover, "Handover", Color.Unspecified, canHandover(home), tile) { go(Screen.Handover) }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

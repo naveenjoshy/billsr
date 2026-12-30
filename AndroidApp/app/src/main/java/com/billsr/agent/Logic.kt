@@ -138,6 +138,9 @@ fun findCustomerByCode(home: JSONObject, raw: String): JSONObject? {
     }
 }
 
+// An agent whose customers were all moved away must still be able to hand over the cash they hold.
+fun canHandover(home: JSONObject) = home.objs("customers").isNotEmpty() || home.obj("cashHold").d("held") > 0
+
 fun isApproved(customer: JSONObject) = customer.optBoolean("isApproved", true) && customer.s("status") != "P"
 
 // Why a customer who is not approved is locked: only a pending one is still waiting for the bank.
