@@ -12,7 +12,7 @@ import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
 import { PHOTO_IN_USE_MESSAGE, isPhotoUsedByAnother } from '../utils/photoOwnership.js'
 import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { sendIfLockBusy, withLeases, withTxLock } from '../utils/txLock.js'
-import { schemeLockKey, sendIfSchemeUnavailable, touchEnrollableSchemes } from '../utils/enrolment.js'
+import { TARGET_MESSAGE, enrolledSchemeView, hasBadTarget, schemeLockKey, sendIfSchemeUnavailable, touchEnrollableSchemes } from '../utils/enrolment.js'
 import { parseLocation, toLatLng } from '../utils/geo.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
@@ -287,6 +287,8 @@ export async function updateAgentCustomer(req, res) {
         return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: PHOTO_IN_USE_MESSAGE })
       }
 
+      if (hasBadTarget(enrolledSchemeIds, schemeTargets)) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: TARGET_MESSAGE })
+
       let nextAccountNo = customer.account_no
       if (accountNo !== undefined) {
         const acct = await checkAccountNo(accountNo, { bankId: customer.bank_id, currentAccountNo: customer.account_no, customerId: customer._id })
@@ -469,20 +471,7 @@ export async function getAgentCustomersList(req, res) {
       const csList = custSchemeGroup.get(cid) || []
       const enrolledSchemes = csList
         .filter((cs) => cs.scheme_id)
-        .map((cs) => {
-          const sId = String(cs.scheme_id._id || cs.scheme_id)
-          const bal = schemeBalMap.get(`${cid}_${sId}`) ?? (cs.scheme_opening_amount != null ? Number(cs.scheme_opening_amount) : null)
-          return {
-            _id: sId,
-            schemeId: sId,
-            name: cs.scheme_id.scheme_name,
-            schemeName: cs.scheme_id.scheme_name,
-            description: cs.scheme_id.scheme_description,
-            permittedOperation: cs.scheme_id.permitted_operation || 'A',
-            balance: bal,
-            monthlyTarget: cs.monthly_target != null ? Number(cs.monthly_target) : null,
-          }
-        })
+        .map((cs) => enrolledSchemeView(cs, schemeBalMap.get(`${cid}_${String(cs.scheme_id._id)}`)))
 
       const primaryScheme = enrolledSchemes[0] || (bankSchemes[0] ? {
         _id: String(bankSchemes[0]._id),

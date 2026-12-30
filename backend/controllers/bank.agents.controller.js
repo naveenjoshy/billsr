@@ -129,9 +129,7 @@ async function buildAgentRow(agent, { netByAgent, todayByAgent, totalByAgent, cu
   const recent = recentByAgent.get(agentKey) || []
 
   const branchName =
-    agent.branch_name ||
-    (agent.address && agent.address.includes(',') ? agent.address.split(',')[0].trim() : 'Central Market')
-  const routeCode = `Route #CM-${(agent.user_id?.userID || agentKey).slice(-2).toUpperCase()}`
+    agent.branch_name || (agent.address?.includes(',') ? agent.address.split(',')[0].trim() : null)
 
   return {
     _id: agentKey,
@@ -143,7 +141,6 @@ async function buildAgentRow(agent, { netByAgent, todayByAgent, totalByAgent, cu
     phone: agent.phone_no,
     address: agent.address,
     branch: branchName,
-    route: routeCode,
     photoUrl: await getPhotoUrl('agent_photo', agent.agent_photo_url),
     idType: agent.agent_id_type ?? '',
     idNumber: agent.agent_id_number ?? '',
@@ -165,8 +162,6 @@ async function buildAgentRow(agent, { netByAgent, todayByAgent, totalByAgent, cu
     pendingUpdate: agent.pending_update?.requested_at ? agent.pending_update : null,
     device: toDeviceView(agent.device),
     deviceRequest: toDeviceView(agent.device_request),
-    printerId: `BT-PRN-${(agent.user_id?.userID || agentKey).slice(-4).toUpperCase()}`,
-    gpsPing: `12m ago (${branchName.split(' ')[0] || 'Market'})`,
     recent: recent.map((tx) => {
       const cust = tx.customer_id ? customerMap.get(String(tx.customer_id)) : null
       return {

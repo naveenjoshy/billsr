@@ -11,6 +11,7 @@ import { User } from '../models/User.js'
 import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl } from '../utils/s3.js'
 import { DAY_MS, effectiveStatus, num, sumBy } from './bank.common.js'
+import { enrolledSchemeView } from '../utils/enrolment.js'
 import { toRouteView } from './agent.route.controller.js'
 import { istDayBounds, istDayKey, istDayStart } from '../utils/istDay.js'
 import { zeroPastCycles } from '../utils/schemeOpening.js'
@@ -109,26 +110,15 @@ function buildCustomerView(c, { custSchemeGroup, custSchemeBalanceMap, custBalan
   const enrolledSchemes = schemesForCust
     .filter((cs) => cs.scheme_id)
     .map((cs) => {
-      const sId = String(cs.scheme_id._id || cs.scheme_id)
-      const sBal = custSchemeBalanceMap.get(`${cid}_${sId}`) ?? (cs.scheme_opening_amount != null ? num(cs.scheme_opening_amount) : null)
-      const defaultTarget = cs.scheme_id?.default_monthly_target != null ? num(cs.scheme_id.default_monthly_target) : null
-      const mTarget = cs.monthly_target != null ? num(cs.monthly_target) : defaultTarget
-      const mCollected = custSchemeMonthMap.get(`${cid}_${sId}`) ?? 0
-      const mPct = mTarget > 0 ? Math.min(Math.round((mCollected / mTarget) * 100), 100) : 0
+      const view = enrolledSchemeView(cs, custSchemeBalanceMap.get(`${cid}_${String(cs.scheme_id._id)}`))
+      const collected = custSchemeMonthMap.get(`${cid}_${view.schemeId}`) ?? 0
       return {
-        _id: sId,
-        schemeId: sId,
-        name: cs.scheme_id.scheme_name,
-        schemeName: cs.scheme_id.scheme_name,
-        description: cs.scheme_id.scheme_description,
-        permittedOperation: cs.scheme_id.permitted_operation || 'A',
+        ...view,
         receiptConfig: cs.scheme_id.receipt_config || null,
-        balance: sBal,
         // Lets the phone's saved copy zero this balance when a new month starts.
-        ...(cs.scheme_id.reset_opening_monthly && custSchemeBalanceMap.has(`${cid}_${sId}`) && { resetsMonthly: true }),
-        monthlyTarget: mTarget,
-        collectedMonth: mCollected,
-        targetPct: mPct,
+        ...(cs.scheme_id.reset_opening_monthly && custSchemeBalanceMap.has(`${cid}_${view.schemeId}`) && { resetsMonthly: true }),
+        collectedMonth: collected,
+        targetPct: view.monthlyTarget > 0 ? Math.min(Math.round((collected / view.monthlyTarget) * 100), 100) : 0,
       }
     })
 

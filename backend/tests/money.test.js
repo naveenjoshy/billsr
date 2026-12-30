@@ -119,6 +119,7 @@ describe('createAgentTransaction withdrawal limit check', () => {
       status: 'A',
       is_approved: true,
     }))
+    jest.spyOn(CustomerScheme, 'updateOne').mockResolvedValue({ matchedCount: 1 })
     jest.spyOn(CustomerScheme, 'find').mockImplementation(() =>
       makeChainableQuery([
         {
@@ -126,13 +127,10 @@ describe('createAgentTransaction withdrawal limit check', () => {
           scheme_opening_amount: 0,
         },
       ]))
-    jest.spyOn(Scheme, 'findOne').mockImplementation(() =>
-      makeChainableQuery({
-        _id: ids.schemeId,
-        scheme_name: 'Daily',
-        permitted_operation: permittedOperation,
-        receipt_config: null,
-      }))
+    const scheme = { _id: ids.schemeId, scheme_name: 'Daily', status: 'A', permitted_operation: permittedOperation, receipt_config: null }
+    jest.spyOn(Scheme, 'findOne').mockImplementation(() => makeChainableQuery(scheme))
+    jest.spyOn(Scheme, 'findById').mockImplementation(() => makeChainableQuery(scheme))
+    jest.spyOn(Customer, 'findById').mockImplementation(() => makeChainableQuery({ _id: ids.customerId, name: 'Test Customer', status: 'A' }))
     jest.spyOn(Transaction, 'findOne').mockImplementation(() =>
       makeChainableQuery(
         lastBalance == null ? null : { balance_snapshot: { new_balance: lastBalance }, collect_date: lastCollectDate },
@@ -914,10 +912,13 @@ describe('cancelTransaction handover guard', () => {
     jest.spyOn(ReceiptCounter, 'exists').mockReturnValue({ session: async () => ({ _id: 'receipt' }) })
     jest.spyOn(ReceiptCounter, 'findOneAndUpdate').mockImplementation(() => makeChainableQuery({ seq: 2 }))
     jest.spyOn(Customer, 'findOne').mockImplementation(async () => ({ _id: customerId, name: 'Cust', status: 'A', is_approved: true }))
+    jest.spyOn(CustomerScheme, 'updateOne').mockResolvedValue({ matchedCount: 1 })
     jest.spyOn(CustomerScheme, 'find').mockImplementation(() =>
       makeChainableQuery([{ scheme_id: { _id: schemeId, scheme_name: 'Daily', permitted_operation: 'B' }, scheme_opening_amount: 0 }]))
-    jest.spyOn(Scheme, 'findOne').mockImplementation(() =>
-      makeChainableQuery({ _id: schemeId, scheme_name: 'Daily', permitted_operation: 'B', receipt_config: null }))
+    const scheme = { _id: schemeId, scheme_name: 'Daily', status: 'A', permitted_operation: 'B', receipt_config: null }
+    jest.spyOn(Scheme, 'findOne').mockImplementation(() => makeChainableQuery(scheme))
+    jest.spyOn(Scheme, 'findById').mockImplementation(() => makeChainableQuery(scheme))
+    jest.spyOn(Customer, 'findById').mockImplementation(() => makeChainableQuery({ _id: customerId, name: 'Cust', status: 'A' }))
     Transaction.findOne.mockImplementation(() =>
       makeChainableQuery({ balance_snapshot: { new_balance: t2UpdatedBalance } }),
     )

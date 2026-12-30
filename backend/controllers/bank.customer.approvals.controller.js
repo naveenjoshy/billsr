@@ -2,14 +2,12 @@ import mongoose from 'mongoose'
 import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Customer } from '../models/Customer.js'
-import { CustomerScheme } from '../models/CustomerScheme.js'
-import { Transaction } from '../models/Transaction.js'
 import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
 import { deletePhotoIfReplaced } from '../utils/s3.js'
 import { emitToAgent, emitToBank } from '../realtime/socket.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
-import { sendIfSchemeUnavailable, touchEnrollableSchemes } from '../utils/enrolment.js'
-import { DEFAULT_MONTHLY_TARGET, effectiveStatus, findOwnBank } from './bank.common.js'
+import { sendIfSchemeUnavailable, syncCustomerSchemes } from '../utils/enrolment.js'
+import { effectiveStatus, findOwnBank } from './bank.common.js'
 
 export async function approveCustomerEnrollment(req, res) {
   try {
@@ -187,55 +185,8 @@ export async function approveCustomerUpdate(req, res) {
       if (pu.shop_photo_url !== undefined) customer.shop_photo_url = pu.shop_photo_url
       if (pu.location?.coordinates?.length === 2) customer.location = pu.location
 
-      // Handle enrolled schemes if requested with individual monthly targets
       if (Array.isArray(pu.enrolledSchemeIds) && pu.enrolledSchemeIds.length > 0) {
-        const currentSchemes = await CustomerScheme.find({ customer_id: customer._id })
-        const currentSchemeMap = new Map(currentSchemes.map((cs) => [String(cs.scheme_id), cs]))
-        const targetSchemeIdSet = new Set(pu.enrolledSchemeIds.map(String))
-        const newSchemeIds = [...targetSchemeIdSet].filter((id) => !currentSchemeMap.has(id))
-        if (newSchemeIds.length) await touchEnrollableSchemes(customer.bank_id, newSchemeIds, session)
-        const targetsMap = pu.schemeTargets || {}
-
-        for (const targetId of targetSchemeIdSet) {
-          const indivTarget = targetsMap[targetId] != null && !isNaN(Number(targetsMap[targetId]))
-            ? Number(targetsMap[targetId])
-            : DEFAULT_MONTHLY_TARGET
-
-          if (!currentSchemeMap.has(targetId) && mongoose.isValidObjectId(targetId)) {
-            await CustomerScheme.create([{
-              customer_id: customer._id,
-              scheme_id: targetId,
-              scheme_opening_amount: 0,
-              monthly_target: indivTarget,
-              remittance_periodicity: 'D',
-              audit_trail: {
-                created_by: req.auth.sub,
-                modified_by: req.auth.sub,
-              },
-            }], { session })
-          } else if (currentSchemeMap.has(targetId)) {
-            const existingCs = currentSchemeMap.get(targetId)
-            if (targetsMap[targetId] != null && !isNaN(Number(targetsMap[targetId]))) {
-              existingCs.monthly_target = indivTarget
-              if (!existingCs.audit_trail) existingCs.audit_trail = {}
-              existingCs.audit_trail.modified_at = new Date()
-              existingCs.audit_trail.modified_by = req.auth.sub
-              await existingCs.save({ session })
-            }
-          }
-        }
-
-        // One query for all dropped schemes, instead of one per scheme.
-        const droppedSchemeIds = currentSchemes.map((cs) => String(cs.scheme_id)).filter((sId) => !targetSchemeIdSet.has(sId))
-        const droppedWithTx = new Set(
-          (await Transaction.distinct('scheme_id', { customer_id: customer._id, scheme_id: { $in: droppedSchemeIds } })).map(String),
-        )
-        for (const cs of currentSchemes) {
-          const sId = String(cs.scheme_id)
-          if (!targetSchemeIdSet.has(sId) && !droppedWithTx.has(sId)) {
-            await CustomerScheme.deleteOne({ _id: cs._id }, { session })
-          }
-        }
+        await syncCustomerSchemes({ customer, schemeIds: pu.enrolledSchemeIds, targets: pu.schemeTargets, userId: req.auth.sub, session })
       }
 
       customer.pending_update = null

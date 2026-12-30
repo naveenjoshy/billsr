@@ -170,7 +170,6 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
       'Agent Code',
       'Name',
       'Branch',
-      'Route',
       'Phone',
       'Held Amount',
       'Limit',
@@ -187,7 +186,6 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
       csvCell(a.agentCode),
       csvCell(a.name),
       csvCell(a.branch),
-      csvCell(a.route),
       csvCell(a.phone),
       a.held,
       a.limit,
@@ -703,12 +701,11 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                           </div>
                         </td>
 
-                        {/* Branch & Route */}
+                        {/* Branch */}
                         <td>
                           <div className="am-branch-cell">
-                            <strong className="am-branch-title">{agent.branch || 'Central Market'}</strong>
+                            <strong className="am-branch-title">{agent.branch || '—'}</strong>
                             <span className="am-vendor-count">{agent.customers ?? 0} Assigned Customers</span>
-                            <span className="am-route-link">{agent.route || 'Route #CM-04'}</span>
                           </div>
                         </td>
 
@@ -876,7 +873,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                     <div className="telemetry-code-branch">
                       <span>{selected.agentCode}</span>
                       <span>•</span>
-                      <span>{selected.branch || 'Central Market Branch'}</span>
+                      <span>{selected.branch || '—'}</span>
                     </div>
                   </div>
                 </div>

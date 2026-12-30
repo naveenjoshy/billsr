@@ -143,6 +143,12 @@ function customerBlockMessage(customer) {
   return null
 }
 
+function schemeBlockMessage(scheme, type) {
+  if (scheme?.status !== 'A') return 'Selected scheme does not exist or is inactive.'
+  if (type === 'W' && scheme.permitted_operation === 'S') return `Withdrawals are not permitted for scheme '${scheme.scheme_name}' (Deposit Only).`
+  return null
+}
+
 // Picks the scheme for this entry: the requested one (active, and enrolled when the customer has enrolments),
 // else the customer's first enrolled scheme, else any active scheme of the bank.
 async function resolveScheme(agent, schemeId, enrolledCustomerSchemes) {
@@ -183,6 +189,12 @@ async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enro
     }
   }
 
+  // Checked again here: the bank may have switched the customer or scheme off while this entry waited for the lock.
+  const customerNow = await Customer.findById(customerId).session(session).lean()
+  const schemeNow = await Scheme.findById(finalSchemeId).session(session).lean()
+  const refusal = (customerNow ? customerBlockMessage(customerNow) : 'Customer not found.') || schemeBlockMessage(schemeNow, type)
+  if (refusal) return { errorStatus: HTTP_STATUS.BAD_REQUEST, errorMessage: refusal }
+
   const lastTx = await Transaction.findOne({
     customer_id: customerId,
     scheme_id: finalSchemeId,
@@ -210,6 +222,15 @@ async function postLedgerEntry(session, { agent, customerId, finalSchemeId, enro
     return { errorStatus: HTTP_STATUS.BAD_REQUEST, errorMessage: 'Selected scheme does not exist or is inactive.' }
   }
   const { reset_opening_monthly: resetMonthly } = scheme
+
+  // The bank may have removed this scheme from the customer since the first check. Writing to the enrolment also
+  // makes a removal that runs at the same time conflict with this entry, so one of the two is redone.
+  if (enrolledCustomerSchemes.length > 0) {
+    const { matchedCount } = await CustomerScheme.updateOne({ customer_id: customerId, scheme_id: finalSchemeId }, { $set: {} }, { session })
+    if (matchedCount === 0) {
+      return { errorStatus: HTTP_STATUS.BAD_REQUEST, errorMessage: 'This scheme was just removed from the customer. Refresh and choose another.' }
+    }
+  }
 
   let openingBal = null
   if (startsNewCycle(lastTx?.collect_date, txTime, resetMonthly)) {
@@ -341,13 +362,7 @@ export async function createAgentTransaction(req, res) {
   const enrolledCustomerSchemes = await CustomerScheme.find({ customer_id: customerId }).populate('scheme_id').lean()
   const scheme = await resolveScheme(agent, schemeId, enrolledCustomerSchemes)
   if (scheme.error) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: scheme.error })
-  const { finalSchemeId, activeScheme } = scheme
-
-  if (type === 'W' && activeScheme && activeScheme.permitted_operation === 'S') {
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({
-      message: `Withdrawals are not permitted for scheme '${activeScheme.scheme_name}' (Deposit Only).`,
-    })
-  }
+  const { finalSchemeId } = scheme
 
   // The handover lock is taken first, so a handover confirm either finishes before this entry is checked
   // against its cutoff, or waits until the entry is saved. The cutoff is checked again with a fresh read.

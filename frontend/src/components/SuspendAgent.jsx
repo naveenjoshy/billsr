@@ -127,7 +127,7 @@ export default function SuspendAgent({
               <div className="am-suspend-agent-sub">
                 <span>{agent.agentCode}</span>
                 <span>•</span>
-                <span>{agent.branch || 'Central Market Branch'}</span>
+                <span>{agent.branch || '—'}</span>
                 <span>•</span>
                 <span>{agent.phone || 'No phone'}</span>
               </div>

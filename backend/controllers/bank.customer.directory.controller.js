@@ -8,7 +8,8 @@ import { Transaction } from '../models/Transaction.js'
 import { toLatLng } from '../utils/geo.js'
 import { getPhotoUrl } from '../utils/s3.js'
 import { escapeRegex } from '../utils/regex.js'
-import { DEFAULT_MONTHLY_TARGET, effectiveStatus, findOwnBank } from './bank.common.js'
+import { effectiveStatus, findOwnBank } from './bank.common.js'
+import { enrolledSchemeView } from '../utils/enrolment.js'
 import { zeroPastCycles } from '../utils/schemeOpening.js'
 
 export async function getPendingCustomerApprovalsCount(req, res) {
@@ -196,19 +197,7 @@ async function buildCustomerDirectoryRow(c, { schemeGroup, schemeBalMap, txStats
   const csList = schemeGroup.get(cid) || []
   const enrolledSchemes = csList
     .filter((cs) => cs.scheme_id)
-    .map((cs) => {
-      const sId = String(cs.scheme_id._id || cs.scheme_id)
-      const bal = schemeBalMap.get(`${cid}_${sId}`) ?? (cs.scheme_opening_amount != null ? Number(cs.scheme_opening_amount) : 0)
-      const mTarget = cs.monthly_target != null ? Number(cs.monthly_target) : DEFAULT_MONTHLY_TARGET
-      return {
-        _id: sId,
-        schemeId: sId,
-        name: cs.scheme_id.scheme_name,
-        permittedOperation: cs.scheme_id.permitted_operation || 'A',
-        balance: bal,
-        monthlyTarget: mTarget,
-      }
-    })
+    .map((cs) => enrolledSchemeView(cs, schemeBalMap.get(`${cid}_${String(cs.scheme_id._id)}`)))
 
   const totalBalance = enrolledSchemes.reduce((sum, s) => sum + s.balance, 0)
   const stats = txStatsMap.get(cid) || { totalDeposits: 0, totalWithdrawals: 0, txCount: 0, lastTxDate: null }

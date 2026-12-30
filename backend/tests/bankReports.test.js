@@ -9,6 +9,7 @@ describe('listAvailableMonths cache', () => {
 
   it('reads the bank history once and reuses the month list for a few minutes', async () => {
     const aggregate = jest.spyOn(Transaction, 'aggregate').mockResolvedValue([{ _id: '2026-11' }, { _id: '2026-10' }])
+    jest.spyOn(Transaction, 'exists').mockResolvedValue(null)
     const bankA = new mongoose.Types.ObjectId()
     const bankB = new mongoose.Types.ObjectId()
     const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)

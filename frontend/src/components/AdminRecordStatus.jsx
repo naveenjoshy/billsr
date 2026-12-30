@@ -215,6 +215,8 @@ export default function AdminRecordStatus() {
             <tbody>
               {records.map((record) => {
                 const draft = draftFor(record)
+                // Only the bank can approve or reject a new customer.
+                const awaitingBank = kind === 'customers' && ['P', 'R'].includes(record.status)
                 return (
                   <tr key={record.id}>
                     <td>{record.label}</td>
@@ -225,6 +227,7 @@ export default function AdminRecordStatus() {
                       <select
                         aria-label="New status"
                         className="admin-record-input"
+                        disabled={awaitingBank}
                         onChange={(e) => editDraft(record, { status: e.target.value })}
                         value={draft.status}
                       >
@@ -245,7 +248,7 @@ export default function AdminRecordStatus() {
                     <td>
                       <button
                         className="admin-primary-button"
-                        disabled={savingId === record.id || !isChangeable(kind, draft.status)}
+                        disabled={awaitingBank || savingId === record.id || !isChangeable(kind, draft.status)}
                         onClick={() => save(record)}
                         type="button"
                       >

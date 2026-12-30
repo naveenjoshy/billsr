@@ -232,6 +232,7 @@ fun EditCustomerScreen(app: AppModel, customer: JSONObject, go: (Screen) -> Unit
                 name.isBlank() -> "Customer name is required."
                 validatePhone(phone, "Contact Phone") != null -> validatePhone(phone, "Contact Phone")
                 enrolled.isEmpty() -> "Please select at least one scheme for the customer."
+                enrolled.any { !(((targets[it] ?: "15000").toDoubleOrNull() ?: 0.0) > 0) } -> "Monthly target must be above 0 for every selected scheme."
                 uploading > 0 -> "Please wait for the photo upload to finish."
                 else -> null
             }
@@ -243,7 +244,7 @@ fun EditCustomerScreen(app: AppModel, customer: JSONObject, go: (Screen) -> Unit
                 .put("accountNo", accountNo.trim()).put("category", category).put("name", name.trim()).put("shopName", shop.trim())
                 .put("phone", storedPhone(phone)).put("email", email.trim()).put("address", address.trim())
                 .put("enrolledSchemeIds", JSONArray(enrolled))
-                .put("schemeTargets", JSONObject().apply { enrolled.forEach { put(it, (targets[it] ?: "15000").toDoubleOrNull() ?: 15000.0) } })
+                .put("schemeTargets", JSONObject().apply { enrolled.forEach { put(it, (targets[it] ?: "15000").toDouble()) } })
             if (emailChanged && email.isNotBlank()) body.put("emailVerificationToken", emailToken)
             if (ownerKey.isNotEmpty()) body.put("customerPhotoUrl", ownerKey)
             if (shopKey.isNotEmpty()) body.put("shopPhotoUrl", shopKey)

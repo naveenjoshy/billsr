@@ -9,6 +9,7 @@ import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
 import { emitToAgent, emitToBank, emitToUser } from '../realtime/socket.js'
 import { withAuditTransaction } from '../utils/auditTx.js'
+import { effectiveStatus } from './bank.common.js'
 import { escapeRegex } from '../utils/regex.js'
 import { istDayEnd, istDayKey, istDayStart } from '../utils/istDay.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
@@ -217,7 +218,8 @@ async function setCustomerStatus(id, status, note, actor) {
     if (!customer) return null
     const previous = customer.status || 'A'
     if (previous === status) return { id, status, unchanged: true }
-    if (status === 'A' && (previous === 'P' || previous === 'R')) {
+    // Neither direction: Pending to Inactive to Active would skip the bank's approval.
+    if (!['A', 'I'].includes(effectiveStatus(customer))) {
       return { error: 'This customer is waiting for bank approval. The bank must approve it first.' }
     }
     customer.status = status

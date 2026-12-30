@@ -581,14 +581,6 @@
   margin-top: 2px;
 }
 
-.am-route-link {
-  font-size: 12px;
-  color: #2563eb;
-  font-weight: 500;
-  display: block;
-  margin-top: 2px;
-}
-
 .am-txns-numbers {
   display: flex;
   align-items: center;
@@ -1571,11 +1563,6 @@
 .dark .am-vendor-count,
 .dark .am-receipts-total {
   color: #94a3b8 !important;
-}
-
-[data-theme='dark'] .am-route-link,
-.dark .am-route-link {
-  color: #60a5fa !important;
 }
 
 [data-theme='dark'] .duration-pill.pill-settled,

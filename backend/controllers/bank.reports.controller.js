@@ -76,7 +76,15 @@ const monthsCache = new Map()
 export async function listAvailableMonths(bankId) {
   const key = String(bankId)
   const hit = monthsCache.get(key)
-  if (hit && Date.now() - hit.at < MONTHS_CACHE_MS) return hit.value
+  if (hit && Date.now() - hit.at < MONTHS_CACHE_MS) {
+    // A list without the current month is stale as soon as that month gets its first entry.
+    const currentMonth = istDayKey(new Date()).slice(0, 7)
+    if (hit.value[0]?.value === currentMonth || !(await Transaction.exists({
+      bank_id: bankId,
+      transaction_status: { $ne: 'C' },
+      collect_date: { $gte: istMonthBounds(currentMonth).start },
+    }))) return hit.value
+  }
   const value = await loadAvailableMonths(bankId)
   monthsCache.set(key, { at: Date.now(), value })
   return value

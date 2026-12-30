@@ -4,14 +4,13 @@ import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Customer } from '../models/Customer.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
-import { Transaction } from '../models/Transaction.js'
 import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
 import { PHOTO_IN_USE_MESSAGE, isPhotoUsedByAnother } from '../utils/photoOwnership.js'
 import { deletePhotoIfReplaced, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { sendIfLockBusy, withLeases, withTxLock } from '../utils/txLock.js'
-import { sendIfSchemeUnavailable, touchEnrollableSchemes } from '../utils/enrolment.js'
+import { TARGET_MESSAGE, hasBadTarget, sendIfSchemeUnavailable, syncCustomerSchemes } from '../utils/enrolment.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
-import { DEFAULT_MONTHLY_TARGET, findOwnBank } from './bank.common.js'
+import { effectiveStatus, findOwnBank } from './bank.common.js'
 import { recordMove } from '../utils/customerMoves.js'
 import { parseLocation } from '../utils/geo.js'
 
@@ -41,6 +40,8 @@ export async function updateBankCustomer(req, res) {
       if (await isPhotoUsedByAnother([customerPhotoUrl, shopPhotoUrl], customer._id)) {
         return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: PHOTO_IN_USE_MESSAGE })
       }
+
+      if (hasBadTarget(enrolledSchemeIds, schemeTargets)) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: TARGET_MESSAGE })
 
       let nextAccountNo = customer.account_no
       if (accountNo !== undefined) {
@@ -119,55 +120,8 @@ export async function updateBankCustomer(req, res) {
         }
       }
 
-      // Sync Customer Schemes with individual monthly targets
       if (Array.isArray(enrolledSchemeIds) && enrolledSchemeIds.length > 0) {
-        const currentSchemes = await CustomerScheme.find({ customer_id: customer._id }).session(session)
-        const currentSchemeMap = new Map(currentSchemes.map((cs) => [String(cs.scheme_id), cs]))
-        const targetSchemeIdSet = new Set(enrolledSchemeIds.map(String))
-        const newSchemeIds = [...targetSchemeIdSet].filter((id) => !currentSchemeMap.has(id))
-        if (newSchemeIds.length) await touchEnrollableSchemes(customer.bank_id, newSchemeIds, session)
-        const targetsMap = schemeTargets || {}
-
-        for (const targetId of targetSchemeIdSet) {
-          const indivTarget = targetsMap[targetId] != null && !isNaN(Number(targetsMap[targetId]))
-            ? Number(targetsMap[targetId])
-            : DEFAULT_MONTHLY_TARGET
-
-          if (!currentSchemeMap.has(targetId) && mongoose.isValidObjectId(targetId)) {
-            await CustomerScheme.create([{
-              customer_id: customer._id,
-              scheme_id: targetId,
-              scheme_opening_amount: 0,
-              monthly_target: indivTarget,
-              remittance_periodicity: 'D',
-              audit_trail: {
-                created_by: req.auth.sub,
-                modified_by: req.auth.sub,
-              },
-            }], { session })
-          } else if (currentSchemeMap.has(targetId)) {
-            const existingCs = currentSchemeMap.get(targetId)
-            if (targetsMap[targetId] != null && !isNaN(Number(targetsMap[targetId]))) {
-              existingCs.monthly_target = indivTarget
-              if (!existingCs.audit_trail) existingCs.audit_trail = {}
-              existingCs.audit_trail.modified_at = new Date()
-              existingCs.audit_trail.modified_by = req.auth.sub
-              await existingCs.save({ session })
-            }
-          }
-        }
-
-        // One query for all dropped schemes, instead of one per scheme.
-        const droppedSchemeIds = currentSchemes.map((cs) => String(cs.scheme_id)).filter((sId) => !targetSchemeIdSet.has(sId))
-        const droppedWithTx = new Set(
-          (await Transaction.distinct('scheme_id', { customer_id: customer._id, scheme_id: { $in: droppedSchemeIds } }).session(session)).map(String),
-        )
-        for (const cs of currentSchemes) {
-          const sId = String(cs.scheme_id)
-          if (!targetSchemeIdSet.has(sId) && !droppedWithTx.has(sId)) {
-            await CustomerScheme.deleteOne({ _id: cs._id }, { session })
-          }
-        }
+        await syncCustomerSchemes({ customer, schemeIds: enrolledSchemeIds, targets: schemeTargets, userId: req.auth.sub, session })
       }
 
       const pendingBeforeDirect = customer.pending_update
@@ -241,6 +195,8 @@ export async function setBankCustomerStatus(req, res) {
     const result = await withTxLock(`pending_${id}`, async (session) => {
       const customer = await Customer.findOne({ _id: id, bank_id: bank._id }).session(session)
       if (!customer) return { notFound: true }
+      // A pending or rejected customer goes through the approval step, not this switch.
+      if (!['A', 'I'].includes(effectiveStatus(customer))) return { notApproved: true }
 
       const prevStatus = customer.status || 'A'
       customer.status = status
@@ -269,6 +225,7 @@ export async function setBankCustomerStatus(req, res) {
       return { customer, actionText }
     })
     if (result.notFound) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
+    if (result.notApproved) return res.status(HTTP_STATUS.CONFLICT).json({ message: 'Only an approved customer can be deactivated or reactivated.' })
     res.json({ message: `Customer has been ${result.actionText}.`, customer: result.customer })
   } catch (error) {
     if (sendIfLockBusy(error, res)) return

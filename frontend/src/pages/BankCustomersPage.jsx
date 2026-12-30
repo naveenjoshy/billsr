@@ -1062,19 +1062,21 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
                               </svg>
                             </button>
 
-                            {/* Deactivate / Reactivate */}
-                            <button
-                              type="button"
-                              className={`bcp-icon-action ${cust.status === 'A' ? 'is-danger-action' : 'is-success-action'}`}
-                              onClick={() => handleOpenStatusToggle(cust)}
-                              title={cust.status === 'A' ? 'Deactivate account' : 'Reactivate account'}
-                              aria-label={cust.status === 'A' ? 'Deactivate account' : 'Reactivate account'}
-                            >
-                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
-                                <line x1="12" y1="2" x2="12" y2="12" />
-                              </svg>
-                            </button>
+                            {/* Deactivate / Reactivate: only for approved customers */}
+                            {(cust.status === 'A' || cust.status === 'I') && (
+                              <button
+                                type="button"
+                                className={`bcp-icon-action ${cust.status === 'A' ? 'is-danger-action' : 'is-success-action'}`}
+                                onClick={() => handleOpenStatusToggle(cust)}
+                                title={cust.status === 'A' ? 'Deactivate account' : 'Reactivate account'}
+                                aria-label={cust.status === 'A' ? 'Deactivate account' : 'Reactivate account'}
+                              >
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                  <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+                                  <line x1="12" y1="2" x2="12" y2="12" />
+                                </svg>
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
