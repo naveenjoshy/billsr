@@ -215,22 +215,29 @@ private fun AgentApp(app: AppModel, biometric: BiometricLogin) {
                         }
                         Text(subtitle(screen), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
-                    if (!app.online) Pill("Offline", Amber)
-                    val failed = app.failedItems
-                    if (app.pendingCount > 0 || failed.isNotEmpty()) {
-                        TextButton(
-                            { if (app.pendingCount > 0) scope.launch { app.sync(announce = true) } else discard = true },
-                            enabled = !app.syncing && (app.pendingCount == 0 || app.online),
-                        ) {
-                            Text(if (app.syncing) "Syncing…" else if (app.pendingCount > 0) "Sync (${app.pendingCount})" else "${failed.size} Failed")
-                        }
-                    }
                     Column(
                         Modifier.clickable { go(Screen.Profile) }.padding(start = 8.dp, top = 6.dp, bottom = 6.dp).widthIn(max = 150.dp),
                         horizontalAlignment = Alignment.End,
                     ) {
                         Text(app.user?.s("name").orEmpty() + " ▾", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(app.view?.obj("agent")?.s("bankName").orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                // Their own row, so they never squeeze the title on a narrow phone.
+                val failed = app.failedItems
+                val unsent = app.pendingCount > 0 || failed.isNotEmpty()
+                if (!app.online || unsent) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (!app.online) Pill("Offline", Amber)
+                        Spacer(Modifier.weight(1f))
+                        if (unsent) {
+                            TextButton(
+                                { if (app.pendingCount > 0) scope.launch { app.sync(announce = true) } else discard = true },
+                                enabled = !app.syncing && (app.pendingCount == 0 || app.online),
+                            ) {
+                                Text(if (app.syncing) "Syncing…" else if (app.pendingCount > 0) "Sync (${app.pendingCount})" else "${failed.size} Failed")
+                            }
+                        }
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
