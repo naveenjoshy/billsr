@@ -93,3 +93,5 @@ captures/
 .gemini/
 .claude/
 .playwright-mcp/
+.hermes.md
+.github/instructions/
