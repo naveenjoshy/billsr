@@ -73,8 +73,10 @@ describe('audit fixes against a real database', () => {
       assert.match(res.body.message, /belongs to another customer/)
     }
 
-    const edit = await call(updateBankCustomer, bankUser, { name: 'Renamed', email: 'jos\u00e9@example.com' })
-    assert.equal(edit.statusCode, 200, edit.body?.message)
+    for (const [handler, userId] of [[updateBankCustomer, bankUser], [updateAgentCustomer, agent.user_id]]) {
+      const edit = await call(handler, userId, { name: 'Renamed', email: 'jos\u00e9@example.com' })
+      assert.equal(edit.statusCode, 200, edit.body?.message)
+    }
   })
 
   async function collector({ schemeStatus = 'A' } = {}) {

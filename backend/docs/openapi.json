@@ -3933,7 +3933,7 @@
               },
               "example": {
                 "action": "approve",
-                "code": "AB12CD34"
+                "code": "AB12CD34EF56AB78"
               }
             }
           }
