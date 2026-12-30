@@ -102,7 +102,6 @@ export async function getDashboard(req, res) {
           $match: {
             bank_id: bank._id,
             transaction_status: 'P',
-            collect_date: { $gte: startOfDay, $lte: endOfDay },
           },
         },
         { $group: { _id: null, total: { $sum: { $toDouble: '$transact_amt' } }, count: { $sum: 1 } } },

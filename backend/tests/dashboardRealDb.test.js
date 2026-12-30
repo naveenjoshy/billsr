@@ -41,6 +41,12 @@ describe('getDashboard against a real MongoDB replica set', () => {
       collect_date: new Date(), receipt_no: `DASH-${bankId}`, balance_snapshot: { opening_bal: 0, new_balance: 100 },
     })
 
+    // A cancellation asked for days ago is still waiting, so it still counts.
+    await Transaction.collection.insertOne({
+      bank_id: bankId, agent_id: agentId, transact_amt: 50, transact_type: 'D', transact_mode: 'C', transaction_status: 'P',
+      collect_date: new Date(Date.now() - 3 * 86400e3), receipt_no: `OLD-${bankId}`,
+    })
+
     const res = createMockRes()
     await getDashboard({ auth: { sub: String(userId) }, query: {} }, res)
 
@@ -49,6 +55,8 @@ describe('getDashboard against a real MongoDB replica set', () => {
     assert.equal(res.body.bank.name, 'Test Bank')
     assert.equal(res.body.kpis.deposits, 100)
     assert.equal(res.body.kpis.transactionCount, 1)
+    assert.equal(res.body.kpis.pendingCount, 1)
+    assert.equal(res.body.kpis.pendingAmount, 50)
   })
 
   it('keeps an old unverified handover on the list behind 50 newer verified ones', async () => {

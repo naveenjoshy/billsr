@@ -55,7 +55,7 @@ export async function sendEmailOtpController(req, res) {
       purpose,
     })
 
-    await OtpChallenge.create({
+    const challenge = await OtpChallenge.create({
       channel: 'email',
       target,
       purpose,
@@ -64,7 +64,14 @@ export async function sendEmailOtpController(req, res) {
       expires_at: expiresAt,
     })
 
-    const result = await sendEmailOtp({ to: target, code, purpose, ttlSeconds })
+    let result
+    try {
+      result = await sendEmailOtp({ to: target, code, purpose, ttlSeconds })
+    } catch (error) {
+      // A code that never went out must not make the user wait before asking again.
+      await OtpChallenge.deleteOne({ _id: challenge._id }).catch(() => null)
+      throw error
+    }
 
     res.json({
       message: result.devMode
