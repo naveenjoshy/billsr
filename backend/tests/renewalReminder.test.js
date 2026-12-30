@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
 import { startReplSet, stopReplSet } from './mongoReplSet.js'
 import { createMockRes } from './helpers.js'
-import { extendLicense, sendRenewalReminder } from '../controllers/admin.banks.controller.js'
+import { extendLicense, sendDueReminders, sendRenewalReminder } from '../controllers/admin.banks.controller.js'
 import { Bank } from '../models/Bank.js'
 import { User } from '../models/User.js'
 
@@ -50,4 +50,26 @@ it('emails an expiring bank once a day and leaves it unsent when the mail fails'
   }, res)
   assert.equal(res.body.bank.reminderSentAt, null)
   assert.equal(await sentAt(), undefined)
+})
+
+it('sends automatic reminders once at 15, 7 and 1 days, and retries a failed one', async () => {
+  const log = jest.spyOn(console, 'log').mockImplementation(() => {})
+  jest.spyOn(console, 'error').mockImplementation(() => {})
+  delete process.env.SMTP_USER
+  await Bank.deleteMany({})
+  const user = await User.create({ userID: 'BNK-2', name: 'Manager', email: 'auto@example.com', password_hash: 'x', role: 'Bank' })
+  const day = 86400e3
+  const expiry = Date.now() + 40 * day
+  await Bank.create({ user_id: user._id, bank_name: 'Auto Bank', address: 'A', phone: '1', license_expiry: new Date(expiry) })
+  const at = (daysBefore) => sendDueReminders(expiry - daysBefore * day)
+
+  process.env.OTP_DEV_LOG = 'false'
+  assert.equal(await at(14), 0)
+  process.env.NODE_ENV = 'development'
+  process.env.OTP_DEV_LOG = 'true'
+  assert.equal(await at(20), 0)
+  for (const [daysBefore, expected] of [[14, 1], [13, 0], [8, 0], [6, 1], [5, 0], [0.5, 1], [0.4, 0]]) {
+    assert.equal(await at(daysBefore), expected, `${daysBefore} days before`)
+  }
+  assert.equal(log.mock.calls.length, 3)
 })

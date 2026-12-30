@@ -119,21 +119,58 @@ fun statementMessage(report: JSONObject): String {
     return lines.joinToString("\n")
 }
 
-// ---- Print slips (HTML for the system print service, 58mm roll) ----
+// ---- Print slips (58mm roll) ----
 
 private fun esc(v: String) = v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
-private class Slip {
+// Characters across 58mm paper in a receipt printer's normal font.
+private const val PAPER_WIDTH = 32
+
+// One slip, printed either through Android's print dialog (html) or straight to a Bluetooth printer (lines).
+class Slip {
+    class Line(val text: String, val bold: Boolean = false)
+
     private val body = StringBuilder()
-    fun center(text: String, bold: Boolean = false) = apply { body.append("<div class='c${if (bold) " b" else ""}'>${esc(text)}</div>") }
-    fun line(text: String) = apply { body.append("<div>${esc(text)}</div>") }
-    fun row(label: String, value: String, bold: Boolean = false) =
-        apply { body.append("<div class='r${if (bold) " b" else ""}'><span>${esc(label)}</span><span>${esc(value)}</span></div>") }
-    fun rule() = apply { body.append("<hr>") }
-    fun gap() = apply { body.append("<br><br>") }
+    val lines = mutableListOf<Line>()
+
+    private fun add(html: String, text: List<String>, bold: Boolean = false) = apply {
+        body.append(html)
+        text.forEach { lines.add(Line(it, bold)) }
+    }
+
+    private fun wrap(text: String) = text.chunked(PAPER_WIDTH).ifEmpty { listOf("") }
+
+    fun center(text: String, bold: Boolean = false) =
+        add("<div class='c${if (bold) " b" else ""}'>${esc(text)}</div>", wrap(text).map { " ".repeat((PAPER_WIDTH - it.length) / 2) + it }, bold)
+
+    fun line(text: String) = add("<div>${esc(text)}</div>", wrap(text))
+
+    fun row(label: String, value: String, bold: Boolean = false): Slip {
+        val gap = PAPER_WIDTH - label.length - value.length
+        val text = if (gap >= 1) listOf(label + " ".repeat(gap) + value) else wrap(label) + wrap(value).map { it.padStart(PAPER_WIDTH) }
+        return add("<div class='r${if (bold) " b" else ""}'><span>${esc(label)}</span><span>${esc(value)}</span></div>", text, bold)
+    }
+
+    fun rule() = add("<hr>", listOf("-".repeat(PAPER_WIDTH)))
+    fun gap() = add("<br><br>", listOf("", ""))
     fun html() = "<!doctype html><meta charset='utf-8'><style>@page{margin:0}body{font:11px monospace;width:54mm;margin:2mm}" +
         ".c{text-align:center}.b{font-weight:bold}.r{display:flex;justify-content:space-between;gap:6px}.r span:last-child{text-align:right}" +
         "hr{border:0;border-top:1px dashed #000}</style><body>$body</body>"
+
+    // ESC/POS bytes, or null when a name uses letters the printer's built-in font does not have.
+    fun escPos(): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        out.write(byteArrayOf(0x1B, 0x40)) // reset
+        for (line in lines) {
+            // Most of these printers have no rupee sign.
+            val text = line.text.replace("₹", "Rs.").replace('—', '-').replace('•', '-')
+            if (text.any { it.code !in 32..126 }) return null
+            out.write(byteArrayOf(0x1B, 0x45, if (line.bold) 1 else 0))
+            out.write("$text\n".toByteArray(Charsets.US_ASCII))
+        }
+        out.write("\n\n\n".toByteArray()) // feed past the tear bar
+        return out.toByteArray()
+    }
 }
 
 private val DEFAULT_FIELDS = listOf(
@@ -141,7 +178,7 @@ private val DEFAULT_FIELDS = listOf(
     "Transaction Amount & Mode", "Ledger Balance Snapshot", "Field Agent ID & GPS Tag", "Thermal Footer Disclaimer",
 )
 
-fun receiptHtml(r: Receipt): String {
+fun receiptSlip(r: Receipt): Slip {
     // Rows are printed only for the fields configured on the scheme.
     val fields = if (r.fields.isEmpty()) DEFAULT_FIELDS.map { JSONObject().put("field_name", it) } else r.fields
     val names = fields.map { it.s("field_name").lowercase() }
@@ -194,10 +231,10 @@ fun receiptHtml(r: Receipt): String {
             )
         }
     }
-    return s.rule().center("TRANSACTION COMPLETED").center("*** Thank you for banking with us! ***").gap().html()
+    return s.rule().center("TRANSACTION COMPLETED").center("*** Thank you for banking with us! ***").gap()
 }
 
-fun ledgerHtml(ledger: JSONObject, groups: LedgerGroups, dateLabel: String, printedAt: String): String {
+fun ledgerSlip(ledger: JSONObject, groups: LedgerGroups, dateLabel: String, printedAt: String): Slip {
     val s = Slip().rule().center(ledger.obj("bank").s("name").uppercase(), true).center("Daily Collection Software • BILLSR")
         .center("*** DAILY ABSTRACT ***", true).row("DATE:", dateLabel).row("AGENT:", ledger.obj("agent").s("name")).row("PRINTED:", printedAt).rule()
     if (ledger.objs("transactions").isEmpty()) s.center("-- NO TRANSACTIONS RECORDED --")
@@ -223,7 +260,7 @@ fun ledgerHtml(ledger: JSONObject, groups: LedgerGroups, dateLabel: String, prin
         .row("Cash Payments:", money(payments.d("cash"))).row("Transfer Payments:", money(payments.d("transfer")))
         .row("TOTAL PAYMENTS:", money(payments.d("total")), true)
         .row("CASH BALANCE AT HAND:", money(summary.d("cashBalanceAtHand")), true)
-        .rule().center("Generated By Billsr").center("*** END OF DAILY REPORT ***").gap().html()
+        .rule().center("Generated By Billsr").center("*** END OF DAILY REPORT ***").gap()
 }
 
 class LedgerGroup(val title: String, val items: List<JSONObject>) {
@@ -242,7 +279,7 @@ class LedgerGroups(transactions: List<JSONObject>) {
     val cancelled = LedgerGroup("Cancelled Receipts", transactions.filter { it.s("statusCode") == "C" })
 }
 
-fun statementHtml(report: JSONObject, printedAt: String): String {
+fun statementSlip(report: JSONObject, printedAt: String): Slip {
     val c = report.obj("customer")
     val summary = report.obj("summary")
     val s = Slip().center(report.obj("bank").s("name"), true).center("Daily Collection Software • BILLSR").rule()
@@ -261,7 +298,7 @@ fun statementHtml(report: JSONObject, printedAt: String): String {
         .row("Cash Payments:", money(payments.d("cash"))).row("Transfer Payments:", money(payments.d("transfer")))
         .row("TOTAL PAYMENTS (DR):", money(payments.d("total")), true)
     if (summary.d("resetAmount") > 0) s.row("Reset at start of month:", "-" + money(summary.d("resetAmount")))
-    return s.row("CLOSING BAL:", money(summary.d("closingBalance")), true).rule().center("Generated: $printedAt").center("*** CUSTOMER COPY ***").gap().html()
+    return s.row("CLOSING BAL:", money(summary.d("closingBalance")), true).rule().center("Generated: $printedAt").center("*** CUSTOMER COPY ***").gap()
 }
 
 data class HandoverReport(
@@ -269,7 +306,7 @@ data class HandoverReport(
     val collected: JSONObject, val payouts: JSONObject, val cashInHand: Double, val count: Int, val daily: List<JSONObject>,
 )
 
-fun handoverHtml(report: HandoverReport, summary: JSONObject, printedAt: String): String {
+fun handoverSlip(report: HandoverReport, summary: JSONObject, printedAt: String): Slip {
     val s = Slip().center(summary.s("bankName"), true).center(report.title, true).line("Agent: ${summary.s("agentName").ifEmpty { "—" }}")
         .line("Period: ${report.from} to ${report.to}").rule()
     for ((label, totals) in listOf("Total Collected" to report.collected, "Total Payout" to report.payouts)) {
@@ -283,5 +320,5 @@ fun handoverHtml(report: HandoverReport, summary: JSONObject, printedAt: String)
     s.row("Total Cash Handing Over", money(report.cashInHand), true).rule().row("No. of Transactions:", report.count.toString()).rule()
         .line("Agent Signature").gap().line(summary.s("agentName")).rule().line("Received By").gap().line("Date: ${report.signed}").rule()
     if (report.confirmedAt.isNotEmpty()) s.center("Confirmed: ${dateTimeText(report.confirmedAt)}")
-    return s.center("Printed: $printedAt").gap().html()
+    return s.center("Printed: $printedAt").gap()
 }

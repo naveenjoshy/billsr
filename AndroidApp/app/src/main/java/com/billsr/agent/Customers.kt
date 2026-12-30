@@ -322,7 +322,7 @@ fun StatementScreen(app: AppModel, customer: JSONObject) {
             if (summary.d("resetAmount") > 0) KeyValue("Reset at start of month", "-" + money(summary.d("resetAmount")))
             KeyValue("Closing Passbook Balance", money(summary.d("closingBalance")), bold = true)
         }
-        Primary("Print") { context.printHtml("Statement ${customer.s("accountNo")}", statementHtml(data, dateTimeText(Instant.now().toString()))) }
+        Primary("Print") { context.printSlip("Statement ${customer.s("accountNo")}", statementSlip(data, dateTimeText(Instant.now().toString()))) }
         Secondary("Share on WhatsApp", icon = R.drawable.ic_tx_share_whatsapp) { context.whatsapp(data.obj("customer").s("phone"), statementMessage(data)) }
     }
 }

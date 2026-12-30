@@ -179,7 +179,7 @@ fun LedgerScreen(app: AppModel, onSelect: (JSONObject) -> Unit) {
         val rows = data.objs("transactions")
         val groups = LedgerGroups(rows)
         Primary("Print Slip", icon = R.drawable.ic_succ_printer) {
-            context.printHtml("Ledger $day", ledgerHtml(data, groups, dateText(day), dateTimeText(Instant.now().toString())))
+            context.printSlip("Ledger $day", ledgerSlip(data, groups, dateText(day), dateTimeText(Instant.now().toString())))
         }
         Text("Transactions • ${dateText(day)} (${rows.size} records)", fontWeight = FontWeight.Bold)
         if (rows.isEmpty()) Text("No transactions recorded for ${dateText(day)}.")

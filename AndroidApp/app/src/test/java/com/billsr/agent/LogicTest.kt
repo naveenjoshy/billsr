@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 
@@ -94,5 +95,17 @@ class LogicTest {
         val result = syncOutbox(outbox, "u") { throw ApiError(401, "Unauthorized") }
         assertEquals(true, result.authRequired)
         assertEquals(2, outbox.pending("u").size)
+    }
+
+    @Test
+    fun bluetoothSlipFitsThePaperAndRefusesLettersThePrinterLacks() {
+        val slip = Slip().center("BANK").rule().row("AMOUNT:", "₹500.00", true)
+            .row("A very long label that will not fit:", "1,23,456.00").line("x".repeat(40))
+        assertTrue(slip.lines.all { it.text.length <= 32 })
+        assertEquals("              BANK", slip.lines[0].text)
+        val printed = String(slip.escPos()!!, Charsets.US_ASCII)
+        assertTrue("Rs.500.00" in printed)
+        assertTrue("1,23,456.00" in printed)
+        assertNull(Slip().row("CUSTOMER:", "\u0D30\u0D3E\u0D27").escPos())
     }
 }

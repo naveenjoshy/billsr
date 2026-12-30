@@ -8,6 +8,11 @@ const BankSchema = new mongoose.Schema({
   name_ceo: { type: String },
   designation: { type: String },
   license_expiry: { type: Date, required: true },
+  // Filled into the Add Agent form; each agent keeps their own values afterwards.
+  agent_defaults: {
+    cash_holding_limit: { type: Number },
+    cash_holding_days: { type: Number }
+  },
   compliance_status: {
     account_status: { type: String, required: true, enum: ['Active', 'Grace', 'Suspended'], default: 'Active' },
     grace_period_end: { type: Date },

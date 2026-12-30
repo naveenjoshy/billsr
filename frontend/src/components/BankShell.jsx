@@ -163,7 +163,10 @@ export default function BankShell({
     },
     {
       group: 'GOVERNANCE',
-      items: [{ label: 'Compliance & Params' }, { label: 'Settings & License' }],
+      items: [
+        { label: 'Compliance & Params', view: 'compliance' },
+        { label: 'Settings & License', view: 'settings' },
+      ],
     },
   ]
 

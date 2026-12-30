@@ -1,6 +1,9 @@
 package com.billsr.agent
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
+import android.content.pm.PackageManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -21,6 +24,11 @@ import com.google.zxing.BarcodeFormat
 import com.journeyapps.barcodescanner.BarcodeEncoder
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 
@@ -84,6 +92,55 @@ fun Context.printHtml(title: String, html: String) {
         }
     }
     web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+}
+
+// ---- Bluetooth receipt printer ----
+
+private fun Context.printerPrefs() = getSharedPreferences("printer", Context.MODE_PRIVATE)
+
+var Context.printerAddress: String?
+    get() = printerPrefs().getString("address", null)
+    set(value) = printerPrefs().edit().putString("address", value).apply()
+
+fun Context.bluetoothAllowed() =
+    Build.VERSION.SDK_INT < 31 || checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+// Name and address of each paired device. Empty when Bluetooth is off or the phone has none. The caller holds the permission.
+@SuppressLint("MissingPermission")
+fun Context.pairedDevices(): List<Pair<String, String>> =
+    getSystemService(BluetoothManager::class.java).adapter?.bondedDevices.orEmpty().map { (it.name ?: it.address) to it.address }
+
+private val SERIAL_PORT = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+private var sending = false
+
+@SuppressLint("MissingPermission")
+private fun Context.sendToPrinter(address: String, bytes: ByteArray) {
+    val device = getSystemService(BluetoothManager::class.java).adapter.getRemoteDevice(address)
+    device.createRfcommSocketToServiceRecord(SERIAL_PORT).use { socket ->
+        socket.connect()
+        socket.outputStream.write(bytes)
+        socket.outputStream.flush()
+        Thread.sleep(700) // closing at once cuts off the end of the slip on many printers
+    }
+}
+
+// Goes straight to the chosen printer. Without one, or when it cannot print the slip, Android's print dialog opens.
+fun Context.printSlip(title: String, slip: Slip) {
+    val address = printerAddress?.takeIf { bluetoothAllowed() } ?: return printHtml(title, slip.html())
+    val bytes = slip.escPos() ?: run {
+        toast("The Bluetooth printer cannot print these letters. Choose a printer below.")
+        return printHtml(title, slip.html())
+    }
+    if (sending) return
+    sending = true
+    MainScope().launch {
+        val sent = withContext(Dispatchers.IO) { runCatching { sendToPrinter(address, bytes) } }
+        sending = false
+        sent.onFailure {
+            toast("Could not reach the Bluetooth printer. Check that it is switched on.")
+            printHtml(title, slip.html())
+        }
+    }
 }
 
 // Camera photos are large; this keeps uploads small and well under the server's 10 MB limit.

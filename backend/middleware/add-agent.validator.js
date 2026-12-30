@@ -53,6 +53,17 @@ export function validateUpdateAgent(req, res, next) {
   next()
 }
 
+// The bank-wide defaults follow the same rules as the values on one agent.
+export function validateAgentDefaults(req, res, next) {
+  const { cash_holding_limit, cash_holding_days } = agentSpec
+  const result = validateSection(req.body, { cash_holding_limit, cash_holding_days }, 'defaults')
+  if (Object.keys(result.errors).length) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.GENERAL.VALIDATION_ERROR, errors: result.errors })
+  }
+  req.agentDefaults = result.output
+  next()
+}
+
 export function validateAddAgent(req, res, next) {
   const body = req.body ?? {}
   const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)

@@ -161,7 +161,7 @@ Read access: Super Admin through `GET /api/admin/audit-logs`; Bank Admin through
 | :--- | :--- | :--- |
 | Unified login by email and password, role-based routing | **Implemented** | Login returns the user; the client routes by role. |
 | Bank license tracking, grace periods, Super Admin extension and suspension | **Implemented** | A suspended bank, or an expired licence with no current grace period, blocks bank and agent login, requests and live updates with `403`. |
-| Daily CRON job to suspend expired banks and send reminders | **Not implemented** | No scheduler exists in the code. `last_renewal_reminder_sent` is stored but nothing sends reminders. |
+| Scheduled licence renewal reminders | **Implemented** | The API checks hourly and emails at 15, 7 and 1 days before expiry. Expired banks are blocked at request time, so no job changes their status. |
 | Agent cash-holding limit enforcement (403 lockout) | **Not implemented as a block** | Limits and holding days are enforced as alerts. Collections are accepted. This was a deliberate product change (see README). |
 | Customer KYC with photos and ID, stored in S3 | **Implemented** | Presigned read URLs. |
 | Customer geo-location (GeoJSON) and map search | **Implemented** | GeoJSON storage with 2dsphere index. Map search UI not verified. |
@@ -172,7 +172,7 @@ Read access: Super Admin through `GET /api/admin/audit-logs`; Bank Admin through
 | Cash handover with bank verification | **Implemented** | Immutable handover records. Handover blocks cancellation of covered transactions. |
 | Approval workflows for customer and agent changes | **Implemented** | Pending updates approved or rejected by the bank. |
 | Global and bank audit trail | **Implemented, with gap** | Controller-written. See Section 8. |
-| Bluetooth ESC/POS printing from a native mobile app | **Not implemented** | There is no native mobile app in this repository. Printing is partial (Section 7). |
+| Bluetooth ESC/POS printing from a native mobile app | **Partial** | The Android app prints slips to a paired printer; not yet tried on hardware. Non-English letters fall back to the print dialog. |
 | Offline-capable agent app | **Not implemented** | The web app requires a connection. |
 | Docker containers, AWS EC2 deployment | **Not in repository** | Deployment is outside this repository. |
 
@@ -198,10 +198,10 @@ Read access: Super Admin through `GET /api/admin/audit-logs`; Bank Admin through
 
 ### 13. Open Items
 
-1. **Scheduled jobs.** Add a daily job to move expired banks to `Grace` or `Suspended` and to send renewal reminders. Needs a scheduler (for example node-cron or an external cron calling an internal endpoint).
+1. **Scheduled jobs.** Renewal reminders run inside the API process (hourly). Move them to an external scheduler only if the API stops running continuously.
 2. **Audit coverage.** Review every write route and confirm it calls the audit writer, or move audit writing into shared middleware.
 3. **Shared rate-limit store** if the API runs on more than one instance.
-4. **Bluetooth printing.** Decide whether printing stays in the browser (print dialog) or moves to a native or Bluetooth module. Then build and test the ESC/POS path.
+4. **Bluetooth printing.** Try the Android app's ESC/POS output on the agents' printers.
 5. **Frontend tests.** Add component and end-to-end tests for the agent and bank flows.
 6. **Remove `Agent.status`** after the migration that moves suspension to `users.is_active`.
 7. **Security headers.** Verify whether a hardening middleware is needed.

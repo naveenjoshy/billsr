@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { validateAddAgent, validateUpdateAgent } from '../middleware/add-agent.validator.js'
+import { validateAddAgent, validateAgentDefaults, validateUpdateAgent } from '../middleware/add-agent.validator.js'
 import {
   createAgent,
   listAgentCustomers,
@@ -41,6 +41,7 @@ import {
   listTransactions,
   rejectCancellation,
 } from '../controllers/bank.transactions.controller.js'
+import { getBankSettings, updateAgentDefaults } from '../controllers/bank.settings.controller.js'
 import { requireAuth, requireRole } from '../middleware/auth.js'
 import { bankSchemas } from '../middleware/requestSchemas.js'
 
@@ -49,6 +50,8 @@ const router = Router()
 router.use(requireAuth, requireRole('Bank'))
 router.get('/dashboard', getDashboard)
 router.get('/audit-events', getAuditEvents)
+router.get('/settings', getBankSettings)
+router.put('/agent-defaults', validateAgentDefaults, updateAgentDefaults)
 router.get('/agents', listAgents)
 router.post('/agents', validateAddAgent, createAgent)
 router.put('/agents/:id', validateUpdateAgent, updateAgent)

@@ -1,5 +1,8 @@
 package com.billsr.agent
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -61,6 +64,7 @@ fun ProfileScreen(app: AppModel, biometric: BiometricLogin) {
                 Text("Add a fingerprint in the phone's settings to use biometric sign-in.")
             }
         }
+        PrinterPanel()
         Panel("Edit user details") {
             if (!user.isNull("pendingUpdate")) Text("Pending bank approval for your previous profile update request.", color = Amber)
             Field(name, { name = it }, "Name", error = errors["profile.name"])
@@ -104,5 +108,30 @@ fun ProfileScreen(app: AppModel, biometric: BiometricLogin) {
             }
         }
         Secondary("Log out") { scope.launch { app.logout() } }
+    }
+}
+
+@Composable
+private fun PrinterPanel() {
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(context.bluetoothAllowed()) }
+    var chosen by remember { mutableStateOf(context.printerAddress.orEmpty()) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        allowed = it
+        if (!it) context.toast("Allow Nearby devices to use a Bluetooth printer.")
+    }
+
+    Panel("Receipt printer") {
+        if (!allowed) {
+            Secondary("Use a Bluetooth printer") { ask.launch(Manifest.permission.BLUETOOTH_CONNECT) }
+        } else {
+            val devices = context.pairedDevices()
+            val options = listOf("" to "Android print dialog") + devices.map { it.second to it.first }
+            Dropdown("Print slips with", options, chosen) {
+                chosen = it
+                context.printerAddress = it.ifEmpty { null }
+            }
+            if (devices.isEmpty()) Text("Turn Bluetooth on and pair the printer in the phone's Bluetooth settings first.")
+        }
     }
 }

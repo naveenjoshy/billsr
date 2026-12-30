@@ -16,6 +16,7 @@ const BankTransactionLedgerPage = lazy(() => import('./pages/BankTransactionLedg
 const BankSchemesReceiptsPage = lazy(() => import('./pages/BankSchemesReceiptsPage'))
 const BankHandoverSummaryPage = lazy(() => import('./pages/BankHandoverSummaryPage'))
 const BankCustomersPage = lazy(() => import('./pages/BankCustomersPage'))
+const BankGovernancePage = lazy(() => import('./pages/BankGovernancePage'))
 const AgentHomePage = lazy(() => import('./pages/AgentHomePage'))
 import { UserUpdateContext } from './context/UserUpdateContext'
 import { clearAgentSnapshots, isSignedOutResult } from './utils/offlineCollections'
@@ -164,6 +165,19 @@ function App() {
     if (bankView === 'schemes') {
       return (
         <BankSchemesReceiptsPage
+          onNavigate={handleBankNavigate}
+          onLoggedOut={handleLoggedOut}
+          onUserUpdated={handleUserUpdated}
+          user={currentUser}
+        />
+      )
+    }
+
+    if (bankView === 'compliance' || bankView === 'settings') {
+      return (
+        <BankGovernancePage
+          key={bankView}
+          activeView={bankView}
           onNavigate={handleBankNavigate}
           onLoggedOut={handleLoggedOut}
           onUserUpdated={handleUserUpdated}

@@ -68,7 +68,7 @@ fun HandoverScreen(app: AppModel) {
     LaunchedEffect(app.revision) { if (summary != null) fetch() }
 
     fun print(report: HandoverReport, data: JSONObject) =
-        context.printHtml("Handover ${report.to}", handoverHtml(report, data, dateTimeText(Instant.now().toString())))
+        context.printSlip("Handover ${report.to}", handoverSlip(report, data, dateTimeText(Instant.now().toString())))
 
     Page {
         Text("Cash Handover", style = MaterialTheme.typography.titleLarge)

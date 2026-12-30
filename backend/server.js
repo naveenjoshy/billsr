@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import fs from 'node:fs';
 import connectDB from './config/db.js';
 import { createApp } from './app.js';
+import { sendDueReminders } from './controllers/admin.banks.controller.js';
 import { closeSocket, initSocket } from './realtime/socket.js';
 import { assertProductionSecrets } from './utils/secrets.js';
 
@@ -33,6 +34,13 @@ assertProductionSecrets();
 
 // 2. Establish connection to your MongoDB Cluster
 connectDB();
+
+// Licence renewal reminders: checked at start-up, then hourly.
+const remind = () => sendDueReminders().catch((error) => console.error('Renewal reminder run failed:', error));
+mongoose.connection.once('open', () => {
+  remind();
+  setInterval(remind, 60 * 60 * 1000).unref();
+});
 
 const app = createApp();
 const httpServer = http.createServer(app);

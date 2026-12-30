@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { addAgent } from '../services/bankService'
+import { addAgent, getBankSettings } from '../services/bankService'
 import { checkUserIdAvailability } from '../services/authService'
 import { toStoredPhone, validateEmail, validateName, validatePhone, validateUserID } from '../utils/validators'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
@@ -63,6 +63,22 @@ export default function AddAgent({ onClose, onCreated }) {
   const [userIdAvailable, setUserIdAvailable] = useState(null)
   const [uploading, setUploading] = useState({})
   const [emailVerificationToken, setEmailVerificationToken] = useState('')
+
+  // The bank's default limits fill only the boxes still empty. Without them the boxes just start blank.
+  useEffect(() => {
+    getBankSettings()
+      .then(({ agentDefaults }) =>
+        setForm((prev) => ({
+          ...prev,
+          agent: {
+            ...prev.agent,
+            cash_holding_limit: prev.agent.cash_holding_limit || String(agentDefaults.cash_holding_limit ?? ''),
+            cash_holding_days: prev.agent.cash_holding_days || String(agentDefaults.cash_holding_days ?? ''),
+          },
+        })),
+      )
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     const trimmed = form.user.userID.trim()

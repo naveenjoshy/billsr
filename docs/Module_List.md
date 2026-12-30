@@ -25,6 +25,7 @@ The Super Admin is the platform developer. The role has global scope across all 
 **Purpose:** onboard and control participating banks.
 **Screen:** Super Admin home, "Banks" view (`admin-nav-item`).
 **Features:**
+* The server emails a renewal reminder automatically at 15, 7 and 1 days before expiry.
 * List all banks with status filters: All, Active, On Grace, Suspended, with counts.
 * Onboard a new bank: name, address, phone, CEO, designation, licence expiry, initial account status, grace period end, and the Bank Admin login (user ID, email, temporary password).
 * View each bank's agent count, licence expiry, days left, and compliance status.
@@ -156,8 +157,13 @@ The Bank Admin manages one bank. Every screen is limited to that bank's records.
 
 **Endpoints:** `GET /api/bank/customers/:id/transactions`, `GET /api/bank/transactions/monthly-report`.
 
-### BA-9. Governance (placeholders)
-**Screens:** "Compliance & Params" and "Settings & License" appear in the navigation under "Governance", but have no views and no endpoints yet. Treat them as **not built**.
+### BA-9. Governance
+**Screen:** `BankGovernancePage` ("Compliance & Params" and "Settings & License" views).
+**Features:**
+* **Compliance & Params:** set the default cash holding limit and holding days that fill the Add Agent form. Existing agents keep their own values. Changes are audited.
+* **Settings & License:** licence status, expiry, days left, grace period and bank details (read only).
+
+**Endpoints:** `GET /api/bank/settings`, `PUT /api/bank/agent-defaults`.
 
 ---
 
@@ -293,7 +299,7 @@ The agent works in the field using the native Android app (`AndroidApp/`, Kotlin
 **Endpoints:** `POST /api/uploads`.
 
 ### SH-7. Printing and Messages
-**Features:** thermal and A4/A3 printouts for receipts, ledgers, statements, handover reports, and QR pass cards, plus Android system print dialog support in `AndroidApp`. SMS, WhatsApp, and e-receipt message text is built for sharing (including the Customer Portal link). Direct Bluetooth thermal printing from the native app is not built (see the TRD, Section 7).
+**Features:** thermal and A4/A3 printouts for receipts, ledgers, statements, handover reports, and QR pass cards, plus Android system print dialog support in `AndroidApp`. SMS, WhatsApp, and e-receipt message text is built for sharing (including the Customer Portal link). The Android app can also send receipts, ledger, statement and handover slips straight to a paired Bluetooth receipt printer, chosen under Profile.
 
 ---
 
@@ -313,6 +319,7 @@ The agent works in the field using the native Android app (`AndroidApp/`, Kotlin
 | BA-6 Schemes and Receipts                 | No            | Yes           | No    | No |
 | BA-7 Audit Events                         | No            | Yes           | No    | No |
 | BA-8 Reports and Statements               | No            | Yes           | No    | No |
+| BA-9 Governance                           | No            | Yes           | No    | No |
 | AG-1 Home                                 | No            | No            | Yes   | No |
 | AG-2 Customers                            | No            | No            | Yes   | No |
 | AG-3 Customer Onboarding                  | No            | No            | Yes   | No |
@@ -330,9 +337,4 @@ Note: `GET /api/auth/check-userid` is limited to Super Admin and Bank Admin role
 
 ## 7. Modules Not Yet Built
 
-| Item | Where it is referenced | Status |
-| :--- | :--- | :--- |
-| Compliance & Params | Bank navigation, Governance group | Placeholder, no screen or endpoint |
-| Settings & License | Bank navigation, Governance group | Placeholder, no screen or endpoint |
-| Automatic licence enforcement and scheduled renewal reminders | PRD 3.2, TRD 10 | Not implemented (manual renewal reminder email is implemented in SA-1) |
-| Direct Bluetooth thermal printing from the native app | PRD 3.9, TRD 7 | Not implemented (Android print dialog is supported) |
+None of the items previously listed here remain. Bluetooth printing has not yet been tried on a physical printer, and characters outside basic English (for example Malayalam names) print through the Android print dialog instead.

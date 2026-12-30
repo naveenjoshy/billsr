@@ -17,6 +17,8 @@ const EXPIRING_WINDOW_DAYS = 15
 const MAX_EXTENSION_DAYS = 365
 // One renewal reminder per bank per day, so repeated clicks do not fill the bank's inbox.
 const REMINDER_GAP_MS = DAY_MS
+// Days before expiry at which the automatic reminder goes out.
+const REMINDER_DAYS = [1, 7, 15]
 
 // Tells the bank and the superadmins that a bank's status changed.
 function emitBankStatus(bank, serialized) {
@@ -301,6 +303,69 @@ export async function setSuspension(req, res) {
   }
 }
 
+// Emails one bank and records when. Returns null when one already went in the last 24 hours; throws when the mail fails.
+// `actorId` is the person who asked; the hourly job has none, so it writes no audit row.
+async function emailReminder(bank, actorId = null, at = Date.now()) {
+  // Claim the send first, so two clicks or two runs at once cannot both send.
+  const now = new Date(at)
+  const field = 'compliance_status.last_renewal_reminder_sent'
+  const claim = await Bank.updateOne(
+    { _id: bank._id, $or: [{ [field]: null }, { [field]: { $lte: new Date(now - REMINDER_GAP_MS) } }] },
+    { $set: { [field]: now } },
+  )
+  if (!claim.modifiedCount) return null
+
+  const previous = bank.compliance_status.last_renewal_reminder_sent
+  try {
+    await sendLicenseRenewalReminder({
+      to: bank.user_id.email,
+      recipientName: bank.user_id.name,
+      bankName: bank.bank_name,
+      expiryLabel: new Date(bank.license_expiry).toLocaleDateString('en-GB', { timeZone: 'UTC' }),
+    })
+  } catch (mailError) {
+    await Bank.updateOne({ _id: bank._id }, previous ? { $set: { [field]: previous } } : { $unset: { [field]: 1 } })
+    throw mailError
+  }
+
+  if (actorId) {
+    // The mail has gone, so a failed log entry must not report a failed send.
+    await AuditLog.create({
+      bank_id: bank._id,
+      collection_name: 'banks',
+      document_id: bank._id,
+      description: 'License renewal reminder emailed',
+      changed_field: field,
+      previous_value: previous ?? null,
+      new_value: now,
+      updated_by: actorId,
+    }).catch((error) => console.error('Renewal reminder audit log failed:', error))
+  }
+  return now
+}
+
+// Sends each expiring bank one reminder per milestone. Safe to run as often as wanted.
+export async function sendDueReminders(now = Date.now()) {
+  const banks = await Bank.find({
+    license_expiry: { $lte: new Date(now + REMINDER_DAYS.at(-1) * DAY_MS), $gte: new Date(now - DAY_MS) },
+  }).populate('user_id', 'name email').lean()
+  let sent = 0
+  for (const bank of banks) {
+    if (deriveStatus(bank, now) !== 'expiring' || !bank.user_id?.email) continue
+    const expiry = new Date(bank.license_expiry).getTime()
+    const daysBefore = REMINDER_DAYS.find((days) => expiry - now <= days * DAY_MS)
+    const last = bank.compliance_status.last_renewal_reminder_sent
+    // Any reminder since this milestone began counts, including one sent with the button.
+    if (last && new Date(last).getTime() >= expiry - daysBefore * DAY_MS) continue
+    try {
+      if (await emailReminder(bank, null, now)) sent += 1
+    } catch (error) {
+      console.error(`Renewal reminder email failed for bank ${bank._id}:`, error)
+    }
+  }
+  return sent
+}
+
 export async function sendRenewalReminder(req, res) {
   try {
     const { id } = req.params
@@ -315,44 +380,16 @@ export async function sendRenewalReminder(req, res) {
     const to = bank.user_id?.email
     if (!to) return res.status(HTTP_STATUS.CONFLICT).json({ message: 'This bank has no email address.' })
 
-    // Claim the send first, so two clicks at once cannot both send.
-    const now = new Date()
-    const field = 'compliance_status.last_renewal_reminder_sent'
-    const claim = await Bank.updateOne(
-      { _id: bank._id, $or: [{ [field]: null }, { [field]: { $lte: new Date(now - REMINDER_GAP_MS) } }] },
-      { $set: { [field]: now } },
-    )
-    if (!claim.modifiedCount) {
-      return res.status(HTTP_STATUS.CONFLICT).json({ message: 'A reminder was already sent in the last 24 hours.' })
-    }
-
-    const previous = bank.compliance_status.last_renewal_reminder_sent
+    let sentAt
     try {
-      await sendLicenseRenewalReminder({
-        to,
-        recipientName: bank.user_id.name,
-        bankName: bank.bank_name,
-        expiryLabel: new Date(bank.license_expiry).toLocaleDateString('en-GB', { timeZone: 'UTC' }),
-      })
+      sentAt = await emailReminder(bank, req.auth.sub)
     } catch (mailError) {
       console.error('Renewal reminder email failed:', mailError)
-      await Bank.updateOne({ _id: bank._id }, previous ? { $set: { [field]: previous } } : { $unset: { [field]: 1 } })
       return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to email the reminder. Please try again.' })
     }
+    if (!sentAt) return res.status(HTTP_STATUS.CONFLICT).json({ message: 'A reminder was already sent in the last 24 hours.' })
 
-    // The mail has gone, so a failed log entry must not report a failed send.
-    await AuditLog.create({
-      bank_id: bank._id,
-      collection_name: 'banks',
-      document_id: bank._id,
-      description: 'License renewal reminder emailed',
-      changed_field: field,
-      previous_value: previous ?? null,
-      new_value: now,
-      updated_by: req.auth.sub,
-    }).catch((error) => console.error('Renewal reminder audit log failed:', error))
-
-    bank.compliance_status.last_renewal_reminder_sent = now
+    bank.compliance_status.last_renewal_reminder_sent = sentAt
     res.json({ bank: serializeBank(bank, await loadAgentCounts()) })
   } catch (error) {
     console.error('Renewal reminder error:', error)

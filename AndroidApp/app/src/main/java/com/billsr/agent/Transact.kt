@@ -255,7 +255,7 @@ fun ReceiptScreen(receipt: Receipt, go: (Screen) -> Unit) {
             if (receipt.phone.isNotEmpty()) KeyValue("Phone", receipt.phone, icon = R.drawable.ic_succ_phone)
             KeyValue("Bank", receipt.bankName)
         }
-        Primary("Print Slip (58mm)", icon = R.drawable.ic_succ_printer) { context.printHtml("Receipt ${receipt.receiptNo}", receiptHtml(receipt)) }
+        Primary("Print Slip (58mm)", icon = R.drawable.ic_succ_printer) { context.printSlip("Receipt ${receipt.receiptNo}", receiptSlip(receipt)) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Secondary("Send WhatsApp", modifier = Modifier.weight(1f), icon = R.drawable.ic_tx_share_whatsapp) { context.whatsapp(receipt.phone, eReceiptMessage(receipt)) }
             Secondary("Send SMS", modifier = Modifier.weight(1f), icon = R.drawable.ic_tx_share_sms) { context.sms(receipt.phone, smsMessage(receipt)) }

@@ -191,3 +191,7 @@ export const getBankCustomerTransactionReport = (id, params = {}) => {
   const qs = query.toString()
   return request(`/api/bank/customers/${id}/transactions${qs ? `?${qs}` : ''}`)
 }
+
+export const getBankSettings = () => request('/api/bank/settings')
+
+export const updateAgentDefaults = (defaults) => put('/api/bank/agent-defaults', defaults)
