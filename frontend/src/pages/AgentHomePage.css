@@ -202,6 +202,7 @@
 .agent-kpi-card {
   flex: 1;
   min-width: 0;
+  container-type: inline-size;
   background-color: #ffffff;
   border-radius: 8px;
   padding: 8px;
@@ -230,7 +231,9 @@
 }
 
 .agent-kpi-val {
-  font-size: 14px;
+  /* One line in equal cards: only an amount too long for its card gets smaller type. --len is its character count. */
+  font-size: min(14px, calc(160cqi / var(--len)));
+  white-space: nowrap;
   font-weight: 600;
   color: #0f172a;
   line-height: 20px;

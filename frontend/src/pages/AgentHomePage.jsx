@@ -1022,6 +1022,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
     reloadHomeData()
   }
 
+  const netText = `${(today?.net ?? 0) >= 0 ? '+' : '-'}₹${Math.abs(today?.net ?? 0).toLocaleString('en-IN')}`
   return (
     <div className="agent-shell" data-node-id="4:1673">
       {/* Mobile-constrained Application Container */}
@@ -1100,7 +1101,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                     <img src={collectedIcon} alt="" width="10.67" height="10.67" data-node-id="4:1745" />
                     <span className="agent-kpi-label text-emerald" data-node-id="4:1748">Collected</span>
                   </div>
-                  <span className="agent-kpi-val" data-node-id="4:1752">{moneyShort(today?.collected)}</span>
+                  <span className="agent-kpi-val" style={{ '--len': moneyShort(today?.collected).length }} data-node-id="4:1752">{moneyShort(today?.collected)}</span>
                 </div>
 
                 <div className="agent-kpi-card" data-node-id="4:1754">
@@ -1108,7 +1109,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                     <img src={payoutsIcon} alt="" width="10.67" height="10.67" data-node-id="4:1756" />
                     <span className="agent-kpi-label text-red" data-node-id="4:1759">Payouts</span>
                   </div>
-                  <span className="agent-kpi-val" data-node-id="4:1763">{moneyShort(today?.payouts)}</span>
+                  <span className="agent-kpi-val" style={{ '--len': moneyShort(today?.payouts).length }} data-node-id="4:1763">{moneyShort(today?.payouts)}</span>
                 </div>
 
                 <div className="agent-kpi-card" data-node-id="4:1765">
@@ -1116,8 +1117,8 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                     <img src={cashInHandIcon} alt="" width="12.67" height="12" data-node-id="4:1767" />
                     <span className="agent-kpi-label text-indigo" data-node-id="4:1770">Net Bal</span>
                   </div>
-                  <span className={`agent-kpi-val ${(today?.net ?? 0) >= 0 ? 'text-emerald' : 'text-red'}`} data-node-id="4:1774">
-                    {(today?.net ?? 0) >= 0 ? '+' : '-'}₹{Math.abs(today?.net ?? 0).toLocaleString('en-IN')}
+                  <span className={`agent-kpi-val ${(today?.net ?? 0) >= 0 ? 'text-emerald' : 'text-red'}`} style={{ '--len': netText.length }} data-node-id="4:1774">
+                    {netText}
                   </span>
                 </div>
               </section>

@@ -1009,13 +1009,12 @@
     top: 60px;
     height: auto;
     min-height: 56px;
-    flex-wrap: wrap;
     gap: 8px;
   }
 
   .admin-global-search {
     max-width: none;
-    flex: 1 1 180px;
+    flex: 1 1 0;
     width: auto;
   }
 

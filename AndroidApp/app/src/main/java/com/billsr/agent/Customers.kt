@@ -67,9 +67,10 @@ fun CustomersScreen(app: AppModel, go: (Screen) -> Unit) {
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(c.s("name"), fontWeight = FontWeight.Bold)
                         Text(c.s("shopName").ifEmpty { "Individual Account" }, color = Accent, style = MaterialTheme.typography.bodySmall)
+                        // Under the name, so a narrow phone does not squeeze the name into a thin column.
+                        if (!isApproved(c)) Pill("Pending Approval", Amber, Modifier.padding(top = 4.dp))
+                        else if (!c.isNull("pendingUpdate")) Pill("Edit Pending", Amber, Modifier.padding(top = 4.dp))
                     }
-                    if (!isApproved(c)) Pill("Pending Approval", Amber)
-                    else if (!c.isNull("pendingUpdate")) Pill("Edit Pending", Amber)
                     Text("›", Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

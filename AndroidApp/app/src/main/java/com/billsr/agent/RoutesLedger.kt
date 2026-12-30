@@ -1,5 +1,9 @@
 package com.billsr.agent
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
@@ -74,9 +78,9 @@ fun RoutesScreen(app: AppModel) {
                             Text("${i + 1}", color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         }
                         Text("${c.s("name")}\n${c.s("shopName")}", Modifier.weight(1f).padding(horizontal = 10.dp))
-                        TextButton({ swap(i, i - 1) }, enabled = !busy && i > 0) { Text("↑") }
-                        TextButton({ swap(i, i + 1) }, enabled = !busy && i < ordered.lastIndex) { Text("↓") }
-                        TextButton({ save(ids - c.s("_id")) }, enabled = !busy) { Text("✕") }
+                        TextButton({ swap(i, i - 1) }, enabled = !busy && i > 0, modifier = Modifier.width(40.dp), contentPadding = PaddingValues(0.dp)) { Text("↑") }
+                        TextButton({ swap(i, i + 1) }, enabled = !busy && i < ordered.lastIndex, modifier = Modifier.width(40.dp), contentPadding = PaddingValues(0.dp)) { Text("↓") }
+                        TextButton({ save(ids - c.s("_id")) }, enabled = !busy, modifier = Modifier.width(40.dp), contentPadding = PaddingValues(0.dp)) { Text("✕") }
                     }
                 }
             }
@@ -165,8 +169,10 @@ fun LedgerScreen(app: AppModel, onSelect: (JSONObject) -> Unit) {
                 Box(Modifier.weight(1f)) {
                     Panel {
                         Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(money(side.d("total")), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color)
-                        Text("Cash: ${money(side.d("cash"))}\nTransfer: ${money(side.d("transfer"))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FitText(money(side.d("total")), MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, color = color.takeOrElse { MaterialTheme.colorScheme.onSurface }), 22.sp)
+                        // One line each, so both cards stay the same height whatever the amounts.
+                        FitText("Cash: ${money(side.d("cash"))}", MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant), 12.sp)
+                        FitText("Transfer: ${money(side.d("transfer"))}", MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant), 12.sp)
                     }
                 }
             }

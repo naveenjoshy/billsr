@@ -1093,3 +1093,25 @@
     border: 1px solid #ccc !important;
   }
 }
+
+/* Filters stack and the table scrolls on its own on small screens. */
+@media screen and (max-width: 900px) {
+  .gsl-selectors-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gsl-select {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .gsl-custom-dates,
+  .gsl-presets-list,
+  .gsl-search-type-row {
+    flex-wrap: wrap;
+  }
+
+  .gsl-table-wrap {
+    overflow-x: auto;
+  }
+}

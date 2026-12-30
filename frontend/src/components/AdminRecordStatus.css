@@ -82,3 +82,23 @@
 .admin-record-search {
   flex: none;
 }
+
+@media (max-width: 760px) {
+  .admin-record-status .admin-table-toolbar,
+  .admin-record-filters,
+  .admin-record-search {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .admin-record-status .admin-table-toolbar select,
+  .admin-record-status .admin-table-search,
+  .admin-record-status input[type='date'] {
+    flex: 1 1 130px;
+    width: auto;
+  }
+
+  .admin-record-search {
+    flex: 1 1 100%;
+  }
+}

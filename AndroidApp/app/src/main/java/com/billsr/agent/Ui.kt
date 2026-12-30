@@ -1,5 +1,9 @@
 package com.billsr.agent
 
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -74,6 +78,12 @@ fun BillsrTheme(dark: Boolean, content: @Composable () -> Unit) {
         outline = if (dark) Color(0xFF334155) else Color(0xFFCBD5E1), outlineVariant = line,
     )
     MaterialTheme(colorScheme = colors, shapes = Shapes(Corner, Corner, Corner, Corner, Corner), content = content)
+}
+
+// One line that shrinks to its space: narrow tiles get smaller type, never cut words or split amounts.
+@Composable
+fun FitText(text: String, style: TextStyle, max: TextUnit, modifier: Modifier = Modifier) {
+    BasicText(text, modifier, style = style, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = max))
 }
 
 @Composable

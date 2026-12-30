@@ -1511,3 +1511,14 @@
   background: #0b1120 !important;
 }
 
+
+@media (max-width: 900px) {
+  .schemes-table-card {
+    overflow-x: auto;
+  }
+
+  .schemes-header,
+  .schemes-header-actions {
+    flex-wrap: wrap;
+  }
+}
