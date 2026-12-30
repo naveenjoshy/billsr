@@ -61,7 +61,8 @@ export default function AgentBottomNav({
             key={item.id}
             type="button"
             className={`agent-unified-nav-btn ${isActive ? 'is-active' : ''}`}
-            onClick={item.onClick}
+            // Handlers take optional values such as a customer ID, so the click event must not reach them.
+            onClick={() => item.onClick?.()}
             aria-current={isActive ? 'page' : undefined}
           >
             <div className="agent-unified-nav-icon-wrap">

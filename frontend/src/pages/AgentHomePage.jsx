@@ -893,7 +893,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
           reloadHomeData()
         }}
         onNavigateTransact={(custId) => {
-          if (custId) setSelectedCustomerId(custId)
+          setSelectedCustomerId(custId || '')
           setTransactType('D')
           setActiveTab('transact')
         }}
