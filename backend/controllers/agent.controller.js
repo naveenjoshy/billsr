@@ -287,6 +287,8 @@ export async function getAgentHome(req, res) {
 
   res.json({
     agent: {
+      // The website files its offline queue under the signed-in user's id.
+      id: String(req.auth.sub),
       name: user?.name ?? null,
       userID: user?.userID ?? '',
       phone: agent.phone_no ?? '',

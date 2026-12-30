@@ -68,7 +68,7 @@ fun CustomersScreen(app: AppModel, go: (Screen) -> Unit) {
                         Text(c.s("name"), fontWeight = FontWeight.Bold)
                         Text(c.s("shopName").ifEmpty { "Individual Account" }, color = Accent, style = MaterialTheme.typography.bodySmall)
                         // Under the name, so a narrow phone does not squeeze the name into a thin column.
-                        if (!isApproved(c)) Pill("Pending Approval", Amber, Modifier.padding(top = 4.dp))
+                        if (!isApproved(c)) Pill(lockedLabel(c), Amber, Modifier.padding(top = 4.dp))
                         else if (!c.isNull("pendingUpdate")) Pill("Edit Pending", Amber, Modifier.padding(top = 4.dp))
                     }
                     Text("›", Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -114,7 +114,7 @@ private fun CustomerDetail(c: JSONObject, onDismiss: () -> Unit, go: (Screen) ->
                 if (c.s("phone").isNotEmpty()) Text("📞 ${c.s("phone")}")
                 if (c.s("email").isNotEmpty()) Text("✉️ ${c.s("email")}")
                 if (c.s("address").isNotEmpty()) Text(c.s("address"))
-                if (!approved) Text("Pending Approval — Transactions locked until bank approves", color = Amber)
+                if (!approved) Text("${lockedLabel(c)} — Transactions locked", color = Amber)
                 KeyValue("Total Deposit", amountOrDash(stats, "totalDeposits"))
                 KeyValue("Total Withdrawal", amountOrDash(stats, "totalWithdrawals"))
                 KeyValue("Balance", c.dOrNull("totalBalance")?.let(::money) ?: amountOrDash(c, "balance"), bold = true)

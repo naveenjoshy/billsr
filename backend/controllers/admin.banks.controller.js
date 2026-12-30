@@ -8,6 +8,7 @@ import { Bank } from '../models/Bank.js'
 import { User } from '../models/User.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
 import { DAY_MS } from './bank.common.js'
+import { istDayLabel } from '../utils/istDay.js'
 import { blockedSince, isBankBlocked, recordLiftedBlock } from '../utils/bankAccess.js'
 import { sendLicenseRenewalReminder, sendOnboardingConfirmationEmail } from '../utils/mailer.js'
 import { emitToBank, emitToSuperadmin } from '../realtime/socket.js'
@@ -321,7 +322,7 @@ async function emailReminder(bank, actorId = null, at = Date.now()) {
       to: bank.user_id.email,
       recipientName: bank.user_id.name,
       bankName: bank.bank_name,
-      expiryLabel: new Date(bank.license_expiry).toLocaleDateString('en-GB', { timeZone: 'UTC' }),
+      expiryLabel: istDayLabel(bank.license_expiry),
     })
   } catch (mailError) {
     await Bank.updateOne({ _id: bank._id }, previous ? { $set: { [field]: previous } } : { $unset: { [field]: 1 } })

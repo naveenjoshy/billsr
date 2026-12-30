@@ -56,6 +56,16 @@ class LogicTest {
     }
 
     @Test
+    fun yesterdaysEntryCountsForCashButNotToday() {
+        val now = Instant.parse("2026-12-30T06:00:00Z")
+        val out = applyOutbox(home(), listOf(item("a", 200, "D", "2026-12-29T10:00:00Z")), now)
+        assertEquals(700.0, out.objs("customers")[0].d("balance"), 0.001)
+        assertEquals(300.0, out.obj("cashHold").d("held"), 0.001)
+        assertEquals(home().obj("today").d("net"), out.obj("today").d("net"), 0.001)
+        assertEquals(true, out.objs("todayTransactions").single().getBoolean("earlierDay"))
+    }
+
+    @Test
     fun lastMonthsEntryCountsForCashButNotThisMonthsBalance() {
         val now = Instant.parse("2026-12-01T06:00:00Z")
         val out = applyOutbox(home(), listOf(item("a", 200, "D", "2026-11-30T06:00:00Z")), now)
@@ -127,5 +137,12 @@ class LogicTest {
         assertTrue(next != id)
         now = 10 * 60 * 1000L
         assertTrue(ids.idFor(entry) != next)
+    }
+
+    @Test
+    fun lockedCustomerSaysWhy() {
+        assertEquals("Deactivated", lockedLabel(JSONObject().put("status", "I")))
+        assertEquals("Rejected", lockedLabel(JSONObject().put("status", "R")))
+        assertEquals("Pending Approval", lockedLabel(JSONObject().put("status", "P")))
     }
 }

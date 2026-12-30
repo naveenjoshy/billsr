@@ -140,6 +140,13 @@ fun findCustomerByCode(home: JSONObject, raw: String): JSONObject? {
 
 fun isApproved(customer: JSONObject) = customer.optBoolean("isApproved", true) && customer.s("status") != "P"
 
+// Why a customer who is not approved is locked: only a pending one is still waiting for the bank.
+fun lockedLabel(customer: JSONObject) = when (customer.s("status")) {
+    "I" -> "Deactivated"
+    "R" -> "Rejected"
+    else -> "Pending Approval"
+}
+
 private fun monthOf(iso: String) = instantOf(iso)?.let { istDayKey(it).take(7) } ?: ""
 
 // A saved copy from an earlier month still holds old balances. Monthly-reset schemes start the new month at 0.
@@ -181,8 +188,11 @@ fun applyOutbox(data: JSONObject, items: List<JSONObject>, now: Instant = Instan
                 .forEach { customer.put(it, maxOf(customer.d(it) + signed, 0.0)) }
             scheme?.put("balance", maxOf(scheme.d("balance") + signed, 0.0))
         }
-        if (deposit) deposits += amount else payouts += amount
         if (p.s("mode") == "C") cash += signed
+        // An entry still waiting from an earlier day counts for balances and cash, but not as today's.
+        // It stays in the list, marked, so its receipt can still be opened.
+        val today = instantOf(at)?.let { istDayKey(it) } == istDayKey(now)
+        if (today) { if (deposit) deposits += amount else payouts += amount }
         rows.add(
             JSONObject()
                 .put("_id", "offline-" + item.s("clientTxId"))
@@ -195,7 +205,7 @@ fun applyOutbox(data: JSONObject, items: List<JSONObject>, now: Instant = Instan
                 .put("amount", amount).put("type", p.s("type")).put("mode", p.s("mode"))
                 // Not 'P': that code means a cancellation is waiting for the bank.
                 .put("statusCode", "Q").put("status", "Waiting to upload")
-                .put("at", at).put("isOfflinePending", true),
+                .put("at", at).put("isOfflinePending", true).put("earlierDay", !today),
         )
     }
     out.put("todayTransactions", JSONArray(rows.reversed() + out.objs("todayTransactions")))

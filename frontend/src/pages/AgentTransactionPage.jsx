@@ -167,7 +167,7 @@ export default function AgentTransactionPage({
   const pendingTodayCustomers = useMemo(() => {
     const paidTodayIds = new Set(
       (agentData?.todayTransactions || [])
-        .filter((t) => t.statusCode !== 'C')
+        .filter((t) => t.statusCode !== 'C' && !t.earlierDay)
         .map((t) => String(t.customerId || '')),
     )
     return routeCustomers.filter((c) => !paidTodayIds.has(String(c._id)))

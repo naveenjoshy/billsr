@@ -56,7 +56,7 @@ fun TransactionRow(tx: JSONObject, onClick: () -> Unit) {
                 Text((if (tx.s("type") == "W") "-" else "+") + money(tx.d("amount")), fontWeight = FontWeight.Bold, textDecoration = struck)
                 val status = when (tx.s("statusCode")) { "P" -> "Pending cancel"; "C" -> "Cancelled"; "Q" -> "Waiting to upload"; else -> "" }
                 if (status.isNotEmpty()) Text(status, style = MaterialTheme.typography.labelSmall, color = color)
-                Text(timeText(tx.s("at")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (tx.optBoolean("earlierDay")) dateTimeText(tx.s("at")) else timeText(tx.s("at")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -157,7 +157,7 @@ fun HomeScreen(app: AppModel, go: (Screen) -> Unit, onSelect: (JSONObject) -> Un
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("Today's Transactions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Pill("${transactions.size} Today", Accent)
+                Pill("${transactions.count { !it.optBoolean("earlierDay") }} Today", Accent)
             }
             TextButton({ scope.launch { refreshing = true; app.reload(); refreshing = false } }, enabled = !refreshing) {
                 Text(if (refreshing) "Refreshing…" else "Refresh")

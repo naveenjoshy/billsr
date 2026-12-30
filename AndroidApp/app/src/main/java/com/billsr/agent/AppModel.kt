@@ -236,11 +236,12 @@ class AppModel private constructor(val context: Context) {
                 if (e.status == 401) warning = "Your sign-in ended. Collection saved on this phone and will upload after you sign in."
             }
         }
-        payload.put("transactTime", java.time.Instant.now().toString())
+        val now = java.time.Instant.now()
+        payload.put("transactTime", now.toString())
         store.enqueue(key, payload, meta)
         val queued = store.all(key)
         if (key == userKey) outbox = queued
-        val row = applyOutbox(shown, queued).objs("todayTransactions").first { it.s("_id") == "offline-" + payload.s("clientTxId") }
+        val row = applyOutbox(shown, queued, now).objs("todayTransactions").first { it.s("_id") == "offline-" + payload.s("clientTxId") }
         row to warning
     }.also { entryIds.saved(payload) }
 

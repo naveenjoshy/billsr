@@ -9,6 +9,7 @@ import { useToast } from '../context/ToastContext'
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormat'
 import './AgentHandoverPage.css'
 import '../styles/thermal-print.css'
+import { confirmForSlip } from '../utils/handoverSlip'
 import { money } from '../utils/money'
 import { istDayKey, istDayStart } from '../utils/dateFormat'
 
@@ -62,6 +63,8 @@ export default function AgentHandoverPage({
   const [loading, setLoading] = useState(Boolean(defaultFrom && defaultTo && defaultFrom <= defaultTo))
   const [confirming, setConfirming] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
+  // What the server saved: offline uploads during confirm can change the totals after the report was made.
+  const [confirmedSummary, setConfirmedSummary] = useState(null)
   // Confirmed history record expanded inline below its date row
   const [viewingHistory, setViewingHistory] = useState(null)
   // History record temporarily loaded into .ahp-print-area for thermal printing
@@ -90,6 +93,7 @@ export default function AgentHandoverPage({
     setSummary(null)
     setViewingHistory(null)
     setConfirmed(false)
+    setConfirmedSummary(null)
     try {
       const data = await getHandoverSummary(fromDate, toDate)
       setSummary(data)
@@ -143,7 +147,7 @@ export default function AgentHandoverPage({
           setConfirming(false)
           return
         }
-        await confirmHandover(fromDate, toDate)
+        setConfirmedSummary(await confirmForSlip(fromDate, toDate, { getSummary: getHandoverSummary, confirm: confirmHandover }))
         setConfirmed(true)
         // Reload summary so the saved handover appears in history.
         getHandoverSummary(fromDate, toDate)
@@ -162,17 +166,18 @@ export default function AgentHandoverPage({
   }
 
   // ── Report shown in the print area (current handover or a history duplicate) ──
-  const currentReport = summary && {
+  const slip = confirmedSummary ?? summary
+  const currentReport = slip && {
     title: 'CASH HANDOVER REPORT',
     periodFrom: displayDate(fromDate),
     periodTo: displayDate(toDate),
     sigDate: displayDate(toDate),
     confirmedAt: null,
-    collected: summary.collected,
-    payouts: summary.payouts,
-    cashInHand: summary.cashInHand,
-    transactionCount: summary.transactionCount,
-    dailyBreakdown: summary.dailyBreakdown,
+    collected: slip.collected,
+    payouts: slip.payouts,
+    cashInHand: slip.cashInHand,
+    transactionCount: slip.transactionCount,
+    dailyBreakdown: slip.dailyBreakdown,
   }
   const historyReport = printingHistory && {
     title: 'DUPLICATE HANDOVER REPORT',
@@ -186,7 +191,7 @@ export default function AgentHandoverPage({
     transactionCount: printingHistory.transaction_count,
     dailyBreakdown: [],
   }
-  const report = summary ? (historyReport || currentReport) : null
+  const report = slip ? (historyReport || currentReport) : null
 
   // ── Render ─────────────────────────────────────────────────────────────────
   // Totals and balances on this page depend on receipts, so reload when a receipt's status changes.
@@ -273,7 +278,7 @@ export default function AgentHandoverPage({
       <ThermalHandoverReport
         printRef={printRef}
         report={report}
-        summary={summary}
+        summary={slip}
         displayDate={displayDate}
         money={money}
       />

@@ -370,6 +370,8 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       return String(b._id || '').localeCompare(String(a._id || ''))
     })
   }, [homeData?.todayTransactions, queue?.items])
+  // Entries still waiting from earlier days are listed, but not counted as today's.
+  const todayCount = todayTransactions.filter((t) => !t.earlierDay).length
   const utilization = hold ? Number(hold.utilization || 0) : 0
   const barWidth = Math.min(Math.max(utilization, 0), 100)
 
@@ -1043,6 +1045,12 @@ export default function AgentHomePage({ user, onLoggedOut }) {
             </div>
           )}
 
+          {homeData?._offlineCachedAt && (
+            <div className="agent-empty-queue" role="status">
+              No network. Showing the copy saved {formatDateTimeDDMMYYYY(homeData._offlineCachedAt)}.
+            </div>
+          )}
+
           {isLoading && !homeData ? (
             <div className="agent-loading-state">
               <Loader />
@@ -1219,12 +1227,12 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                       </button>
                     </div>
                     <p className="agent-card-subtitle" data-node-id="4:1826">
-                      {`Today's collections • ${todayTransactions.length} transaction${todayTransactions.length === 1 ? '' : 's'}`}
+                      {`Today's collections • ${todayCount} transaction${todayCount === 1 ? '' : 's'}`}
                     </p>
                   </div>
 
                   <span className="agent-section-badge">
-                    {todayTransactions.length} Today
+                    {todayCount} Today
                   </span>
                 </div>
 
@@ -1328,7 +1336,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                                 </span>
                               )}
                               {(item.transactTime || item.at) && (
-                                <span className="agent-vendor-time">{formatTime(item.transactTime || item.at)}</span>
+                                <span className="agent-vendor-time">{(item.earlierDay ? formatDateTimeDDMMYYYY : formatTime)(item.transactTime || item.at)}</span>
                               )}
                             </div>
                           </div>

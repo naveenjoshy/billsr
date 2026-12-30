@@ -6,7 +6,7 @@ const pending = (type, amount, mode = 'C', extra = {}) => ({
   clientTxId: `tx-${type}-${amount}-${mode}`,
   status: 'pending',
   createdAt: '2026-01-01T00:00:00.000Z',
-  payload: { customerId: 'c1', schemeId: 's1', type, amount, mode, transactTime: '2026-01-01T10:00:00.000Z' },
+  payload: { customerId: 'c1', schemeId: 's1', type, amount, mode, transactTime: new Date().toISOString() },
   meta: { customerName: 'Asha', schemeName: 'Daily' },
   ...extra,
 })
@@ -14,27 +14,50 @@ const pending = (type, amount, mode = 'C', extra = {}) => ({
 const homeData = () => ({
   customers: [{ _id: 'c1', balance: 1000, totalBalance: 1000, enrolledSchemes: [{ schemeId: 's1', balance: 500 }] }],
   todayTransactions: [{ _id: 'server-1' }],
-  agent: { cashInHand: 2000, todayDeposits: 0, todayWithdrawals: 0 },
+  cashHold: { held: 2000, limit: 5000, remaining: 3000, utilization: 40 },
+  today: { collected: 0, payouts: 0, net: 0 },
 })
 
 describe('applyOutboxToAgentHome', () => {
+  it('updates each scheme when the entries cancel out for the customer', () => {
+    const data = homeData()
+    data.customers[0].enrolledSchemes.push({ schemeId: 's2', balance: 300 })
+    const out = pending('W', 100)
+    out.payload.schemeId = 's2'
+
+    const result = applyOutboxToAgentHome(data, [pending('D', 100), out])
+
+    assert.deepEqual(result.customers[0].enrolledSchemes.map((s) => s.balance), [600, 200])
+  })
+
+  it('keeps an entry from an earlier day out of today, but in balances and cash', () => {
+    const old = pending('D', 200)
+    old.payload.transactTime = '2026-12-29T10:00:00.000Z'
+
+    const out = applyOutboxToAgentHome(homeData(), [old], new Date('2026-12-30T06:00:00.000Z'))
+
+    assert.equal(out.cashHold.held, 2200)
+    assert.equal(out.customers[0].balance, 1200)
+    assert.equal(out.today.collected, 0)
+    assert.deepEqual(out.todayTransactions.map((t) => Boolean(t.earlierDay)), [true, false])
+  })
+
   it('applies cash deposits and withdrawals to balances, cash in hand and today totals', () => {
     const out = applyOutboxToAgentHome(homeData(), [pending('D', 200), pending('W', 50)])
 
     assert.equal(out.customers[0].balance, 1150)
     assert.equal(out.customers[0].totalBalance, 1150)
     assert.equal(out.customers[0].enrolledSchemes[0].balance, 650)
-    assert.equal(out.agent.cashInHand, 2150)
-    assert.equal(out.agent.todayDeposits, 200)
-    assert.equal(out.agent.todayWithdrawals, 50)
+    assert.deepEqual(out.cashHold, { held: 2150, limit: 5000, remaining: 2850, utilization: 43 })
+    assert.deepEqual(out.today, { collected: 200, payouts: 50, net: 150 })
   })
 
   it('changes balances but not cash in hand for transfers (mode T)', () => {
     const out = applyOutboxToAgentHome(homeData(), [pending('D', 300, 'T')])
 
     assert.equal(out.customers[0].balance, 1300)
-    assert.equal(out.agent.cashInHand, 2000)
-    assert.equal(out.agent.todayDeposits, 300)
+    assert.equal(out.cashHold.held, 2000)
+    assert.equal(out.today.collected, 300)
   })
 
   it('ignores items that are not pending and returns the same object when nothing is pending', () => {

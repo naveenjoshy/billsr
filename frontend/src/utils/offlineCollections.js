@@ -230,7 +230,7 @@ export function describeFailedEntries(items) {
   }).join('\n\n')
 }
 
-export function applyOutboxToAgentHome(data, outboxItems = []) {
+export function applyOutboxToAgentHome(data, outboxItems = [], now = new Date()) {
   if (!data || !Array.isArray(outboxItems)) return data
   const pendingItems = outboxItems.filter((item) => item.status === 'pending')
   if (pendingItems.length === 0) return data
@@ -244,7 +244,10 @@ export function applyOutboxToAgentHome(data, outboxItems = []) {
     (data.customers || []).flatMap((c) =>
       (c.enrolledSchemes || []).filter((s) => s.resetsMonthly).map((s) => `${c._id}:${s.schemeId || s._id}`)),
   )
-  const thisMonth = monthOf(new Date())
+  const thisMonth = monthOf(now)
+  // An entry still waiting from an earlier day counts for balances and cash, but not as today's.
+  // It stays in the list, marked, so its receipt can still be opened.
+  const isToday = (item) => istDayKey(item.payload?.transactTime || item.createdAt) === istDayKey(now)
 
   for (const item of pendingItems) {
     const { customerId, schemeId, amount, type, mode } = item.payload || {}
@@ -259,19 +262,18 @@ export function applyOutboxToAgentHome(data, outboxItems = []) {
       const key = `${customerId}:${schemeId}`
       schemeDeltas.set(key, (schemeDeltas.get(key) || 0) + signed)
     }
-    if (type === 'D') {
-      depositDelta += amt
-      if (mode === 'C') cashDelta += amt
-    } else if (type === 'W') {
-      withdrawalDelta += amt
-      if (mode === 'C') cashDelta -= amt
-    }
+    if (type !== 'D' && type !== 'W') continue
+    if (mode === 'C') cashDelta += signed
+    if (!isToday(item)) continue
+    if (type === 'D') depositDelta += amt
+    else withdrawalDelta += amt
   }
 
   const customers = (data.customers || []).map((c) => {
     const cId = String(c._id)
     const cDelta = customerDeltas.get(cId) || 0
-    if (!cDelta && (!c.enrolledSchemes || c.enrolledSchemes.length === 0)) return c
+    // Not only the customer's total: a deposit and a withdrawal on two schemes can cancel out.
+    if (!cDelta && !c.enrolledSchemes?.length) return c
     const enrolledSchemes = (c.enrolledSchemes || []).map((s) => {
       const sId = String(s.schemeId || s._id)
       const sDelta = schemeDeltas.get(`${cId}:${sId}`) || 0
@@ -292,7 +294,7 @@ export function applyOutboxToAgentHome(data, outboxItems = []) {
     }
   })
 
-  const offlineTodayRows = pendingItems.map((item) => ({
+  const offlineRows = pendingItems.map((item) => ({
     _id: `offline-${item.clientTxId}`,
     receiptNo: `OFFLINE-${item.clientTxId.slice(0, 8).toUpperCase()}`,
     customerId: item.payload.customerId,
@@ -308,20 +310,23 @@ export function applyOutboxToAgentHome(data, outboxItems = []) {
     status: 'Waiting to upload',
     at: item.payload.transactTime || item.createdAt,
     isOfflinePending: true,
+    earlierDay: !isToday(item),
   }))
+
+  const hold = data.cashHold
+  const held = Math.max(Number(hold?.held || 0) + cashDelta, 0)
+  const limit = Number(hold?.limit || 0)
+  const collected = Number(data.today?.collected || 0) + depositDelta
+  const payouts = Number(data.today?.payouts || 0) + withdrawalDelta
 
   return {
     ...data,
     customers,
-    todayTransactions: [...offlineTodayRows.reverse(), ...(data.todayTransactions || [])],
-    agent: data.agent
-      ? {
-          ...data.agent,
-          cashInHand: Math.max(Number(data.agent.cashInHand || 0) + cashDelta, 0),
-          todayDeposits: Number(data.agent.todayDeposits || 0) + depositDelta,
-          todayWithdrawals: Number(data.agent.todayWithdrawals || 0) + withdrawalDelta,
-        }
-      : data.agent,
+    todayTransactions: [...offlineRows.reverse(), ...(data.todayTransactions || [])],
+    ...(hold && {
+      cashHold: { ...hold, held, remaining: Math.max(limit - held, 0), utilization: limit > 0 ? Math.min((held / limit) * 100, 999) : 0 },
+    }),
+    ...(data.today && { today: { ...data.today, collected, payouts, net: collected - payouts } }),
   }
 }
 

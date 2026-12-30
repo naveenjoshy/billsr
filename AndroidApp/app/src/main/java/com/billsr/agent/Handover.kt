@@ -107,8 +107,16 @@ fun HandoverScreen(app: AppModel) {
                     } else if (failed > 0) {
                         context.toast("$failed offline collection(s) failed to upload. Discard them from the header, then confirm.")
                     } else {
-                        app.api.post("/api/agent/handover/confirm", JSONObject().put("fromDate", from).put("toDate", to))
-                        print(report, data)
+                        // Printed from what the server saved: the upload above can change the totals on screen.
+                        val fresh = app.api.get("/api/agent/handover/summary?fromDate=$from&toDate=$to")
+                        val saved = app.api.post("/api/agent/handover/confirm", JSONObject().put("fromDate", from).put("toDate", to)).obj("handover")
+                        print(
+                            HandoverReport(
+                                report.title, report.from, report.to, dateText(to), "", saved.obj("collected"), saved.obj("payouts"),
+                                saved.d("cash_in_hand"), saved.optInt("transaction_count"), fresh.objs("dailyBreakdown"),
+                            ),
+                            fresh,
+                        )
                         fetch()
                         app.reload()
                     }

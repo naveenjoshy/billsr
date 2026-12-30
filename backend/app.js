@@ -21,7 +21,9 @@ import { requireEnglishInput } from './middleware/englishOnly.js';
 export function createApp() {
   const app = express();
   // Number of reverse proxies in front of the app (Nginx = 1; Cloudflare then Nginx = 2), so rate limiters see the client's IP.
-  app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS) || 1);
+  // Unset means one proxy; 0 means none.
+  const proxyHops = Number(process.env.TRUST_PROXY_HOPS || 1);
+  app.set('trust proxy', Number.isInteger(proxyHops) ? proxyHops : 1);
   // Enable Cross-Origin Resource Sharing for your Vite React frontend
   app.use(cors({
     origin: process.env.CLIENT_URL || 'http://localhost:5173',

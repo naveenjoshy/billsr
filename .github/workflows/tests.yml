@@ -20,3 +20,15 @@ jobs:
         run: npm test --prefix frontend
       - name: Frontend build
         run: npm run build --prefix frontend
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Android tests
+        run: ./gradlew testDebugUnitTest
+        working-directory: AndroidApp

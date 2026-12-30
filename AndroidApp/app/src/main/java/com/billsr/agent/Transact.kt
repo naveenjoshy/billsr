@@ -44,7 +44,7 @@ private fun CustomerRow(customer: JSONObject, onClick: () -> Unit) {
                     listOf(customer.s("shopName"), customer.s("accountNo"), customer.s("phone")).filter { it.isNotEmpty() }.joinToString(" • "),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                if (!isApproved(customer)) Text("Pending Approval", color = Amber)
+                if (!isApproved(customer)) Text(lockedLabel(customer), color = Amber)
             }
             Text(customer.dOrNull("balance")?.let(::money) ?: "—")
         }
@@ -70,7 +70,7 @@ fun TransactScreen(app: AppModel, initialCustomerId: String, go: (Screen) -> Uni
     val home = app.view
     fun choose(customer: JSONObject) {
         if (!isApproved(customer)) {
-            context.toast("Customer \"${customer.s("name")}\" is pending bank approval. Transactions are permitted once approved.")
+            context.toast("Customer \"${customer.s("name")}\": ${lockedLabel(customer)}. Transactions are locked.")
             return
         }
         customerId = customer.s("_id")
@@ -113,7 +113,7 @@ fun TransactScreen(app: AppModel, initialCustomerId: String, go: (Screen) -> Uni
             val route = routes.firstOrNull { it.s("_id") == app.routeId } ?: routes.firstOrNull()
             val byId = customers.associateBy { it.s("_id") }
             val onRoute = route?.strings("customerIds")?.mapNotNull { byId[it] }.orEmpty()
-            val paid = home.objs("todayTransactions").filter { it.s("statusCode") != "C" }.map { it.s("customerId") }.toSet()
+            val paid = home.objs("todayTransactions").filter { it.s("statusCode") != "C" && !it.optBoolean("earlierDay") }.map { it.s("customerId") }.toSet()
             val pending = onRoute.filter { it.s("_id") !in paid }
             Panel("Select a Customer") {
                 Text("Search above, scan a customer QR code, or pick from the customers not collected from today.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
