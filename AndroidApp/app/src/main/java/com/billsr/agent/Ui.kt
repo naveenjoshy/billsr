@@ -83,7 +83,7 @@ fun BillsrTheme(dark: Boolean, content: @Composable () -> Unit) {
 // One line that shrinks to its space: narrow tiles get smaller type, never cut words or split amounts.
 @Composable
 fun FitText(text: String, style: TextStyle, max: TextUnit, modifier: Modifier = Modifier) {
-    BasicText(text, modifier, style = style, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = max))
+    BasicText(text, modifier, style = style, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 4.sp, maxFontSize = max))
 }
 
 @Composable

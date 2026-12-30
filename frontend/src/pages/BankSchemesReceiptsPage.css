@@ -157,7 +157,7 @@
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
-  overflow: hidden;
+  overflow-x: auto;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
@@ -1513,10 +1513,6 @@
 
 
 @media (max-width: 900px) {
-  .schemes-table-card {
-    overflow-x: auto;
-  }
-
   .schemes-header,
   .schemes-header-actions {
     flex-wrap: wrap;

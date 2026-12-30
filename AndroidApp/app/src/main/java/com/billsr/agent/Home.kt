@@ -131,12 +131,11 @@ fun HomeScreen(app: AppModel, go: (Screen) -> Unit, onSelect: (JSONObject) -> Un
                 { (utilization / 100).toFloat().coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(10.dp),
                 color = if (utilization >= 85) Rust else Amber, trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                val small = MaterialTheme.typography.bodySmall
-                val muted = MaterialTheme.colorScheme.onSurfaceVariant
-                Text("Current Utilization: ${"%.1f".format(utilization)}%", style = small, color = muted)
-                Text("Remaining: ${money(hold.d("remaining"))}", style = small, color = muted)
-            }
+            val small = MaterialTheme.typography.bodySmall
+            val muted = MaterialTheme.colorScheme.onSurfaceVariant
+            // A line each, so neither is squeezed into half the card.
+            Text("Current Utilization: ${"%.1f".format(utilization)}%", style = small, color = muted)
+            Text("Remaining: ${money(hold.d("remaining"))}", style = small, color = muted)
         }
         val today = home.obj("today")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

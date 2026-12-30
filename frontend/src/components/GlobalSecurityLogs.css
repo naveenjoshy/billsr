@@ -1094,7 +1094,7 @@
   }
 }
 
-/* Filters stack and the table scrolls on its own on small screens. */
+/* Filters stack on small screens. */
 @media screen and (max-width: 900px) {
   .gsl-selectors-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -1109,9 +1109,5 @@
   .gsl-presets-list,
   .gsl-search-type-row {
     flex-wrap: wrap;
-  }
-
-  .gsl-table-wrap {
-    overflow-x: auto;
   }
 }

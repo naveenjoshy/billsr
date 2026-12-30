@@ -208,7 +208,8 @@ private fun AgentApp(app: AppModel, biometric: BiometricLogin) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Badge(MaterialTheme.colorScheme.surfaceVariant, 36.dp) { Text("B", color = Accent, fontWeight = FontWeight.ExtraBold) }
                     Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // With large text the badge moves under the name instead of breaking apart.
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                             Text("Billsr", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
                             Pill("AGENT", Accent)
                         }
@@ -244,7 +245,7 @@ private fun AgentApp(app: AppModel, biometric: BiometricLogin) {
                             selected = screen::class == target::class,
                             onClick = { screen = target },
                             icon = { Icon(painterResource(TAB_ICONS[i]), null, Modifier.size(22.dp)) },
-                            label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) },
+                            label = { FitText(label, LocalTextStyle.current.copy(color = LocalContentColor.current, fontWeight = FontWeight.Bold), 11.sp) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = Accent, selectedTextColor = Accent, indicatorColor = Color.Transparent,
                                 unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
