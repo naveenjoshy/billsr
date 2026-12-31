@@ -10,12 +10,12 @@ import { User } from '../models/User.js'
 import { applyEntry, roundMoney, startsNewCycle } from '../utils/schemeOpening.js'
 import { sendIfLockBusy, withTxLock } from '../utils/txLock.js'
 import { escapeRegex } from '../utils/regex.js'
-import { DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, num, parseDateBounds, toAuditEvent } from './bank.common.js'
+import { buildBankAuditFilter, findOwnBank, licenseState, num, parseDateBounds, toAuditEvent } from './bank.common.js'
 import { emitToAgent, emitToBank } from '../realtime/socket.js'
-import { istDayBounds, istDayKey, istDayStart } from '../utils/istDay.js'
+import { istDayBounds, istDayKey, istDayStart, istReportRange } from '../utils/istDay.js'
 
 // Builds the Mongo filter for the transactions list from the query string. Search also matches customers, agents and receipts.
-async function buildTransactionFilter(bank, query) {
+export async function buildTransactionFilter(bank, query) {
   const search = typeof query.search === 'string' ? query.search.trim().slice(0, 80) : ''
   const filter = { bank_id: bank._id }
 
@@ -59,15 +59,10 @@ async function buildTransactionFilter(bank, query) {
   } else if (query.date) {
     const { startOfDay, endOfDay } = parseDateBounds(query.date)
     filter.collect_date = { $gte: startOfDay, $lte: endOfDay }
-  } else if (query.dateRange === 'today') {
-    const { startOfDay, endOfDay } = parseDateBounds('today')
-    filter.collect_date = { $gte: startOfDay, $lte: endOfDay }
-  } else if (query.dateRange === 'week') {
-    const pastWeek = new Date(Date.now() - 7 * DAY_MS)
-    filter.collect_date = { $gte: pastWeek }
-  } else if (query.dateRange === 'month') {
-    const pastMonth = new Date(Date.now() - 30 * DAY_MS)
-    filter.collect_date = { $gte: pastMonth }
+  } else if (['today', 'week', 'month'].includes(query.dateRange)) {
+    // Calendar periods in India time, the same as the reports.
+    const { start, end } = istReportRange(query.dateRange)
+    filter.collect_date = { $gte: start, $lte: end }
   }
 
   if (search) {

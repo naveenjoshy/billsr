@@ -241,6 +241,19 @@ export function describeFailedEntries(items) {
   }).join('\n\n')
 }
 
+// One customer after a saved entry: the scheme gets its new balance. `balance` is the first scheme's.
+export function withSchemeBalance(customer, schemeId, balance, deposited = 0) {
+  const idOf = (s) => s.schemeId || s._id
+  const first = customer.enrolledSchemes?.[0]
+  return {
+    ...customer,
+    ...((!first || idOf(first) === schemeId) && { balance }),
+    enrolledSchemes: customer.enrolledSchemes?.map((s) =>
+      idOf(s) === schemeId ? { ...s, balance, collectedMonth: (s.collectedMonth ?? 0) + deposited } : s,
+    ),
+  }
+}
+
 export function applyOutboxToAgentHome(data, outboxItems = [], now = new Date()) {
   if (!data || !Array.isArray(outboxItems)) return data
   const pendingItems = outboxItems.filter((item) => item.status === 'pending')

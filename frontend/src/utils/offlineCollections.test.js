@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyOutboxToAgentHome, isSignedOutResult, resetPastMonthBalances, describeFailedEntries, entryTxId, entrySaved } from './offlineCollections.js'
+import { applyOutboxToAgentHome, isSignedOutResult, resetPastMonthBalances, describeFailedEntries, entryTxId, entrySaved, withSchemeBalance } from './offlineCollections.js'
 
 const pending = (type, amount, mode = 'C', extra = {}) => ({
   clientTxId: `tx-${type}-${amount}-${mode}`,
@@ -141,5 +141,15 @@ describe('entry ids', () => {
   it('gives a new id after 10 minutes', () => {
     entrySaved(entry)
     assert.notEqual(entryTxId(entry, 0), entryTxId(entry, 10 * 60 * 1000))
+  })
+})
+
+describe('withSchemeBalance', () => {
+  it('changes the main balance only for the first scheme', () => {
+    const customer = { balance: 500, enrolledSchemes: [{ schemeId: 'a', balance: 500 }, { schemeId: 'b', balance: 100 }] }
+    const second = withSchemeBalance(customer, 'b', 300, 200)
+    assert.equal(second.balance, 500)
+    assert.deepEqual(second.enrolledSchemes[1], { schemeId: 'b', balance: 300, collectedMonth: 200 })
+    assert.equal(withSchemeBalance(customer, 'a', 700, 200).balance, 700)
   })
 })

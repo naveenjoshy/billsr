@@ -11,6 +11,7 @@ import {
   entrySaved,
   entryTxId,
   submitAfterOutbox,
+  withSchemeBalance,
 } from '../utils/offlineCollections'
 import './AgentTransactionPage.css'
 
@@ -413,23 +414,11 @@ export default function AgentTransactionPage({
           if (!prev?.customers) return prev
           return {
             ...prev,
-            customers: prev.customers.map((c) => {
-              if (c._id !== selectedCustomerId) return c
-              const activeSchemeId = currentScheme?.schemeId || currentScheme?._id
-              return {
-                ...c,
-                balance: nextBal,
-                enrolledSchemes: c.enrolledSchemes?.map((s) =>
-                  (s.schemeId || s._id) === activeSchemeId
-                    ? {
-                        ...s,
-                        balance: nextBal,
-                        collectedMonth: isDeposit ? (s.collectedMonth ?? 0) + parsedAmount : (s.collectedMonth ?? 0),
-                      }
-                    : s,
-                ),
-              }
-            }),
+            customers: prev.customers.map((c) =>
+              c._id === selectedCustomerId
+                ? withSchemeBalance(c, currentScheme?.schemeId || currentScheme?._id, nextBal, isDeposit ? parsedAmount : 0)
+                : c,
+            ),
           }
         })
       }
@@ -463,24 +452,11 @@ export default function AgentTransactionPage({
           if (!prev?.customers) return prev
           return {
             ...prev,
-            customers: prev.customers.map((c) => {
-              if (c._id !== selectedCustomerId) return c
-              const activeSchemeId = currentScheme?.schemeId || currentScheme?._id
-              return {
-                ...c,
-                // The customer's own `balance` is the first scheme's.
-                ...((!c.enrolledSchemes?.length || (c.enrolledSchemes[0].schemeId || c.enrolledSchemes[0]._id) === activeSchemeId) && { balance: tx.newBalance }),
-                enrolledSchemes: c.enrolledSchemes?.map((s) =>
-                  (s.schemeId || s._id) === activeSchemeId
-                    ? {
-                      ...s,
-                      balance: tx.newBalance,
-                      collectedMonth: isDeposit ? (s.collectedMonth ?? 0) + parsedAmount : (s.collectedMonth ?? 0),
-                    }
-                    : s,
-                ),
-              }
-            }),
+            customers: prev.customers.map((c) =>
+              c._id === selectedCustomerId
+                ? withSchemeBalance(c, currentScheme?.schemeId || currentScheme?._id, tx.newBalance, isDeposit ? parsedAmount : 0)
+                : c,
+            ),
           }
         })
       }
