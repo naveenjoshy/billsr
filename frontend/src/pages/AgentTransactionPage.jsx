@@ -468,7 +468,8 @@ export default function AgentTransactionPage({
               const activeSchemeId = currentScheme?.schemeId || currentScheme?._id
               return {
                 ...c,
-                balance: tx.newBalance,
+                // The customer's own `balance` is the first scheme's.
+                ...((!c.enrolledSchemes?.length || (c.enrolledSchemes[0].schemeId || c.enrolledSchemes[0]._id) === activeSchemeId) && { balance: tx.newBalance }),
                 enrolledSchemes: c.enrolledSchemes?.map((s) =>
                   (s.schemeId || s._id) === activeSchemeId
                     ? {

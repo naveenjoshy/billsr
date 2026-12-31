@@ -341,6 +341,9 @@ const PAGE_SIZE = 50
 export async function getGlobalAuditLogs(req, res) {
   try {
     const { bankId, agentId, customerId, startDate, endDate, type, search } = req.query
+    if ([startDate, endDate].some((d) => d && Number.isNaN(new Date(d).getTime()))) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid date.' })
+    }
     const page = Math.max(1, Math.floor(Number(req.query.page)) || 1)
     const { auditQuery, txQuery } = await buildAuditQueries({ bankId, agentId, customerId, startDate, endDate, type, search })
 

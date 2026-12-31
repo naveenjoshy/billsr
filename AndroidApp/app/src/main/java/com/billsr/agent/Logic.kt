@@ -164,6 +164,10 @@ fun resetPastMonthBalances(data: JSONObject, savedAt: String, now: Instant = Ins
     return out
 }
 
+// A customer's own `balance` is their first scheme's; only `totalBalance` covers every scheme.
+private fun isMainScheme(customer: JSONObject, id: String) =
+    customer.objs("enrolledSchemes").firstOrNull()?.let { schemeId(it) == id } ?: true
+
 // Queued collections laid over the server's home data, so balances and cash stay right while offline.
 fun applyOutbox(data: JSONObject, items: List<JSONObject>, now: Instant = Instant.now()): JSONObject {
     val pending = items.filter { it.s("status") == "pending" }
@@ -188,6 +192,7 @@ fun applyOutbox(data: JSONObject, items: List<JSONObject>, now: Instant = Instan
         val signed = if (deposit) amount else -amount
         if (!oldCycle && customer != null) {
             listOf("balance", "totalBalance").filter { !customer.isNull(it) }
+                .filter { it == "totalBalance" || isMainScheme(customer, p.s("schemeId")) }
                 .forEach { customer.put(it, maxOf(customer.d(it) + signed, 0.0)) }
             scheme?.put("balance", maxOf(scheme.d("balance") + signed, 0.0))
         }
@@ -232,7 +237,7 @@ fun applyReceipt(data: JSONObject, payload: JSONObject, tx: JSONObject): JSONObj
     if (rows.any { it.s("_id") == tx.s("_id") }) return out
     val customerId = payload.s("customerId")
     out.objs("customers").firstOrNull { it.s("_id") == customerId }?.let { c ->
-        c.put("balance", tx.d("newBalance"))
+        if (isMainScheme(c, payload.s("schemeId"))) c.put("balance", tx.d("newBalance"))
         c.objs("enrolledSchemes").firstOrNull { schemeId(it) == payload.s("schemeId") }?.let { s ->
             s.put("balance", tx.d("newBalance"))
             if (tx.s("type") == "D") s.put("collectedMonth", s.d("collectedMonth") + tx.d("amount"))

@@ -19,6 +19,19 @@ const homeData = () => ({
 })
 
 describe('applyOutboxToAgentHome', () => {
+  it('keeps the first scheme balance when the entry is for another scheme', () => {
+    const data = homeData()
+    data.customers[0].enrolledSchemes.push({ schemeId: 's2', balance: 300 })
+    const entry = pending('D', 100)
+    entry.payload.schemeId = 's2'
+
+    const [customer] = applyOutboxToAgentHome(data, [entry]).customers
+
+    assert.equal(customer.balance, 1000)
+    assert.equal(customer.totalBalance, 1100)
+    assert.deepEqual(customer.enrolledSchemes.map((s) => s.balance), [500, 400])
+  })
+
   it('updates each scheme when the entries cancel out for the customer', () => {
     const data = homeData()
     data.customers[0].enrolledSchemes.push({ schemeId: 's2', balance: 300 })

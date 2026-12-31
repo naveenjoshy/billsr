@@ -54,6 +54,25 @@ class LogicTest {
     )
 
     @Test
+    fun anotherSchemesEntryLeavesTheMainBalance() {
+        val now = Instant.parse("2026-12-30T06:00:00Z")
+        val data = home()
+        data.objs("customers")[0].put("totalBalance", 800).getJSONArray("enrolledSchemes")
+            .put(JSONObject().put("schemeId", "s2").put("balance", 300))
+        val entry = item("a", 100, "D", now.toString())
+        entry.obj("payload").put("schemeId", "s2")
+
+        val queued = applyOutbox(data, listOf(entry), now).objs("customers")[0]
+        assertEquals(500.0, queued.d("balance"), 0.001)
+        assertEquals(900.0, queued.d("totalBalance"), 0.001)
+
+        val tx = JSONObject().put("_id", "t1").put("newBalance", 400).put("type", "D").put("amount", 100)
+        val saved = applyReceipt(data, entry.obj("payload"), tx).objs("customers")[0]
+        assertEquals(500.0, saved.d("balance"), 0.001)
+        assertEquals(400.0, saved.objs("enrolledSchemes")[1].d("balance"), 0.001)
+    }
+
+    @Test
     fun queuedEntriesMoveBalancesAndCash() {
         val now = Instant.parse("2026-12-30T06:00:00Z")
         val out = applyOutbox(home(), listOf(item("a", 200, "D", now.toString()), item("b", 50, "W", now.toString())), now)

@@ -294,9 +294,12 @@ export function applyOutboxToAgentHome(data, outboxItems = [], now = new Date())
         balance: Math.max(Number(s.balance || 0) + sDelta, 0),
       }
     })
+    // `balance` is the first scheme's balance; only `totalBalance` covers every scheme.
+    const main = c.enrolledSchemes?.[0]
+    const mainDelta = main ? schemeDeltas.get(`${cId}:${main.schemeId || main._id}`) || 0 : cDelta
     return {
       ...c,
-      balance: Math.max(Number(c.balance || 0) + cDelta, 0),
+      balance: Math.max(Number(c.balance || 0) + mainDelta, 0),
       totalBalance:
         c.totalBalance != null
           ? Math.max(Number(c.totalBalance) + cDelta, 0)

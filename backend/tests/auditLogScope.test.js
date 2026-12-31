@@ -81,6 +81,12 @@ describe('global audit log search for a whole bank', () => {
     assert.deepEqual((await handoverClause({ agentId: String(agentId) })).document_id.$in, [handoverId])
   })
 
+  it('answers 400 for a date that cannot be read', async () => {
+    const res = createMockRes()
+    await getGlobalAuditLogs({ query: { startDate: 'abc' } }, res)
+    assert.equal(res.statusCode, 400)
+  })
+
   it('loads only the banks, agents and customers that the audit rows point to', async () => {
     const bankId = new mongoose.Types.ObjectId()
     const agentId = new mongoose.Types.ObjectId()

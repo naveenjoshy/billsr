@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { csvCell, downloadCsv } from '../utils/csv'
+import { addNewerEvents, addOlderEvents } from '../utils/auditEvents'
 import { getBankAuditEvents } from '../services/bankService'
 import './AuditEventLog.css'
 import { istDayEnd, istDayKey, istDayStart } from '../utils/dateFormat'
@@ -40,10 +41,7 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
   useEffect(() => {
     initialRef.current = initialEvents
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setEvents((shown) => {
-      const fresh = initialEvents.filter((e) => !shown.some((s) => s.id === e.id))
-      return fresh.length ? [...fresh, ...shown] : shown
-    })
+    setEvents((shown) => addNewerEvents(shown, initialEvents))
   }, [initialEvents])
 
   // Escape key listener
@@ -111,7 +109,7 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
     try {
       const res = await getBankAuditEvents(older)
       if (version !== listVersion.current) return
-      setEvents((shown) => [...shown, ...res.events.filter((e) => !shown.some((s) => s.id === e.id))])
+      setEvents((shown) => addOlderEvents(shown, res.events))
       setOlder(res.hasMore ? { ...older, before: res.oldest } : null)
     } catch {
       if (version === listVersion.current) setLoadFailed(true)

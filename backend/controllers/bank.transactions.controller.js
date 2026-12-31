@@ -546,7 +546,7 @@ export async function getAuditEvents(req, res) {
     const bank = await findOwnBank(req, res)
     if (!bank) return
 
-    const { startDate, endDate, type, before } = req.query ?? {}
+    const { startDate, endDate, before } = req.query ?? {}
     if ([startDate, endDate, before].some((d) => d && Number.isNaN(new Date(d).getTime()))) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid date.' })
     }
@@ -569,11 +569,7 @@ export async function getAuditEvents(req, res) {
       .populate('updated_by', 'name userID')
       .lean()
 
-    let events = auditLogs.map(toAuditEvent)
-
-    if (type && type !== 'all') {
-      events = events.filter((e) => e.type === type)
-    }
+    const events = auditLogs.map(toAuditEvent)
 
     res.json({ events, hasMore: auditLogs.length === 100, oldest: auditLogs.at(-1)?.updated_date ?? null })
   } catch (error) {
