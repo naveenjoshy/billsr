@@ -61,6 +61,8 @@ describe('session management', () => {
       async save() { },
     }))
 
+    stubTransactionSession()
+    jest.spyOn(User, 'updateOne').mockImplementation(async () => ({ matchedCount: 1 }))
     const deleteMock = jest.spyOn(Session, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
     const createMock = jest.spyOn(Session, 'create').mockImplementation(async (doc) => doc)
 
@@ -77,7 +79,7 @@ describe('session management', () => {
     assert.deepEqual(deleteMock.mock.calls[0][0], { session_id: oldSid })
     assert.equal(createMock.mock.calls.length, 1)
 
-    const createdSession = createMock.mock.calls[0][0]
+    const createdSession = createMock.mock.calls[0][0][0]
     assert.notEqual(createdSession.session_id, oldSid)
     assert.equal(
       createdSession.expires_at.getTime() - createdSession.last_activity_at.getTime(),
@@ -145,6 +147,8 @@ describe('session management', () => {
     const sid = 'logout_sid_xyz'
     const token = jwt.sign({ sub: userId, role: 'Agent', sid }, process.env.JWT_SECRET)
 
+    stubTransactionSession()
+    jest.spyOn(User, 'updateOne').mockImplementation(async () => ({ matchedCount: 1 }))
     const deleteMock = jest.spyOn(Session, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
     const req = { cookies: { accessToken: token } }
     const res = createMockRes()

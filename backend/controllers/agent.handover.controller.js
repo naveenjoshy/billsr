@@ -178,6 +178,8 @@ export async function confirmHandover(req, res) {
       if (rows.length === 0) {
         const overlaps = await findOverlappingHandovers(agent._id, actualFrom, actualTo, session)
         if (overlaps.length > 0) return { overlaps }
+        // An empty handover would only move the date that blocks backdated entries.
+        return { empty: true }
       }
 
       const totals = summarizeHandoverTransactions(rows)
@@ -214,7 +216,8 @@ export async function confirmHandover(req, res) {
         { session },
       )
 
-      agent.last_handover_date = handoverDate
+      // Only forward: an older window must not reopen dates already handed over.
+      if (!agent.last_handover_date || new Date(agent.last_handover_date) < handoverDate) agent.last_handover_date = handoverDate
       agent.audit_trail.modified_at = now
       agent.audit_trail.modified_by = req.auth.sub
       agent.$session(session)
@@ -236,6 +239,9 @@ export async function confirmHandover(req, res) {
       }
     })
 
+    if (result.empty) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'There are no entries to hand over for these dates.' })
+    }
     if (result.pendingCancellation) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({
         message: `Handover cannot be requested while ${result.pendingCancellation} transaction(s) are pending cancellation approval from the bank.`,

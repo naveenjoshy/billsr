@@ -6,6 +6,7 @@ import { Agent } from '../models/Agent.js'
 import { Customer } from '../models/Customer.js'
 import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Scheme } from '../models/Scheme.js'
+import { TxLock } from '../models/TxLock.js'
 import { stubDistributedTxLock, restoreDistributedTxLock } from './distributedLockStub.js'
 import { User } from '../models/User.js'
 import { createMockRes, chain } from './helpers.js'
@@ -17,6 +18,7 @@ describe('onboardCustomer account numbers', () => {
     stubDistributedTxLock()
     // Every requested scheme is active and in the agent's bank.
     jest.spyOn(Scheme, 'updateMany').mockImplementation(async (filter) => ({ matchedCount: filter._id.$in.length }))
+    jest.spyOn(Scheme, 'countDocuments').mockImplementation(async (filter) => filter._id.$in.length)
   })
   afterEach(() => {
     restoreDistributedTxLock()
@@ -103,6 +105,8 @@ describe('onboardCustomer account numbers', () => {
     const schemeId = new mongoose.Types.ObjectId()
     jest.spyOn(Agent, 'findOne').mockImplementation(() => chain({ _id: agentId, bank_id: new mongoose.Types.ObjectId() }))
     jest.spyOn(User, 'findById').mockImplementation(() => chain({ name: 'Agent One', userID: 'AG1' }))
+    const lease = jest.spyOn(TxLock, 'findOneAndUpdate')
+    jest.spyOn(Scheme, 'countDocuments').mockImplementation(async () => 0)
     jest.spyOn(Scheme, 'updateMany').mockImplementation(async () => ({ matchedCount: 0 }))
     const create = jest.spyOn(Customer, 'create').mockImplementation(async () => ({}))
 
@@ -117,5 +121,6 @@ describe('onboardCustomer account numbers', () => {
 
     assert.equal(res.statusCode, 400)
     assert.equal(create.mock.calls.length, 0)
+    expect(lease).not.toHaveBeenCalled()
   })
 })

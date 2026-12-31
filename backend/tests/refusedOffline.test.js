@@ -23,6 +23,7 @@ describe('refused offline collections', () => {
     jest.spyOn(Customer, 'findOne').mockImplementation(() => chain({ name: 'Ravi', account_no: '7' }))
     jest.spyOn(AuditLog, 'exists').mockResolvedValue(null)
     const create = jest.spyOn(AuditLog, 'create').mockResolvedValue({})
+    const today = jest.spyOn(AuditLog, 'countDocuments').mockResolvedValue(0)
     const queued = { clientTxId: 'c1', customerId: String(new mongoose.Types.ObjectId()), amount: 200, transactTime: '2026-12-30T10:00:00Z' }
 
     await post(queued, 503)
@@ -34,5 +35,14 @@ describe('refused offline collections', () => {
     await post(queued, 400)
     expect(create).toHaveBeenCalledTimes(1)
     expect(create.mock.calls[0][0].description).toMatch(/deposit of ₹200 for "Ravi".*Customer is deactivated\./)
+
+    // No junk ids, no other types, and no more once the agent has filled the day.
+    await post({ ...queued, clientTxId: 'c2', customerId: 'x'.repeat(5000) }, 400)
+    expect(create).toHaveBeenCalledTimes(1)
+    await post({ ...queued, clientTxId: 'c3', type: 'y'.repeat(5000) }, 400)
+    expect(create.mock.calls[1][0].new_value.type).toBe('D')
+    today.mockResolvedValue(200)
+    await post({ ...queued, clientTxId: 'c4' }, 400)
+    expect(create).toHaveBeenCalledTimes(2)
   })
 })

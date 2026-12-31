@@ -272,6 +272,8 @@ pm2 restart billsr-api
 
 If you put Cloudflare in front of Nginx, add `TRUST_PROXY_HOPS=2` to `backend/.env.local` (default is `1`, Nginx only), then run `pm2 restart billsr-api`. Without it, every user shares one login limit.
 
+With `TRUST_PROXY_HOPS=2`, ports 80 and 443 must accept **only Cloudflare**. Otherwise a visitor who connects straight to the server can fake their IP address and get around the per-IP login limits. In the security list (step 3a) and in iptables (step 4), replace the `0.0.0.0/0` rules for both ports with one rule for each range published at <https://www.cloudflare.com/ips-v4>.
+
 ---
 
 ## 11. Configure Nginx (with live-update support)

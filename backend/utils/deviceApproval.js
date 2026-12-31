@@ -7,6 +7,9 @@ import { emitToBank } from '../realtime/socket.js'
 // What the agent and the bank admin both see, so the admin can tell which phone they are approving.
 export const deviceCode = (hash) => hash.slice(0, 16).toUpperCase()
 
+// The stored form of the phone id a request carries.
+export const phoneHash = (req) => crypto.createHash('sha256').update(String(req.headers?.['x-device-id'] ?? '')).digest('hex')
+
 // Agents sign in only from the one phone their bank has approved. Returns null when this request comes from it,
 // otherwise the reply to send. A new phone is recorded as waiting for approval.
 export async function deviceRefusal(req, userId) {
@@ -16,7 +19,7 @@ export async function deviceRefusal(req, userId) {
   if (!agent || !/^[0-9a-f]{64}$/.test(id)) {
     return refuse('Agents can sign in only from their approved phone, using the Billsr Agent app.', 'DEVICE_REQUIRED')
   }
-  const hash = crypto.createHash('sha256').update(id).digest('hex')
+  const hash = phoneHash(req)
   if (agent.device?.hash === hash) return null
   if (agent.device_request?.hash !== hash) {
     const name = String(req.headers?.['x-device-name'] ?? '').replace(/[^\w .()-]/g, '').trim().slice(0, 60) || 'Unknown phone'

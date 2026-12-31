@@ -17,6 +17,8 @@ const OtpChallengeSchema = new mongoose.Schema({
     required: true,
   },
   code_hash: { type: String, required: true },
+  // The browser that asked for a customer sign-in code; only it can guess that code.
+  requester: { type: String },
   attempts: { type: Number, default: 0 },
   // A customer signing in has no User record.
   requested_by: {

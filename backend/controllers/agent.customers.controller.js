@@ -12,7 +12,7 @@ import { checkAccountNo, sendIfDuplicateAccount } from '../utils/accountNo.js'
 import { PHOTO_IN_USE_MESSAGE, isPhotoUsedByAnother } from '../utils/photoOwnership.js'
 import { getPhotoUrl, isPhotoKeyOrEmpty } from '../utils/s3.js'
 import { sendIfLockBusy, withLeases, withTxLock } from '../utils/txLock.js'
-import { TARGET_MESSAGE, enrolledSchemeView, hasBadTarget, schemeLockKey, sendIfSchemeUnavailable, touchEnrollableSchemes } from '../utils/enrolment.js'
+import { TARGET_MESSAGE, assertBankSchemes, enrolledSchemeView, hasBadTarget, schemeLockKey, sendIfSchemeUnavailable, touchEnrollableSchemes } from '../utils/enrolment.js'
 import { parseLocation, toLatLng } from '../utils/geo.js'
 import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../utils/otp.js'
 import { sendOnboardingConfirmationEmail } from '../utils/mailer.js'
@@ -147,6 +147,7 @@ export async function onboardCustomer(req, res) {
   let customer
   let enrolledSchemeNames
   try {
+    await assertBankSchemes(agent.bank_id, targetSchemeIds)
     customer = await withLeases(targetSchemeIds.map(schemeLockKey), () => withTxLock(`onboard_${agent._id}`, async (session) => {
       await touchEnrollableSchemes(agent.bank_id, targetSchemeIds, session)
       const [created] = await Customer.create([{

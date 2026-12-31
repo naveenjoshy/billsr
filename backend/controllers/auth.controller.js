@@ -6,7 +6,7 @@ import { HTTP_STATUS, MESSAGES } from '../constants/httpConstants.js'
 import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { withAuditTransaction } from '../utils/auditTx.js'
-import { deviceRefusal } from '../utils/deviceApproval.js'
+import { deviceRefusal, phoneHash } from '../utils/deviceApproval.js'
 import { Bank } from '../models/Bank.js'
 import { DeviceCredential, DEVICE_CREDENTIAL_MS } from '../models/DeviceCredential.js'
 import { Session, SESSION_COOKIE_OPTS, SESSION_INACTIVITY_MS } from '../models/Session.js'
@@ -83,6 +83,35 @@ async function createFreshSession(userId, oldSid = null, graceMs = 0) {
   if (oldSid) await Session.deleteOne({ session_id: oldSid })
   await Session.create(fresh)
   return sid
+}
+
+// Signs in only if what was just checked still holds: a password reset or phone removal that ran meanwhile wins.
+// Null when it no longer does.
+async function createLoginSession(req, user, oldSid) {
+  const sid = crypto.randomBytes(32).toString('hex')
+  const now = new Date()
+  const session = await mongoose.startSession()
+  try {
+    return await session.withTransaction(async () => {
+      // Real writes, so a reset or removal in progress conflicts with this one.
+      const unchanged = await User.updateOne({ _id: user._id, password_hash: user.password_hash }, { $set: { last_login_at: now } }, { session })
+      if (!unchanged.matchedCount) return null
+      if (user.role === 'Agent') {
+        const phone = await Agent.updateOne({ user_id: user._id, 'device.hash': phoneHash(req) }, { $set: { 'device.used_at': now } }, { session })
+        if (!phone.matchedCount) return null
+      }
+      if (oldSid) await Session.deleteOne({ session_id: oldSid }, { session })
+      await Session.create([{
+        session_id: sid,
+        user_id: user._id,
+        last_activity_at: now,
+        expires_at: new Date(now.getTime() + SESSION_INACTIVITY_MS),
+      }], { session })
+      return sid
+    })
+  } finally {
+    await session.endSession()
+  }
 }
 
 function issueTokens(res, user, { sid, pending = false } = {}) {
@@ -206,16 +235,12 @@ export async function login(req, res) {
   if (refused) return res.status(refused.status).json(refused.body)
   const oldSid = extractSessionIdFromReq(req)
 
+  const sid = await createLoginSession(req, user, oldSid)
+  if (!sid) return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.INVALID_CREDENTIALS })
   if (!user.first_login_at) {
-    await user.save()
-    const sid = await createFreshSession(user._id, oldSid)
     issueTokens(res, user, { sid, pending: true })
     return res.json({ user: publicUser(user, { mustChangePassword: true }) })
   }
-
-  user.last_login_at = new Date()
-  await user.save()
-  const sid = await createFreshSession(user._id, oldSid)
   issueTokens(res, user, { sid })
   // A failed lookup must not block the sign-in it only decorates.
   const notice = user.role === 'Agent' ? await licenseNotice(user._id).catch(() => null) : null
@@ -657,9 +682,8 @@ export async function deviceLogin(req, res) {
   if (refused) return res.status(refused.status).json(refused.body)
   credential.expires_at = new Date(Date.now() + DEVICE_CREDENTIAL_MS)
   await credential.save()
-  user.last_login_at = new Date()
-  await user.save()
-  const sid = await createFreshSession(user._id, extractSessionIdFromReq(req))
+  const sid = await createLoginSession(req, user, extractSessionIdFromReq(req))
+  if (!sid) return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.INVALID_CREDENTIALS })
   issueTokens(res, user, { sid })
   const notice = await licenseNotice(user._id).catch(() => null)
   res.json({ user: publicUser(user), ...(notice && { notice }) })

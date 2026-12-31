@@ -19,6 +19,7 @@ process.env.JWT_SECRET ??= 'test-jwt-secret'
 process.env.OTP_SECRET ??= 'test-otp-secret'
 
 const app = express()
+app.set('trust proxy', 1)
 app.use(express.json(), cookieParser())
 app.use('/api/customer', customerRoutes)
 
@@ -27,6 +28,7 @@ beforeAll(async () => { replSet = await startReplSet() }, 120000)
 afterAll(async () => { await stopReplSet(replSet) })
 afterEach(() => jest.restoreAllMocks())
 
+const MINE = 'customerCode=mine'
 const id = () => new mongoose.Types.ObjectId()
 const makeCustomer = (fields) => Customer.create({
   agent_id: id(), bank_id: id(), name: 'Meera', phone: '9000000000', status: 'A', ...fields,
@@ -42,20 +44,20 @@ it('signs a customer in by email code and shows only their own statement', async
     transaction_status: 'A', collect_date: new Date(),
   })
   await OtpChallenge.create({
-    target: 'meera@example.com', purpose: 'customer_login',
+    target: 'meera@example.com', purpose: 'customer_login', requester: 'mine',
     code_hash: hashOtpCode({ code: '123456', target: 'meera@example.com', purpose: 'customer_login' }),
     expires_at: new Date(Date.now() + 60000),
   })
 
   assert.equal((await request(app).get('/api/customer/me')).status, 401)
-  const wrong = await request(app).post('/api/customer/otp/verify').send({ email: 'meera@example.com', code: '000000' })
+  const wrong = await request(app).post('/api/customer/otp/verify').set('Cookie', MINE).send({ email: 'meera@example.com', code: '000000' })
   assert.equal(wrong.status, 400)
 
-  const login = await request(app).post('/api/customer/otp/verify').send({ email: 'Meera@Example.com', code: '123456' })
+  const login = await request(app).post('/api/customer/otp/verify').set('Cookie', MINE).send({ email: 'Meera@Example.com', code: '123456' })
   assert.equal(login.status, 200)
   const cookie = login.headers['set-cookie']
   // The code works once.
-  assert.equal((await request(app).post('/api/customer/otp/verify').send({ email: 'meera@example.com', code: '123456' })).status, 400)
+  assert.equal((await request(app).post('/api/customer/otp/verify').set('Cookie', MINE).send({ email: 'meera@example.com', code: '123456' })).status, 400)
 
   const me = await request(app).get('/api/customer/me').set('Cookie', cookie)
   assert.deepEqual(me.body.accounts.map((a) => a.accountNo), ['A1'])
@@ -84,11 +86,11 @@ it('answers a code request the same for unknown emails, and stores a code only f
 it('stops accepting a code after five wrong guesses', async () => {
   const target = 'guess@example.com'
   await OtpChallenge.create({
-    target, purpose: 'customer_login',
+    target, purpose: 'customer_login', requester: 'mine',
     code_hash: hashOtpCode({ code: '123456', target, purpose: 'customer_login' }),
     expires_at: new Date(Date.now() + 60000),
   })
-  const verify = (code) => request(app).post('/api/customer/otp/verify').send({ email: target, code })
+  const verify = (code) => request(app).post('/api/customer/otp/verify').set('Cookie', MINE).send({ email: target, code })
   for (let i = 0; i < 5; i += 1) assert.equal((await verify('000000')).status, 400)
   assert.equal((await verify('123456')).status, 400)
 })
@@ -108,11 +110,11 @@ it('sends one code and three new ones, waits between them, and a sign-in starts 
 
   await OtpChallenge.deleteMany({ target: email })
   await OtpChallenge.create({
-    target: email, purpose: 'customer_login',
+    target: email, purpose: 'customer_login', requester: 'mine',
     code_hash: hashOtpCode({ code: '123456', target: email, purpose: 'customer_login' }),
     expires_at: new Date(Date.now() + 60000),
   })
-  assert.equal((await request(app).post('/api/customer/otp/verify').send({ email, code: '123456' })).status, 200)
+  assert.equal((await request(app).post('/api/customer/otp/verify').set('Cookie', MINE).send({ email, code: '123456' })).status, 200)
   assert.equal((await send()).status, 200)
 })
 
@@ -147,11 +149,11 @@ it('allows five sign-ins a day for one email', async () => {
   const email = 'daily@example.com'
   const signIn = async () => {
     await OtpChallenge.create({
-      target: email, purpose: 'customer_login',
+      target: email, purpose: 'customer_login', requester: 'mine',
       code_hash: hashOtpCode({ code: '123456', target: email, purpose: 'customer_login' }),
       expires_at: new Date(Date.now() + 60000),
     })
-    return request(app).post('/api/customer/otp/verify').send({ email, code: '123456' })
+    return request(app).post('/api/customer/otp/verify').set('Cookie', MINE).send({ email, code: '123456' })
   }
   for (let i = 0; i < 5; i += 1) assert.equal((await signIn()).status, 200)
   const sixth = await signIn()
@@ -192,4 +194,25 @@ it('runs the financial year from April to March in India', () => {
   const april = istReportRange('financialYear', null, null, new Date('2027-04-01T01:00:00+05:30'))
   assert.equal(march.rangeLabel, 'Financial Year 2026-27')
   assert.equal(april.start.toISOString(), new Date('2027-04-01T00:00:00+05:30').toISOString())
+})
+
+it('keeps a stranger from using up the owner\'s codes or guesses', async () => {
+  const email = 'target@example.com'
+  const send = (ip) => request(app).post('/api/customer/otp/send').set('X-Forwarded-For', ip).send({ email })
+  for (let i = 0; i < 6; i += 1) {
+    await send('203.0.113.9')
+    await CustomerLoginLimit.updateMany({ _id: new RegExp(`^${email}`) }, { $set: { sent_at: new Date(Date.now() - 2 * 60000) } })
+  }
+  assert.equal((await send('203.0.113.9')).status, 429)
+  assert.equal((await send('198.51.100.7')).status, 200)
+
+  await OtpChallenge.create({
+    target: email, purpose: 'customer_login', requester: 'mine',
+    code_hash: hashOtpCode({ code: '123456', target: email, purpose: 'customer_login' }),
+    expires_at: new Date(Date.now() + 60000),
+  })
+  // Its own addresses, so earlier tests have not used up the route's per-IP limit.
+  const verify = (cookie, code) => request(app).post('/api/customer/otp/verify').set('X-Forwarded-For', '198.51.100.8').set('Cookie', cookie).send({ email, code })
+  for (let i = 0; i < 8; i += 1) assert.equal((await verify('customerCode=stranger', '000000')).status, 400)
+  assert.equal((await verify(MINE, '123456')).status, 200)
 })

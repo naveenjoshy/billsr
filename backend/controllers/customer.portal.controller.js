@@ -1,3 +1,4 @@
+import crypto from 'crypto'
 import jwt from 'jsonwebtoken'
 import mongoose from 'mongoose'
 import { HTTP_STATUS } from '../constants/httpConstants.js'
@@ -29,8 +30,12 @@ const SESSION_MS = 30 * 60 * 1000
 const COOKIE_OPTS = { httpOnly: true, sameSite: 'strict', secure: true, path: '/api/customer' }
 const PURPOSE = 'customer_login'
 const RANGES = ['today', 'week', 'month', 'financialYear', 'custom']
-// The first code and three new ones; a sign-in, or an hour without a new code, starts the count again.
+// The first code and three new ones per address; a sign-in, or an hour without a new code, starts the count again.
+// The higher total for one email keeps a stranger at one address from using up the owner's codes.
 const MAX_CODES = 4
+const MAX_CODES_PER_EMAIL = 12
+// Names the browser that asked, so wrong guesses elsewhere never touch its code.
+const REQUEST_COOKIE = 'customerCode'
 const CODE_RESET_MS = 60 * 60 * 1000
 const MAX_DAILY_LOGINS = 5
 const DAY_LIMIT_MESSAGE = 'You have reached today\'s limit for this email. Please try again tomorrow.'
@@ -66,37 +71,41 @@ async function countToday(target, filter, update) {
 }
 
 // Null when another code may be emailed, otherwise why not. Every email is counted, customer or not.
-async function takeCode(target) {
+async function takeCode(target, address) {
   const now = Date.now()
   const cooledBefore = new Date(now - OTP_RESEND_COOLDOWN_SECONDS * 1000)
-  const id = `${target}|${istDayKey(new Date())}`
-  await CustomerLoginLimit.updateOne({ _id: id, sent_at: { $lte: new Date(now - CODE_RESET_MS) } }, { $set: { codes: 0 } })
-  const counted = await countToday(
-    target,
-    {
-      codes: { $not: { $gte: MAX_CODES } },
-      logins: { $not: { $gte: MAX_DAILY_LOGINS } },
-      sent_at: { $not: { $gt: cooledBefore } },
-    },
-    { $inc: { codes: 1 }, $set: { sent_at: new Date(now) } },
+  const own = `${target}|${address}`
+  const day = istDayKey(new Date())
+  await CustomerLoginLimit.updateMany(
+    { _id: { $in: [`${own}|${day}`, `${target}|${day}`] }, sent_at: { $lte: new Date(now - CODE_RESET_MS) } },
+    { $set: { codes: 0 } },
   )
-  if (counted) return null
-  const row = await CustomerLoginLimit.findById(id).lean()
-  if (!row || row.logins >= MAX_DAILY_LOGINS) return DAY_LIMIT_MESSAGE
-  if (row.codes >= MAX_CODES) {
-    const minutes = Math.max(1, Math.ceil((row.sent_at.getTime() + CODE_RESET_MS - now) / 60000))
+  const signIns = { logins: { $not: { $gte: MAX_DAILY_LOGINS } } }
+  const update = { $inc: { codes: 1 }, $set: { sent_at: new Date(now) } }
+  const counted = await countToday(own, { codes: { $not: { $gte: MAX_CODES } }, sent_at: { $not: { $gt: cooledBefore } } }, update)
+  if (counted && await countToday(target, { ...signIns, codes: { $not: { $gte: MAX_CODES_PER_EMAIL } } }, update)) return null
+  if (counted) await CustomerLoginLimit.updateOne({ _id: `${own}|${day}` }, { $inc: { codes: -1 } })
+
+  const [mine, all] = await Promise.all([own, target].map((key) => CustomerLoginLimit.findById(`${key}|${day}`).lean()))
+  if (all?.logins >= MAX_DAILY_LOGINS) return DAY_LIMIT_MESSAGE
+  const full = mine?.codes >= MAX_CODES ? mine : all?.codes >= MAX_CODES_PER_EMAIL ? all : null
+  if (full) {
+    const minutes = Math.max(1, Math.ceil((full.sent_at.getTime() + CODE_RESET_MS - now) / 60000))
     return `You have asked for too many codes. Please try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`
   }
-  const wait = Math.max(1, Math.ceil((row.sent_at.getTime() + OTP_RESEND_COOLDOWN_SECONDS * 1000 - now) / 1000))
+  const wait = Math.max(1, Math.ceil(((mine?.sent_at?.getTime() ?? now) + OTP_RESEND_COOLDOWN_SECONDS * 1000 - now) / 1000))
   return `Please wait ${wait}s before requesting another code.`
 }
 
 // A code that never went out does not count, and may be asked for again at once. The time is set back rather than
 // erased, because the hourly reset is measured from it.
-const returnCode = (target) => CustomerLoginLimit.updateOne(
-  { _id: `${target}|${istDayKey(new Date())}`, codes: { $gt: 0 } },
-  { $inc: { codes: -1 }, $set: { sent_at: new Date(Date.now() - OTP_RESEND_COOLDOWN_SECONDS * 1000) } },
-)
+const returnCode = (target, address) => {
+  const day = istDayKey(new Date())
+  return CustomerLoginLimit.updateMany(
+    { _id: { $in: [`${target}|${address}|${day}`, `${target}|${day}`] }, codes: { $gt: 0 } },
+    { $inc: { codes: -1 }, $set: { sent_at: new Date(Date.now() - OTP_RESEND_COOLDOWN_SECONDS * 1000) } },
+  )
+}
 
 export async function sendPortalOtp(req, res) {
   const target = normalizeEmail(req.body.email)
@@ -104,28 +113,31 @@ export async function sendPortalOtp(req, res) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Please enter a valid email address.' })
   }
   try {
-    const refusal = await takeCode(target)
+    const refusal = await takeCode(target, req.ip)
     if (refusal) return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({ message: refusal })
   } catch (error) {
     console.error('Customer login limit error:', error)
     return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to send a code.' })
   }
+  const requester = req.cookies?.[REQUEST_COOKIE] || crypto.randomBytes(16).toString('hex')
+  res.cookie(REQUEST_COOKIE, requester, { ...COOKIE_OPTS, maxAge: CODE_RESET_MS })
   // Answered before any customer lookup, so neither the reply nor its timing shows who is a customer.
   res.json({ message: 'If this email is registered, a login code has been sent to it.' })
-  await issueLoginCode(target).catch(async (error) => {
+  await issueLoginCode(target, requester).catch(async (error) => {
     console.error('Customer login OTP error:', error)
-    await returnCode(target).catch((refundError) => console.error('Customer login limit error:', refundError))
+    await returnCode(target, req.ip).catch((refundError) => console.error('Customer login limit error:', refundError))
   })
 }
 
-async function issueLoginCode(target) {
+async function issueLoginCode(target, requester) {
   if (!(await accountsFor(target)).length) return
 
   const code = generateOtpCode()
   const ttlSeconds = getOtpTtlSeconds()
-  await OtpChallenge.deleteMany({ target, purpose: PURPOSE })
+  await OtpChallenge.deleteMany({ target, purpose: PURPOSE, requester })
   const challenge = await OtpChallenge.create({
     target,
+    requester,
     purpose: PURPOSE,
     code_hash: hashOtpCode({ code, target, purpose: PURPOSE }),
     expires_at: new Date(Date.now() + ttlSeconds * 1000),
@@ -146,7 +158,7 @@ export async function verifyPortalOtp(req, res) {
   try {
     // The guess is counted in the database before the code is checked, so parallel guesses cannot all pass.
     const challenge = await OtpChallenge.findOneAndUpdate(
-      { target, purpose: PURPOSE, expires_at: { $gt: new Date() }, attempts: { $lt: OTP_MAX_ATTEMPTS } },
+      { target, requester: req.cookies?.[REQUEST_COOKIE] ?? '', purpose: PURPOSE, expires_at: { $gt: new Date() }, attempts: { $lt: OTP_MAX_ATTEMPTS } },
       { $inc: { attempts: 1 } },
       { sort: { created_at: -1 }, returnDocument: 'after' },
     )
@@ -160,6 +172,7 @@ export async function verifyPortalOtp(req, res) {
       { $inc: { logins: 1 }, $set: { codes: 0 }, $unset: { sent_at: '' } },
     )
     if (!allowed) return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({ message: DAY_LIMIT_MESSAGE })
+    await CustomerLoginLimit.deleteOne({ _id: `${target}|${req.ip}|${istDayKey(new Date())}` })
 
     const token = jwt.sign({ email: target }, secret(), { expiresIn: SESSION_MS / 1000 })
     res.cookie(COOKIE, token, { ...COOKIE_OPTS, maxAge: SESSION_MS })
