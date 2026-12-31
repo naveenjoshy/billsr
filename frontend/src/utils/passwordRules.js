@@ -8,3 +8,6 @@ export const PASSWORD_RULES = [
 
 export const isStrongPassword = (value) =>
   PASSWORD_RULES.every((rule) => rule.test(value)) && !/\s/.test(value)
+
+// The new-password buttons stay off until this is true.
+export const isNewPasswordReady = (password, confirm) => isStrongPassword(password) && password === confirm

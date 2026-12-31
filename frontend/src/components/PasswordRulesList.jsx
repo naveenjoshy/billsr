@@ -1,6 +1,7 @@
 import { PASSWORD_RULES } from '../utils/passwordRules'
 
-export default function PasswordRulesList({ password }) {
+export default function PasswordRulesList({ password, confirm }) {
+  const same = Boolean(confirm) && password === confirm
   return (
     <ul className="password-rules" aria-label="Password requirements">
       {PASSWORD_RULES.map((rule) => {
@@ -11,6 +12,7 @@ export default function PasswordRulesList({ password }) {
           </li>
         )
       })}
+      <li className={same ? 'is-met' : ''}>{same ? '✓' : '•'} Both passwords match</li>
     </ul>
   )
 }

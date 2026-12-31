@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import BankShell from '../components/BankShell'
 import TransactionForensic from '../components/TransactionForensic'
 import MonthlyConsolidatedReport from '../components/MonthlyConsolidatedReport'
@@ -174,16 +174,21 @@ export default function BankTransactionLedgerPage({
   const [exporting, setExporting] = useState(false)
 
   // Load Transactions & Summaries
+  // Only the answer to the newest request is shown: a slow older search must not replace a newer one.
+  const ledgerRequest = useRef(0)
   const fetchLedger = useCallback(async () => {
+    const request = ++ledgerRequest.current
     setLoading(true)
     try {
       const data = await getBankTransactions({ ...filters, page, pageSize })
+      if (request !== ledgerRequest.current) return
       setTxData(data)
       setError('')
     } catch (err) {
+      if (request !== ledgerRequest.current) return
       setError(err.message || 'Unable to load transaction ledger')
     } finally {
-      setLoading(false)
+      if (request === ledgerRequest.current) setLoading(false)
     }
   }, [filters, page, pageSize])
 

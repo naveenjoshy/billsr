@@ -148,8 +148,11 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
   const [isLoadingReport, setIsLoadingReport] = useState(false)
 
   // Load Customers Directory
+  // Only the answer to the newest request is shown: a slow older search must not replace a newer one.
+  const listRequest = useRef(0)
   const loadCustomers = useCallback(
     async () => {
+      const request = ++listRequest.current
       try {
         const queryParams = {
           page,
@@ -164,6 +167,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
         }
 
         const res = await getBankCustomers(queryParams)
+        if (request !== listRequest.current) return
         setCustomers(res.customers || [])
         if (res.counts) setCounts(res.counts)
         if (res.agents) setAgents(res.agents)
@@ -171,6 +175,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
         if (res.pagination) setPagination(res.pagination)
         setError('')
       } catch (err) {
+        if (request !== listRequest.current) return
         setError(err instanceof Error ? err.message : 'Unable to load customer directory')
       }
     },

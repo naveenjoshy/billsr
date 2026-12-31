@@ -92,10 +92,10 @@ fun LoginScreen(app: AppModel, biometric: BiometricLogin, onSignedIn: suspend (J
 }
 
 @Composable
-private fun PasswordRules(password: String) {
+private fun PasswordRules(password: String, confirm: String) {
     Column {
-        for ((label, test) in PASSWORD_RULES) {
-            val ok = test(password)
+        val rules = PASSWORD_RULES.map { (label, test) -> label to test(password) }
+        for ((label, ok) in rules + ("Both passwords match" to (confirm.isNotEmpty() && password == confirm))) {
             Text((if (ok) "✓ " else "• ") + label, color = if (ok) Green else MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -143,7 +143,7 @@ private fun ForgotPassword(app: AppModel, onDone: (String) -> Unit) {
             Field(otp, { otp = it.filter(Char::isDigit).take(6) }, "6-digit OTP", keyboard = KeyboardType.Number)
             Field(password, { password = it.take(72) }, "New password", secret = true)
             Field(confirm, { confirm = it.take(72) }, "Confirm password", secret = true)
-            PasswordRules(password)
+            PasswordRules(password, confirm)
             Primary("Reset password", !busy && otp.length == 6 && isStrongPassword(password) && password == confirm) {
                 val body = JSONObject().put("email", email.trim()).put("otp", otp).put("newPassword", password).put("confirmPassword", confirm)
                 call("/api/auth/password-reset", body) { onDone(it.s("message").ifEmpty { "Password changed. Sign in with the new password." }) }
@@ -166,24 +166,18 @@ fun SetPasswordScreen(app: AppModel, user: JSONObject, onDone: suspend (JSONObje
         Text("Welcome, ${user.s("name")}. This is your first sign-in, so please replace the temporary password with a secure one.")
         Field(password, { password = it.take(72) }, "New password", secret = true)
         Field(confirm, { confirm = it.take(72) }, "Confirm password", secret = true)
-        PasswordRules(password)
-        Primary(if (busy) "Saving..." else "Set password & continue", !busy && password.isNotEmpty()) {
-            message = when {
-                !isStrongPassword(password) -> "Password does not meet all the requirements."
-                password != confirm -> "Passwords do not match."
-                else -> ""
-            }
-            if (message.isEmpty()) {
-                scope.launch {
-                    busy = true
-                    try {
-                        val body = JSONObject().put("newPassword", password).put("confirmPassword", confirm)
-                        onDone(app.api.post("/api/auth/first-login-password", body).getJSONObject("user"))
-                    } catch (e: ApiError) {
-                        message = e.message.orEmpty()
-                    } finally {
-                        busy = false
-                    }
+        PasswordRules(password, confirm)
+        Primary(if (busy) "Saving..." else "Set password & continue", !busy && isStrongPassword(password) && password == confirm) {
+            message = ""
+            scope.launch {
+                busy = true
+                try {
+                    val body = JSONObject().put("newPassword", password).put("confirmPassword", confirm)
+                    onDone(app.api.post("/api/auth/first-login-password", body).getJSONObject("user"))
+                } catch (e: ApiError) {
+                    message = e.message.orEmpty()
+                } finally {
+                    busy = false
                 }
             }
         }

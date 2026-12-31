@@ -248,6 +248,11 @@
   background: #f4512a;
 }
 
+.submit-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .submit-button img {
   display: block;
 }

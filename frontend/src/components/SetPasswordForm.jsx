@@ -2,7 +2,7 @@ import { useState } from 'react'
 import passwordIcon from '../assets/password-icon.svg'
 import FormField from './FormField'
 import PasswordRulesList from './PasswordRulesList'
-import { isStrongPassword } from '../utils/passwordRules'
+import { isNewPasswordReady } from '../utils/passwordRules'
 
 export default function SetPasswordForm({ user, onSubmit, onCancel }) {
   const [newPassword, setNewPassword] = useState('')
@@ -10,19 +10,11 @@ export default function SetPasswordForm({ user, onSubmit, onCancel }) {
   const [statusMessage, setStatusMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const strong = isStrongPassword(newPassword)
+  const ready = isNewPasswordReady(newPassword, confirmPassword)
 
   const handleSubmit = async (event) => {
     event.preventDefault()
     setStatusMessage('')
-    if (!strong) {
-      setStatusMessage('Password does not meet all the requirements.')
-      return
-    }
-    if (newPassword !== confirmPassword) {
-      setStatusMessage('Passwords do not match.')
-      return
-    }
     setIsSubmitting(true)
     try {
       await onSubmit(newPassword, confirmPassword)
@@ -68,13 +60,13 @@ export default function SetPasswordForm({ user, onSubmit, onCancel }) {
           />
         </FormField>
 
-        <PasswordRulesList password={newPassword} />
+        <PasswordRulesList password={newPassword} confirm={confirmPassword} />
 
         {statusMessage && (
           <p aria-live="polite" className="form-status reset-status">{statusMessage}</p>
         )}
 
-        <button className="submit-button" disabled={isSubmitting} type="submit">
+        <button className="submit-button" disabled={isSubmitting || !ready} type="submit">
           <span>{isSubmitting ? 'Saving...' : 'Set password & continue'}</span>
         </button>
       </form>

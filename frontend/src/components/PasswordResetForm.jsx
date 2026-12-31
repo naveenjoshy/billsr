@@ -3,7 +3,7 @@ import emailIcon from '../assets/email-icon.svg'
 import passwordIcon from '../assets/password-icon.svg'
 import FormField from './FormField'
 import PasswordRulesList from './PasswordRulesList'
-import { isStrongPassword } from '../utils/passwordRules'
+import { isNewPasswordReady } from '../utils/passwordRules'
 
 export default function PasswordResetForm({ onBack, onVerify, onReset }) {
   const [step, setStep] = useState('verify')
@@ -61,21 +61,6 @@ export default function PasswordResetForm({ onBack, onVerify, onReset }) {
   const handleReset = async (event) => {
     event.preventDefault()
     setStatusMessage('')
-
-    if (!/^\d{6}$/.test(otp.trim())) {
-      setStatusMessage('Enter the 6-digit OTP sent to your email.')
-      return
-    }
-
-    if (!isStrongPassword(newPassword)) {
-      setStatusMessage('Password does not meet all the requirements.')
-      return
-    }
-
-    if (newPassword !== confirmPassword) {
-      setStatusMessage('Passwords do not match.')
-      return
-    }
 
     setIsSubmitting(true)
     try {
@@ -188,7 +173,7 @@ export default function PasswordResetForm({ onBack, onVerify, onReset }) {
               value={confirmPassword}
             />
           </FormField>
-          <PasswordRulesList password={newPassword} />
+          <PasswordRulesList password={newPassword} confirm={confirmPassword} />
 
           {statusMessage && (
             <p aria-live="polite" className="form-status reset-status">
@@ -196,7 +181,11 @@ export default function PasswordResetForm({ onBack, onVerify, onReset }) {
             </p>
           )}
 
-          <button className="submit-button" disabled={isSubmitting} type="submit">
+          <button
+            className="submit-button"
+            disabled={isSubmitting || otp.length !== 6 || !isNewPasswordReady(newPassword, confirmPassword)}
+            type="submit"
+          >
             <span>{isSubmitting ? 'Updating...' : 'Set new password'}</span>
           </button>
         </form>
