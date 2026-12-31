@@ -311,7 +311,8 @@ fun StatementScreen(app: AppModel, customer: JSONObject) {
         if (data.objs("transactions").isEmpty()) Text("No transactions recorded for $period.")
         for (tx in data.objs("transactions")) {
             Panel {
-                KeyValue("${tx.s("date")} ${tx.s("time")} • #${tx.s("receiptNo")}", (if (tx.s("type") == "CR") "+" else "-") + money(tx.d("amount")), if (tx.s("type") == "CR") Green else Rust, true)
+                KeyValue("${tx.s("date")} ${tx.s("time")}", (if (tx.s("type") == "CR") "+" else "-") + money(tx.d("amount")), if (tx.s("type") == "CR") Green else Rust, true)
+                Text("#${tx.s("receiptNo")}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 KeyValue("${tx.s("scheme")} • ${tx.s("mode")}${if (tx.s("statusCode") != "A") " • ${tx.s("status")}" else ""}", "Bal ${money(tx.d("runningBalance"))}")
             }
         }

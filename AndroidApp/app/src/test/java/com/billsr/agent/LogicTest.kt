@@ -143,7 +143,21 @@ class LogicTest {
         val printed = String(slip.escPos()!!, Charsets.US_ASCII)
         assertTrue("Rs.500.00" in printed)
         assertTrue("1,23,456.00" in printed)
+        val big = Slip().row("31/12/2026 CR (C)", "₹1,00,000.00")
+        assertEquals("31/12/2026 CR (C) Rs.1,00,000.00", String(big.escPos()!!, Charsets.US_ASCII).substring(5).trim())
         assertNull(Slip().row("CUSTOMER:", "\u0D30\u0D3E\u0D27").escPos())
+    }
+
+    @Test
+    fun collectionListMovesToTheNextOpenRoute() {
+        fun json(text: String) = JSONObject(text)
+        val customers = listOf("b", "a", "c").map { json("""{"_id":"$it","name":"$it"}""") }
+        val routes = listOf("r1" to "a", "r2" to "b").map { (id, c) -> json("""{"_id":"$id","customerIds":["$c"]}""") }
+        fun ids(paid: Set<String>) = collectionList(routes, customers, paid, "r1").pending.map { it.getString("_id") }
+        assertEquals(listOf("a"), ids(emptySet()))
+        assertEquals(listOf("b"), ids(setOf("a")))
+        assertEquals(listOf("c"), ids(setOf("a", "b")))
+        assertEquals(emptyList<String>(), ids(setOf("a", "b", "c")))
     }
 
     @Test

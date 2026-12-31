@@ -146,8 +146,10 @@ class Slip {
     fun line(text: String) = add("<div>${esc(text)}</div>", wrap(text))
 
     fun row(label: String, value: String, bold: Boolean = false): Slip {
-        val gap = PAPER_WIDTH - label.length - value.length
-        val text = if (gap >= 1) listOf(label + " ".repeat(gap) + value) else wrap(label) + wrap(value).map { it.padStart(PAPER_WIDTH) }
+        // Laid out as the printer will spell it: "Rs." is two letters wider than the rupee sign.
+        val (left, right) = listOf(label, value).map { it.replace("₹", "Rs.") }
+        val gap = PAPER_WIDTH - left.length - right.length
+        val text = if (gap >= 1) listOf(left + " ".repeat(gap) + right) else wrap(left) + wrap(right).map { it.padStart(PAPER_WIDTH) }
         return add("<div class='r${if (bold) " b" else ""}'><span>${esc(label)}</span><span>${esc(value)}</span></div>", text, bold)
     }
 
@@ -288,16 +290,16 @@ fun statementSlip(report: JSONObject, printedAt: String): Slip {
     s.row("ACCOUNT:", c.s("accountNo")).row("PHONE:", c.s("phone")).row("AGENT:", report.obj("agent").s("name"))
         .row("PERIOD:", report.obj("period").s("label"), true).rule().row("OPENING BAL:", money(report.d("openingBalance"))).rule()
     for (tx in report.objs("transactions")) {
-        s.row("${tx.s("date")} ${tx.s("type")} (${tx.s("mode").take(1)})", "₹${tx.s("amount")} | ₹${tx.s("runningBalance")}")
+        s.row("${tx.s("date")} ${tx.s("type")} (${tx.s("mode").take(1)})", money(tx.d("amount"))).row("Balance:", money(tx.d("runningBalance")))
         s.line("#${tx.s("receiptNo")} • ${tx.s("scheme")}${if (tx.s("statusCode") == "C") " • CANCELLED" else ""}")
     }
     val receipts = summary.obj("receipts")
     val payments = summary.obj("payments")
     s.rule().center("FINANCIAL TOTALS", true).row("Cash Receipts:", money(receipts.d("cash")))
-        .row("Transfer Receipts:", money(receipts.d("transfer"))).row("TOTAL RECEIPTS (CR):", money(receipts.d("total")), true)
+        .row("Transfer Receipts:", money(receipts.d("transfer"))).row("TOTAL RECEIPTS:", money(receipts.d("total")), true)
         .row("Cash Payments:", money(payments.d("cash"))).row("Transfer Payments:", money(payments.d("transfer")))
-        .row("TOTAL PAYMENTS (DR):", money(payments.d("total")), true)
-    if (summary.d("resetAmount") > 0) s.row("Reset at start of month:", "-" + money(summary.d("resetAmount")))
+        .row("TOTAL PAYMENTS:", money(payments.d("total")), true)
+    if (summary.d("resetAmount") > 0) s.row("Month reset:", "-" + money(summary.d("resetAmount")))
     return s.row("CLOSING BAL:", money(summary.d("closingBalance")), true).rule().center("Generated: $printedAt").center("*** CUSTOMER COPY ***").gap()
 }
 

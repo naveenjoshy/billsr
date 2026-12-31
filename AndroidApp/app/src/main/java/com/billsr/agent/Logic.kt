@@ -150,6 +150,22 @@ fun lockedLabel(customer: JSONObject) = when (customer.s("status")) {
     else -> "Pending Approval"
 }
 
+class CollectionList(val openRoutes: List<JSONObject>, val route: JSONObject?, val pending: List<JSONObject>)
+
+// What the Transact page lists as still to collect. Only customers who can transact keep a route open.
+// The selected route is used while someone on it is unpaid, then the next such route, wrapping round.
+// With no open route, every unpaid customer is listed, so nobody left off a route is called collected.
+fun collectionList(routes: List<JSONObject>, customers: List<JSONObject>, paid: Set<String>, selectedId: String): CollectionList {
+    val byId = customers.associateBy { it.s("_id") }
+    fun unpaidOn(route: JSONObject) = route.strings("customerIds").mapNotNull { byId[it] }.filter { it.s("_id") !in paid }
+    fun isOpen(route: JSONObject) = unpaidOn(route).any(::isApproved)
+    val from = routes.indexOfFirst { it.s("_id") == selectedId }.coerceAtLeast(0)
+    val route = (routes.drop(from) + routes.take(from)).firstOrNull(::isOpen)
+    val pending = route?.let(::unpaidOn)
+        ?: customers.filter { isApproved(it) && it.s("_id") !in paid }.sortedBy { it.s("name").lowercase() }
+    return CollectionList(routes.filter(::isOpen), route, pending)
+}
+
 private fun monthOf(iso: String) = instantOf(iso)?.let { istDayKey(it).take(7) } ?: ""
 
 // A saved copy from an earlier month still holds old balances. Monthly-reset schemes start the new month at 0.

@@ -28,6 +28,7 @@ import AgentBottomNav from '../components/AgentBottomNav'
 import AgentHeader from '../components/AgentHeader'
 import { money, moneyShort } from '../utils/money'
 import { Loader } from '../components/Loader'
+import { collectionList } from '../utils/collectionList'
 
 const isCustomerApproved = (cust) =>
   Boolean(cust && cust.isApproved !== false && cust.status !== 'P')
@@ -150,29 +151,19 @@ export default function AgentTransactionPage({
     return [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
   }, [agentData, customerSearchQuery])
 
-  const routes = agentData?.routes || []
-  const activeRoute = routes.find((r) => r._id === selectedRouteId) || routes[0] || null
-
-  // Customers of the selected route, in the collection order the agent set
-  const routeCustomers = useMemo(() => {
-    if (!agentData?.customers || !activeRoute) return []
-    const byId = new Map(agentData.customers.map((c) => [String(c._id), c]))
-    return activeRoute.customerIds.map((id) => byId.get(id)).filter(Boolean)
-  }, [agentData, activeRoute])
-
   // Keeps the pending list right without a reload: a customer collected just now leaves it straight away.
   const markCollectedToday = (customerId, statusCode) =>
     setAgentData((prev) => (prev ? { ...prev, todayTransactions: [{ customerId, statusCode }, ...(prev.todayTransactions || [])] } : prev))
 
-  // Route customers who have NOT made a transaction today, in route order
-  const pendingTodayCustomers = useMemo(() => {
+  // Due customers who have NOT made a transaction today, moving on to the next route when one is done
+  const { openRoutes, route: activeRoute, pending: pendingTodayCustomers } = useMemo(() => {
     const paidTodayIds = new Set(
       (agentData?.todayTransactions || [])
         .filter((t) => t.statusCode !== 'C' && !t.earlierDay)
         .map((t) => String(t.customerId || '')),
     )
-    return routeCustomers.filter((c) => !paidTodayIds.has(String(c._id)))
-  }, [agentData, routeCustomers])
+    return collectionList(agentData?.routes || [], agentData?.customers || [], paidTodayIds, selectedRouteId, isCustomerApproved)
+  }, [agentData, selectedRouteId])
 
   // Active Customer Object
   const currentCustomer = useMemo(() => {
@@ -780,30 +771,30 @@ export default function AgentTransactionPage({
                       </span>
                     </div>
 
-                    {routes.length > 0 && (
+                    {activeRoute && (
                       <label className="agent-tx-route-select-row">
                         <span>Route</span>
                         <select
-                          value={activeRoute?._id || ''}
+                          value={activeRoute._id}
                           onChange={(e) => setSelectedRouteId(e.target.value)}
                           aria-label="Select collection route"
                         >
-                          {routes.map((r) => (
+                          {openRoutes.map((r) => (
                             <option key={r._id} value={r._id}>{r.name}</option>
                           ))}
                         </select>
                       </label>
                     )}
 
-                    {routes.length === 0 ? (
+                    {!activeRoute && agentData?.routes?.length > 0 && pendingTodayCustomers.length > 0 && (
+                      <div className="agent-tx-pending-empty">Routes are done. These customers are on no route.</div>
+                    )}
+
+                    {pendingTodayCustomers.length === 0 ? (
                       <div className="agent-tx-pending-empty">
-                        No routes yet. Create one from the Routes tab.
-                      </div>
-                    ) : pendingTodayCustomers.length === 0 ? (
-                      <div className="agent-tx-pending-empty">
-                        {routeCustomers.length === 0
-                          ? 'No customers on this route yet. Add them from the Routes tab.'
-                          : 'All customers on this route have a transaction recorded today.'}
+                        {agentData?.customers?.some(isCustomerApproved)
+                          ? 'All customers have made a transaction today.'
+                          : 'No approved customers yet.'}
                       </div>
                     ) : (
                       <div className="agent-tx-pending-list">

@@ -109,12 +109,10 @@ fun TransactScreen(app: AppModel, initialCustomerId: String, go: (Screen) -> Uni
             Text("Results (${matches.size})")
             for (c in matches.take(30)) CustomerRow(c) { choose(c) }
         } else if (customer == null) {
-            val routes = home.objs("routes")
-            val route = routes.firstOrNull { it.s("_id") == app.routeId } ?: routes.firstOrNull()
-            val byId = customers.associateBy { it.s("_id") }
-            val onRoute = route?.strings("customerIds")?.mapNotNull { byId[it] }.orEmpty()
             val paid = home.objs("todayTransactions").filter { it.s("statusCode") != "C" && !it.optBoolean("earlierDay") }.map { it.s("customerId") }.toSet()
-            val pending = onRoute.filter { it.s("_id") !in paid }
+            val list = collectionList(home.objs("routes"), customers, paid, app.routeId)
+            val route = list.route
+            val pending = list.pending
             Panel("Select a Customer") {
                 Text("Search above, scan a customer QR code, or pick from the customers not collected from today.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
@@ -122,9 +120,9 @@ fun TransactScreen(app: AppModel, initialCustomerId: String, go: (Screen) -> Uni
                 Text("Pending Today", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text("${pending.size} remaining", color = Accent, fontWeight = FontWeight.Bold)
             }
-            if (route != null) Dropdown("Route", routes.map { it.s("_id") to it.s("name") }, route.s("_id"), app::selectRoute)
-            if (route == null) Text("No routes yet. Create one from the Routes tab.")
-            else if (pending.isEmpty()) Text(if (onRoute.isEmpty()) "No customers on this route yet. Add them from the Routes tab." else "All customers on this route have a transaction recorded today.")
+            if (route != null) Dropdown("Route", list.openRoutes.map { it.s("_id") to it.s("name") }, route.s("_id"), app::selectRoute)
+            else if (home.objs("routes").isNotEmpty() && pending.isNotEmpty()) Text("Routes are done. These customers are on no route.")
+            if (pending.isEmpty()) Text(if (customers.any(::isApproved)) "All customers have made a transaction today." else "No approved customers yet.")
             for (c in pending) CustomerRow(c) { choose(c) }
         } else {
             val schemes = schemesOf(home, customer)

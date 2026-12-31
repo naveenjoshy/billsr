@@ -187,12 +187,13 @@ private fun ButtonLabel(text: String, icon: Int?, bold: Boolean = false) {
 
 @Composable
 fun KeyValue(label: String, value: String, color: Color = Color.Unspecified, bold: Boolean = false, icon: Int? = null) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // A value too wide to sit beside its label moves to its own line instead of being squeezed.
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             icon?.let { WebImage(it) }
             Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(value, color = color, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
+        Text(value, Modifier.weight(1f), color = color, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.End)
     }
 }
 
@@ -261,10 +262,13 @@ fun Secondary(text: String, enabled: Boolean = true, modifier: Modifier = Modifi
 
 @Composable
 fun <T> Choices(options: List<Pair<T, String>>, selected: T, enabled: (T) -> Boolean = { true }, icons: Map<T, Int> = emptyMap(), onSelect: (T) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Three to a row, so five labels do not get clipped on a phone.
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), maxItemsInEachRow = 3) {
         for ((value, label) in options) {
             FilterChip(
-                selected == value, { onSelect(value) }, { Text(label, maxLines = 1) }, Modifier.weight(1f), enabled = enabled(value),
+                selected == value, { onSelect(value) },
+                { Text(label, if (value in icons) Modifier else Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) },
+                Modifier.weight(1f), enabled = enabled(value),
                 leadingIcon = icons[value]?.let { image -> { Icon(painterResource(image), null, Modifier.size(16.dp)) } },
             )
         }
