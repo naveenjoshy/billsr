@@ -324,14 +324,21 @@ export async function setFirstPassword(req, res) {
     }
 
     const now = new Date()
-    user.password_hash = await bcrypt.hash(newPassword, 12)
-    user.first_login_at = now
-    user.last_login_at = now
-    user.set('audit_trail.modified_at', now)
+    const oldHash = user.password_hash
+    const password_hash = await bcrypt.hash(newPassword, 12)
+    const sid = crypto.randomBytes(32).toString('hex')
     // Only the event is logged: never the password or its hash.
     const bankId = (await Agent.findOne({ user_id: user._id }).select('bank_id').lean())?.bank_id ?? null
-    await withAuditTransaction(async (session) => {
-      await user.save({ session })
+    // A password reset or phone removal deletes this session, so writing to it first makes either one win.
+    const changed = await withAuditTransaction(async (session) => {
+      const own = await Session.updateOne({ session_id: req.auth.sid, user_id: user._id }, { $set: { last_activity_at: now } }, { session })
+      if (!own.matchedCount) return false
+      const saved = await User.updateOne(
+        { _id: user._id, password_hash: oldHash },
+        { $set: { password_hash, first_login_at: now, last_login_at: now, 'audit_trail.modified_at': now } },
+        { session },
+      )
+      if (!saved.matchedCount) return false
       if (user.role === 'Agent') {
         await Agent.updateOne(
           { user_id: user._id },
@@ -347,9 +354,17 @@ export async function setFirstPassword(req, res) {
         changed_field: 'password',
         updated_by: user._id,
       }], { session })
-    })
+      await Session.deleteOne({ session_id: req.auth.sid }, { session })
+      await Session.create([{
+        session_id: sid,
+        user_id: user._id,
+        last_activity_at: now,
+        expires_at: new Date(now.getTime() + SESSION_INACTIVITY_MS),
+      }], { session })
+      return true
+    }, { retryTransient: true })
+    if (!changed) return res.status(HTTP_STATUS.UNAUTHORIZED).json({ message: MESSAGES.AUTH.UNAUTHORIZED_ACCESS })
 
-    const sid = await createFreshSession(user._id, req.auth.sid)
     issueTokens(res, user, { sid })
     res.json({ user: publicUser(user) })
   } catch (error) {

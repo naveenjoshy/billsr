@@ -701,6 +701,7 @@ describe('confirmHandover idempotent re-run', () => {
     }
 
     jest.spyOn(Agent, 'findOne').mockImplementation(async () => agentDoc)
+    jest.spyOn(Agent, 'updateOne').mockImplementation(async () => ({ matchedCount: 1 }))
     jest.spyOn(Handover, 'findOne').mockImplementation(() =>
       makeChainableQuery({ _id: new mongoose.Types.ObjectId(), agent_id: agentId, to_date: new Date('2026-01-04T18:29:59.999Z'), requested_to_date: new Date('2026-01-04T23:59:59.999Z'), confirmed_at: new Date('2026-01-04T20:00:00.000Z') }))
     jest.spyOn(Transaction, 'updateMany').mockImplementation(async () => ({ modifiedCount: 0 }))
@@ -729,7 +730,6 @@ describe('confirmHandover idempotent re-run', () => {
     const requestedToDate = new Date('2026-01-10T23:59:59.999Z')
     const confirmedAt = new Date('2026-01-10T20:00:00.000Z')
 
-    let agentSaved = false
     const agentDoc = {
       _id: agentId,
       bank_id: new mongoose.Types.ObjectId(),
@@ -738,12 +738,11 @@ describe('confirmHandover idempotent re-run', () => {
       last_handover_date: new Date('2026-01-01T23:59:59.999Z'),
       audit_trail: {},
       $session() {},
-      async save() {
-        agentSaved = true
-      },
+      async save() {},
     }
 
     jest.spyOn(Agent, 'findOne').mockImplementation(async () => agentDoc)
+    const pointer = jest.spyOn(Agent, 'updateOne').mockImplementation(async () => ({ matchedCount: 1 }))
     const findHandoverMock = jest.spyOn(Handover, 'findOne').mockImplementation(() =>
       makeChainableQuery({
         _id: handoverId,
@@ -780,8 +779,7 @@ describe('confirmHandover idempotent re-run', () => {
     assert.deepEqual(filter.created_at, { $lte: confirmedAt })
     assert.deepEqual(update, { $set: { handover_status: 'handed_over', handover_id: handoverId } })
 
-    assert.equal(agentSaved, true)
-    assert.deepEqual(agentDoc.last_handover_date, requestedToDate)
+    assert.deepEqual(pointer.mock.calls[0][1].$max, { last_handover_date: requestedToDate })
     assert.deepEqual(res.body.lastHandoverDate, requestedToDate)
   })
 

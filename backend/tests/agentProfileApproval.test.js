@@ -45,10 +45,11 @@ describe('approving an agent profile update', () => {
     jest.spyOn(Agent, 'findOne').mockImplementation(async () => agent)
     jest.spyOn(User, 'findById').mockImplementation(async () => user)
     jest.spyOn(User, 'findOne').mockImplementation(() => chain(null))
+    jest.spyOn(Agent, 'updateOne').mockImplementation(async () => ({ matchedCount: 1 }))
     const audit = jest.spyOn(AuditLog, 'create').mockImplementation(async () => ({}))
 
     const res = createMockRes()
-    await approveAgentUpdate({ auth: { sub: 'bank-user' }, params: { id: String(agent._id) } }, res)
+    await approveAgentUpdate({ auth: { sub: 'bank-user' }, params: { id: String(agent._id) }, body: { requestedAt: agent.pending_update.requested_at.toISOString() } }, res)
 
     assert.equal(res.statusCode, 200)
     // Both documents are saved with the transaction session, not on their own.

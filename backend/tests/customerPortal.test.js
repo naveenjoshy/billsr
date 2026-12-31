@@ -28,7 +28,7 @@ beforeAll(async () => { replSet = await startReplSet() }, 120000)
 afterAll(async () => { await stopReplSet(replSet) })
 afterEach(() => jest.restoreAllMocks())
 
-const MINE = 'customerCode=mine'
+const MINE = `customerCode=${'e'.repeat(32)}`
 const id = () => new mongoose.Types.ObjectId()
 const makeCustomer = (fields) => Customer.create({
   agent_id: id(), bank_id: id(), name: 'Meera', phone: '9000000000', status: 'A', ...fields,
@@ -44,7 +44,7 @@ it('signs a customer in by email code and shows only their own statement', async
     transaction_status: 'A', collect_date: new Date(),
   })
   await OtpChallenge.create({
-    target: 'meera@example.com', purpose: 'customer_login', requester: 'mine',
+    target: 'meera@example.com', purpose: 'customer_login', requester: 'e'.repeat(32),
     code_hash: hashOtpCode({ code: '123456', target: 'meera@example.com', purpose: 'customer_login' }),
     expires_at: new Date(Date.now() + 60000),
   })
@@ -86,7 +86,7 @@ it('answers a code request the same for unknown emails, and stores a code only f
 it('stops accepting a code after five wrong guesses', async () => {
   const target = 'guess@example.com'
   await OtpChallenge.create({
-    target, purpose: 'customer_login', requester: 'mine',
+    target, purpose: 'customer_login', requester: 'e'.repeat(32),
     code_hash: hashOtpCode({ code: '123456', target, purpose: 'customer_login' }),
     expires_at: new Date(Date.now() + 60000),
   })
@@ -110,7 +110,7 @@ it('sends one code and three new ones, waits between them, and a sign-in starts 
 
   await OtpChallenge.deleteMany({ target: email })
   await OtpChallenge.create({
-    target: email, purpose: 'customer_login', requester: 'mine',
+    target: email, purpose: 'customer_login', requester: 'e'.repeat(32),
     code_hash: hashOtpCode({ code: '123456', target: email, purpose: 'customer_login' }),
     expires_at: new Date(Date.now() + 60000),
   })
@@ -149,7 +149,7 @@ it('allows five sign-ins a day for one email', async () => {
   const email = 'daily@example.com'
   const signIn = async () => {
     await OtpChallenge.create({
-      target: email, purpose: 'customer_login', requester: 'mine',
+      target: email, purpose: 'customer_login', requester: 'e'.repeat(32),
       code_hash: hashOtpCode({ code: '123456', target: email, purpose: 'customer_login' }),
       expires_at: new Date(Date.now() + 60000),
     })
@@ -207,7 +207,7 @@ it('keeps a stranger from using up the owner\'s codes or guesses', async () => {
   assert.equal((await send('198.51.100.7')).status, 200)
 
   await OtpChallenge.create({
-    target: email, purpose: 'customer_login', requester: 'mine',
+    target: email, purpose: 'customer_login', requester: 'e'.repeat(32),
     code_hash: hashOtpCode({ code: '123456', target: email, purpose: 'customer_login' }),
     expires_at: new Date(Date.now() + 60000),
   })

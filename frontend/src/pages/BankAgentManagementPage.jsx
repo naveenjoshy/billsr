@@ -1078,6 +1078,8 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                       Name: {selected.pendingUpdate.name || '—'} • Email: {selected.pendingUpdate.email || '—'}
                       <br />
                       Phone: {selected.pendingUpdate.phone_no || '—'} • Address: {selected.pendingUpdate.address || '—'}
+                      <br />
+                      ID type: {selected.pendingUpdate.agent_id_type || '—'} • ID number: {selected.pendingUpdate.agent_id_number || '—'}
                     </p>
                     <div style={{ display: 'flex', gap: 8 }}>
                       <button
@@ -1085,11 +1087,12 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                         className="telemetry-btn-adjust"
                         onClick={async () => {
                           try {
-                            const res = await approveAgentUpdate(selected._id)
+                            const res = await approveAgentUpdate(selected._id, selected.pendingUpdate.requested_at)
                             toast.success(res.message || 'Agent update approved', 'Approved')
                             await load()
                           } catch (err) {
                             toast.error(err.message || 'Failed to approve update', 'Error')
+                            await load()
                           }
                         }}
                       >

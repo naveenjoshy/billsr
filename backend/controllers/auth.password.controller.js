@@ -173,13 +173,12 @@ export async function resetPassword(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid or expired OTP.' })
     }
 
-    user.password_hash = await bcrypt.hash(newPassword, 12)
-    user.password_reset_at = new Date()
-    user.set('audit_trail.modified_at', new Date())
+    const now = new Date()
+    const password_hash = await bcrypt.hash(newPassword, 12)
     // Only the event is logged: never the password or its hash.
     const bankId = (await Agent.findOne({ user_id: user._id }).select('bank_id').lean())?.bank_id ?? null
     await withAuditTransaction(async (session) => {
-      await user.save({ session })
+      await User.updateOne({ _id: user._id }, { $set: { password_hash, password_reset_at: now, 'audit_trail.modified_at': now } }, { session })
       await AuditLog.create([{
         bank_id: bankId,
         collection_name: 'users',
@@ -190,7 +189,8 @@ export async function resetPassword(req, res) {
       }], { session })
       // Revoke every login in the same transaction, so a failure leaves the old password and old logins as they were.
       await Session.deleteMany({ user_id: user._id }, { session })
-    })
+      // A sign-in writing the same user at this moment must not make the reset fail.
+    }, { retryTransient: true })
 
     return res.status(HTTP_STATUS.OK).json({ message: MESSAGES.AUTH.PASSWORD_RESET_SUCCESS })
   } catch (error) {

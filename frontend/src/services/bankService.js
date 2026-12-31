@@ -83,7 +83,7 @@ export const updateAgent = (id, payload) => put(`/api/bank/agents/${id}`, payloa
 
 export const updateAgentLimit = (id, payload) => put(`/api/bank/agents/${id}/limit`, payload)
 
-export const approveAgentUpdate = (id) => post(`/api/bank/agents/${id}/approve-update`, {})
+export const approveAgentUpdate = (id, requestedAt) => post(`/api/bank/agents/${id}/approve-update`, { requestedAt })
 
 export const rejectAgentUpdate = (id, reason = '') =>
   post(`/api/bank/agents/${id}/reject-update`, reason ? { reason } : {})

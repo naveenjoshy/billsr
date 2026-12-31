@@ -64,7 +64,9 @@ export const bankSchemas = {
     action: { type: 'string', required: true },
     code: { type: 'string', required: true },
   }),
-  approveAgentUpdate: requireEmptyBody,
+  approveAgentUpdate: requireStrictBody({
+    requestedAt: { type: 'string', required: true },
+  }),
   rejectAgentUpdate: requireStrictBody({
     reason: { type: 'string' },
   }, { allowEmpty: true }),

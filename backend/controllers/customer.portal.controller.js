@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import { ipKeyGenerator } from 'express-rate-limit'
 import jwt from 'jsonwebtoken'
 import mongoose from 'mongoose'
 import { HTTP_STATUS } from '../constants/httpConstants.js'
@@ -36,6 +37,11 @@ const MAX_CODES = 4
 const MAX_CODES_PER_EMAIL = 12
 // Names the browser that asked, so wrong guesses elsewhere never touch its code.
 const REQUEST_COOKIE = 'customerCode'
+// The first code an address asks for may pass the email's total, so a few busy addresses cannot shut the owner out.
+const MAX_FIRST_CODES_PER_EMAIL = 24
+// Only our own value: cookie-parser turns "j:{...}" into an object, which would act as a database operator.
+const requesterOf = (req) => (/^[0-9a-f]{32}$/.test(req.cookies?.[REQUEST_COOKIE]) ? req.cookies[REQUEST_COOKIE] : '')
+// Limit ids are joined with a space, which a valid email cannot contain.
 const CODE_RESET_MS = 60 * 60 * 1000
 const MAX_DAILY_LOGINS = 5
 const DAY_LIMIT_MESSAGE = 'You have reached today\'s limit for this email. Please try again tomorrow.'
@@ -59,7 +65,7 @@ async function countToday(target, filter, update) {
   const day = istDayKey(new Date())
   try {
     await CustomerLoginLimit.updateOne(
-      { _id: `${target}|${day}`, ...filter },
+      { _id: `${target} ${day}`, ...filter },
       { ...update, $setOnInsert: { expires_at: istDayEnd(day) } },
       { upsert: true },
     )
@@ -74,19 +80,23 @@ async function countToday(target, filter, update) {
 async function takeCode(target, address) {
   const now = Date.now()
   const cooledBefore = new Date(now - OTP_RESEND_COOLDOWN_SECONDS * 1000)
-  const own = `${target}|${address}`
+  const own = `${target} ${address}`
   const day = istDayKey(new Date())
   await CustomerLoginLimit.updateMany(
-    { _id: { $in: [`${own}|${day}`, `${target}|${day}`] }, sent_at: { $lte: new Date(now - CODE_RESET_MS) } },
+    { _id: { $in: [`${own} ${day}`, `${target} ${day}`] }, sent_at: { $lte: new Date(now - CODE_RESET_MS) } },
     { $set: { codes: 0 } },
   )
   const signIns = { logins: { $not: { $gte: MAX_DAILY_LOGINS } } }
   const update = { $inc: { codes: 1 }, $set: { sent_at: new Date(now) } }
   const counted = await countToday(own, { codes: { $not: { $gte: MAX_CODES } }, sent_at: { $not: { $gt: cooledBefore } } }, update)
-  if (counted && await countToday(target, { ...signIns, codes: { $not: { $gte: MAX_CODES_PER_EMAIL } } }, update)) return null
-  if (counted) await CustomerLoginLimit.updateOne({ _id: `${own}|${day}` }, { $inc: { codes: -1 } })
+  if (counted) {
+    const first = (await CustomerLoginLimit.findById(`${own} ${day}`).lean())?.codes === 1
+    const emailCap = first ? MAX_FIRST_CODES_PER_EMAIL : MAX_CODES_PER_EMAIL
+    if (await countToday(target, { ...signIns, codes: { $not: { $gte: emailCap } } }, update)) return null
+    await CustomerLoginLimit.updateOne({ _id: `${own} ${day}` }, { $inc: { codes: -1 } })
+  }
 
-  const [mine, all] = await Promise.all([own, target].map((key) => CustomerLoginLimit.findById(`${key}|${day}`).lean()))
+  const [mine, all] = await Promise.all([own, target].map((key) => CustomerLoginLimit.findById(`${key} ${day}`).lean()))
   if (all?.logins >= MAX_DAILY_LOGINS) return DAY_LIMIT_MESSAGE
   const full = mine?.codes >= MAX_CODES ? mine : all?.codes >= MAX_CODES_PER_EMAIL ? all : null
   if (full) {
@@ -102,7 +112,7 @@ async function takeCode(target, address) {
 const returnCode = (target, address) => {
   const day = istDayKey(new Date())
   return CustomerLoginLimit.updateMany(
-    { _id: { $in: [`${target}|${address}|${day}`, `${target}|${day}`] }, codes: { $gt: 0 } },
+    { _id: { $in: [`${target} ${address} ${day}`, `${target} ${day}`] }, codes: { $gt: 0 } },
     { $inc: { codes: -1 }, $set: { sent_at: new Date(Date.now() - OTP_RESEND_COOLDOWN_SECONDS * 1000) } },
   )
 }
@@ -112,20 +122,22 @@ export async function sendPortalOtp(req, res) {
   if (!isValidEmail(target)) {
     return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Please enter a valid email address.' })
   }
+  // One IPv6 subscriber holds a whole block of addresses, so the block counts as one.
+  const address = ipKeyGenerator(req.ip ?? '')
   try {
-    const refusal = await takeCode(target, req.ip)
+    const refusal = await takeCode(target, address)
     if (refusal) return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({ message: refusal })
   } catch (error) {
     console.error('Customer login limit error:', error)
     return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: 'Unable to send a code.' })
   }
-  const requester = req.cookies?.[REQUEST_COOKIE] || crypto.randomBytes(16).toString('hex')
+  const requester = requesterOf(req) || crypto.randomBytes(16).toString('hex')
   res.cookie(REQUEST_COOKIE, requester, { ...COOKIE_OPTS, maxAge: CODE_RESET_MS })
   // Answered before any customer lookup, so neither the reply nor its timing shows who is a customer.
   res.json({ message: 'If this email is registered, a login code has been sent to it.' })
   await issueLoginCode(target, requester).catch(async (error) => {
     console.error('Customer login OTP error:', error)
-    await returnCode(target, req.ip).catch((refundError) => console.error('Customer login limit error:', refundError))
+    await returnCode(target, address).catch((refundError) => console.error('Customer login limit error:', refundError))
   })
 }
 
@@ -158,7 +170,7 @@ export async function verifyPortalOtp(req, res) {
   try {
     // The guess is counted in the database before the code is checked, so parallel guesses cannot all pass.
     const challenge = await OtpChallenge.findOneAndUpdate(
-      { target, requester: req.cookies?.[REQUEST_COOKIE] ?? '', purpose: PURPOSE, expires_at: { $gt: new Date() }, attempts: { $lt: OTP_MAX_ATTEMPTS } },
+      { target, requester: requesterOf(req), purpose: PURPOSE, expires_at: { $gt: new Date() }, attempts: { $lt: OTP_MAX_ATTEMPTS } },
       { $inc: { attempts: 1 } },
       { sort: { created_at: -1 }, returnDocument: 'after' },
     )
@@ -172,7 +184,7 @@ export async function verifyPortalOtp(req, res) {
       { $inc: { logins: 1 }, $set: { codes: 0 }, $unset: { sent_at: '' } },
     )
     if (!allowed) return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({ message: DAY_LIMIT_MESSAGE })
-    await CustomerLoginLimit.deleteOne({ _id: `${target}|${req.ip}|${istDayKey(new Date())}` })
+    await CustomerLoginLimit.deleteOne({ _id: `${target} ${ipKeyGenerator(req.ip ?? '')} ${istDayKey(new Date())}` })
 
     const token = jwt.sign({ email: target }, secret(), { expiresIn: SESSION_MS / 1000 })
     res.cookie(COOKIE, token, { ...COOKIE_OPTS, maxAge: SESSION_MS })

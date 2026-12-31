@@ -228,13 +228,20 @@ describe('session management', () => {
     const deleteChallengeMock = jest.spyOn(OtpChallenge, 'deleteOne').mockImplementation(async () => ({ deletedCount: 1 }))
     const deleteSessionsMock = jest.spyOn(Session, 'deleteMany').mockImplementation(async () => ({ deletedCount: 1 }))
 
+    stubTransactionSession()
+    jest.spyOn(User, 'updateOne').mockImplementation(async (filter, change) => {
+      userSaved = true
+      savedPasswordHash = change.$set.password_hash
+      return { matchedCount: 1 }
+    })
+
     const badResetRes = createMockRes()
     await resetPassword(
       { body: { email, otp: '000000', newPassword: 'NewPass@123', confirmPassword: 'NewPass@123' } },
       badResetRes,
     )
     assert.equal(badResetRes.statusCode, 400)
-    assert.equal(userDoc.password_hash, 'old_hash')
+    assert.equal(userSaved, false)
     assert.equal(deleteChallengeMock.mock.calls.length, 0)
 
     const okResetRes = createMockRes()

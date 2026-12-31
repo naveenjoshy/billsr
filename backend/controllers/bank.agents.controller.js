@@ -600,13 +600,12 @@ export async function setAgentDevice(req, res) {
     }
 
     const { hash, name } = source
-    if (action === 'approve') agent.device = { hash, name, at: new Date() }
-    if (action === 'remove') agent.device = undefined
-    else agent.device_request = undefined
+    const change = action === 'remove' ? { $unset: { device: 1 } } : { $unset: { device_request: 1 } }
+    if (action === 'approve') change.$set = { device: { hash, name, at: new Date() } }
 
     const signOut = action !== 'reject'
     await withAuditTransaction(async (session) => {
-      await agent.save({ session })
+      await Agent.updateOne({ _id: agent._id }, change, { session })
       // The phone this replaces or removes loses its sign-ins at once.
       if (signOut) {
         await Session.deleteMany({ user_id: agent.user_id }).session(session)
@@ -620,7 +619,8 @@ export async function setAgentDevice(req, res) {
         changed_field: 'device',
         updated_by: req.auth.sub,
       }], { session })
-    })
+      // A sign-in from the old phone writes the agent too; it must not make this fail.
+    }, { retryTransient: true })
     if (signOut) {
       emitToUser(agent.user_id, 'session:revoked', { reason: 'Your bank changed the phone approved for this account.' })
     }

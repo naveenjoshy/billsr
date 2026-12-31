@@ -4,6 +4,7 @@ import { AuditLog } from '../models/AuditLog.js'
 import { Customer } from '../models/Customer.js'
 import { emitToBank } from '../realtime/socket.js'
 import { istDayKey, istDayStart } from './istDay.js'
+import { withTxLock } from './txLock.js'
 
 // Far above what one phone queues in a day; stops a made-up stream of refusals filling the bank's audit trail.
 const MAX_WARNINGS_PER_DAY = 200
@@ -18,6 +19,11 @@ async function record(userId, body, reason) {
   const type = body.type === 'W' ? 'W' : 'D'
   const agent = await Agent.findOne({ user_id: userId }).select('bank_id').lean()
   if (!agent) return
+  // One at a time per agent, so parallel requests cannot all pass the daily limit.
+  await withTxLock(`refused_${agent._id}`, () => save(userId, agent, { ...body, customerId, type }, reason))
+}
+
+async function save(userId, agent, { customerId, type, ...body }, reason) {
   const clientTxId = String(body.clientTxId).slice(0, 100)
   const seen = { bank_id: agent.bank_id, collection_name: 'transactions', changed_field: 'offline_refused', 'new_value.client_tx_id': clientTxId }
   if (await AuditLog.exists(seen)) return

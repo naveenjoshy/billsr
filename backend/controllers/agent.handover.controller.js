@@ -122,6 +122,13 @@ export async function confirmHandover(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Invalid date range.' })
     }
 
+    // Only forward, decided by the database: the agent above was read before the lock and may be stale.
+    const advancePointer = (date, session) => Agent.updateOne(
+      { _id: agent._id },
+      { $max: { last_handover_date: date }, $set: { 'audit_trail.modified_at': new Date(), 'audit_trail.modified_by': req.auth.sub } },
+      { session },
+    )
+
     // Serialize confirms per agent so overlap check and snapshot+marking run as one unit.
     const result = await withTxLock(`handover_${agent._id}`, async (session) => {
       // A cancellation awaiting bank decision could still change the cash total, so block the handover until resolved.
@@ -149,13 +156,7 @@ export async function confirmHandover(req, res) {
           { session },
         )
         const confirmedToDate = existing.requested_to_date || existing.to_date
-        if (!agent.last_handover_date || new Date(agent.last_handover_date) < new Date(confirmedToDate)) {
-          agent.last_handover_date = confirmedToDate
-          agent.audit_trail.modified_at = new Date()
-          agent.audit_trail.modified_by = req.auth.sub
-          agent.$session(session)
-          await agent.save()
-        }
+        await advancePointer(confirmedToDate, session)
         // Cash collected after the earlier confirm still needs its own handover.
         if ((await findPendingHandoverTransactions(agent._id, handoverDate, session)).length === 0) {
           return { handover: existing, created: false }
@@ -216,12 +217,7 @@ export async function confirmHandover(req, res) {
         { session },
       )
 
-      // Only forward: an older window must not reopen dates already handed over.
-      if (!agent.last_handover_date || new Date(agent.last_handover_date) < handoverDate) agent.last_handover_date = handoverDate
-      agent.audit_trail.modified_at = now
-      agent.audit_trail.modified_by = req.auth.sub
-      agent.$session(session)
-      await agent.save()
+      await advancePointer(handoverDate, session)
 
       return {
         handover: {

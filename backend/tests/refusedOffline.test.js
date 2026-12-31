@@ -6,6 +6,7 @@ import { AuditLog } from '../models/AuditLog.js'
 import { Customer } from '../models/Customer.js'
 import { recordRefusedOffline } from '../utils/refusedOffline.js'
 import { chain } from './helpers.js'
+import { restoreDistributedTxLock, stubDistributedTxLock } from './distributedLockStub.js'
 
 const post = async (body, status) => {
   const res = Object.assign(new EventEmitter(), { statusCode: status, json() {} })
@@ -16,7 +17,8 @@ const post = async (body, status) => {
 }
 
 describe('refused offline collections', () => {
-  afterEach(() => jest.restoreAllMocks())
+  beforeEach(() => stubDistributedTxLock())
+  afterEach(() => restoreDistributedTxLock())
 
   it('tells the bank about a queued entry that is refused, and only then', async () => {
     jest.spyOn(Agent, 'findOne').mockImplementation(() => chain({ _id: new mongoose.Types.ObjectId(), bank_id: new mongoose.Types.ObjectId() }))

@@ -40,6 +40,11 @@ export async function approveAgentUpdate(req, res) {
     }
 
     const pending = agent.pending_update
+    const changedSince = () => res.status(HTTP_STATUS.CONFLICT).json({ message: 'The agent changed this request. Refresh and check it again.' })
+    // Copied now: clearing pending_update below also empties `pending`.
+    const requestedAt = pending.requested_at
+    // The bank approves only the version it was shown.
+    if (new Date(req.body?.requestedAt).getTime() !== new Date(requestedAt).getTime()) return changedSince()
     const previous = agentProfileSnapshot(user, agent)
     if (pending.email && pending.email !== user.email) {
       const clash = await User.findOne({ email: pending.email, _id: { $ne: user._id } }).lean()
@@ -63,7 +68,14 @@ export async function approveAgentUpdate(req, res) {
       modified_by: req.auth.sub,
       modified_at: new Date(),
     }
-    await withAuditTransaction(async (session) => {
+    const applied = await withAuditTransaction(async (session) => {
+      // Fails if the agent resubmitted after the read above; a resubmission during this transaction conflicts with it.
+      const same = await Agent.updateOne(
+        { _id: agent._id, 'pending_update.requested_at': requestedAt },
+        { $set: { 'audit_trail.modified_at': new Date() } },
+        { session },
+      )
+      if (!same.matchedCount) return false
       await user.save({ session })
       await agent.save({ session })
       await AuditLog.create([{
@@ -76,7 +88,9 @@ export async function approveAgentUpdate(req, res) {
         new_value: agentProfileSnapshot(user, agent),
         updated_by: req.auth.sub,
       }], { session })
+      return true
     })
+    if (!applied) return changedSince()
 
     res.json({ message: `Approved profile update for ${user.name}.` })
   } catch (error) {
@@ -103,7 +117,8 @@ export async function rejectAgentUpdate(req, res) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'No pending update found for this agent' })
     }
 
-    const rejected = agent.pending_update
+    // A copy: clearing pending_update below would empty a reference to it.
+    const rejected = agent.toObject().pending_update
     const reason = typeof req.body?.reason === 'string' && req.body.reason.trim() ? req.body.reason.trim() : 'Rejected by bank'
     agent.pending_update = undefined
     agent.audit_trail = {
