@@ -1,7 +1,6 @@
 import { jest, describe, it, beforeAll, afterAll, afterEach } from '@jest/globals'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
-import { updateBankCustomer } from '../controllers/bank.customer.edits.controller.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Customer } from '../models/Customer.js'
 import '../models/User.js'
@@ -9,6 +8,11 @@ import { CustomerScheme } from '../models/CustomerScheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { createMockRes } from './helpers.js'
 import { startReplSet, stopReplSet } from './mongoReplSet.js'
+
+const emitToAgent = jest.fn()
+const emitToBank = jest.fn()
+jest.unstable_mockModule('../realtime/socket.js', () => ({ emitToAgent, emitToBank }))
+const { updateBankCustomer, setBankCustomerStatus } = await import('../controllers/bank.customer.edits.controller.js')
 
 let replSet
 beforeAll(async () => {
@@ -91,11 +95,41 @@ describe('updateBankCustomer against a real MongoDB replica set', () => {
     assert.equal(stored.name, 'Old Name')
   })
 
+  it('tells both agents and the bank when a customer is moved, and the agent when deactivated', async () => {
+    const { req, customer } = await setup()
+    const agentUserId = new mongoose.Types.ObjectId()
+    const targetId = new mongoose.Types.ObjectId()
+    await mongoose.connection.collection('users').insertOne({ _id: agentUserId, userID: 'MOVE', email: 'move@example.com', is_active: true })
+    await mongoose.connection.collection('agents').insertOne({ _id: targetId, user_id: agentUserId, bank_id: customer.bank_id })
+    req.body = { agentId: String(targetId) }
+    emitToAgent.mockClear()
+    emitToBank.mockClear()
+
+    await updateBankCustomer(req, createMockRes())
+
+    // Joined to a string: arrays recorded by a jest mock come from another realm and fail deepStrictEqual.
+    assert.equal(
+      emitToAgent.mock.calls.map(([id, event]) => `${id} ${event}`).join(),
+      `${customer.agent_id} customer:updated,${targetId} customer:updated`,
+    )
+    assert.equal(emitToBank.mock.calls[0][1], 'customer:updated')
+
+    await Customer.updateOne({ _id: customer._id }, { $set: { status: 'A' } })
+    emitToAgent.mockClear()
+    req.body = { status: 'I' }
+    const res = createMockRes()
+    await setBankCustomerStatus(req, res)
+
+    assert.equal(res.statusCode, 200)
+    assert.equal(String(emitToAgent.mock.calls[0][0]), String(targetId))
+    assert.equal(emitToAgent.mock.calls[0][2].status, 'I')
+  })
+
   it('refuses to move a customer to a suspended agent', async () => {
     const { req, customer } = await setup()
     const agentUserId = new mongoose.Types.ObjectId()
     const suspendedId = new mongoose.Types.ObjectId()
-    await mongoose.connection.collection('users').insertOne({ _id: agentUserId, is_active: false })
+    await mongoose.connection.collection('users').insertOne({ _id: agentUserId, userID: 'SUSP', email: 'susp@example.com', is_active: false })
     await mongoose.connection.collection('agents').insertOne({ _id: suspendedId, user_id: agentUserId, bank_id: customer.bank_id })
     req.body = { agentId: String(suspendedId) }
     const res = createMockRes()

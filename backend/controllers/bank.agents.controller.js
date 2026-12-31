@@ -241,6 +241,11 @@ export async function updateAgentLimit(req, res) {
     const { id } = req.params
     const { limit, holdingDays } = req.body
 
+    // A negative limit would switch off the over-limit warning.
+    if (Number(limit) < 0) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Cash holding limit cannot be below 0.' })
+    }
+
     const agent = await Agent.findOne({ _id: id, bank_id: bank._id })
     if (!agent) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({ message: MESSAGES.BANK.AGENT_NOT_FOUND })

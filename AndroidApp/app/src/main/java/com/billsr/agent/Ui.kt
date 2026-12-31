@@ -1,19 +1,11 @@
 package com.billsr.agent
 
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.ui.res.painterResource
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.takeOrElse
-import androidx.compose.ui.unit.Dp
 import android.Manifest
 import android.app.DatePickerDialog
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.view.View
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,13 +14,17 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,20 +33,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.time.LocalDate
 
 // The web app's palette (frontend/src/index.css, darkTheme.css and the agent page styles).
 val Accent = Color(0xFFFF633B)
@@ -106,13 +114,23 @@ fun Badge(color: Color, size: Dp = 44.dp, content: @Composable () -> Unit) {
 fun Loader(modifier: Modifier = Modifier) {
     val spin = rememberInfiniteTransition(label = "coin")
     val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "angle")
-    Column(modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(56.dp).graphicsLayer { rotationY = angle }.background(Color(0xFFF5C451), CircleShape), contentAlignment = Alignment.Center) {
-            Text("₹", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color(0xFF182232))
+    // Its own window layer, so it sits mid-screen however far down a scrolling page it is called.
+    val screen = LocalView.current.rootView
+    Popup(remember(screen) { ScreenCenter(screen) }) {
+        Column(modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(56.dp).graphicsLayer { rotationY = angle }.background(Color(0xFFF5C451), CircleShape), contentAlignment = Alignment.Center) {
+                Text("₹", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color(0xFF182232))
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("Loading....", color = MaterialTheme.colorScheme.onBackground)
         }
-        Spacer(Modifier.height(8.dp))
-        Text("Loading....")
     }
+}
+
+// The root view's height includes the system bars; windowSize does not.
+private class ScreenCenter(private val screen: View) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
+        IntOffset((windowSize.width - popupContentSize.width) / 2, (screen.height - popupContentSize.height) / 2)
 }
 
 @Composable

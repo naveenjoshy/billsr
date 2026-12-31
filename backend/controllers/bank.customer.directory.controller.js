@@ -11,6 +11,7 @@ import { escapeRegex } from '../utils/regex.js'
 import { effectiveStatus, findOwnBank } from './bank.common.js'
 import { enrolledSchemeView } from '../utils/enrolment.js'
 import { zeroPastCycles } from '../utils/schemeOpening.js'
+import { latestBalances } from '../utils/latestBalances.js'
 
 export async function getPendingCustomerApprovalsCount(req, res) {
   try {
@@ -103,7 +104,7 @@ function buildCustomerDirectoryFilter(bank, { search, status, approval, agentId 
   if (search && search.trim()) {
     const regex = new RegExp(escapeRegex(search.trim()), 'i')
     // $and, so the search does not replace the $or of a pending-approval filter.
-    filter.$and = [{ $or: [{ name: regex }, { shop_name: regex }, { phone: regex }, { email: regex }] }]
+    filter.$and = [{ $or: [{ name: regex }, { shop_name: regex }, { phone: regex }, { email: regex }, { account_no: regex }] }]
   }
   return filter
 }
@@ -306,25 +307,7 @@ export async function listBankCustomers(req, res) {
     const customerIds = customers.map((c) => c._id)
     const [customerSchemes, latestSchemeBalances, customerTxStats] = await Promise.all([
       CustomerScheme.find({ customer_id: { $in: customerIds } }).populate('scheme_id').lean(),
-      customerIds.length > 0
-        ? Transaction.aggregate([
-            {
-              $match: {
-                customer_id: { $in: customerIds },
-                transaction_status: { $ne: 'C' },
-                'balance_snapshot.new_balance': { $ne: null },
-              },
-            },
-            { $sort: { collect_date: -1, _id: -1 } },
-            {
-              $group: {
-                _id: { customer_id: '$customer_id', scheme_id: '$scheme_id' },
-                new_balance: { $first: '$balance_snapshot.new_balance' },
-                last_date: { $first: '$collect_date' },
-              },
-            },
-          ]).allowDiskUse(true)
-        : Promise.resolve([]),
+      latestBalances(customerIds),
       customerIds.length > 0
         ? Transaction.aggregate([
             { $match: { customer_id: { $in: customerIds }, transaction_status: { $ne: 'C' } } },

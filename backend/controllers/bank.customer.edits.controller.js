@@ -13,6 +13,7 @@ import { isValidEmail, normalizeEmail, verifyEmailVerificationToken } from '../u
 import { effectiveStatus, findOwnBank } from './bank.common.js'
 import { recordMove } from '../utils/customerMoves.js'
 import { parseLocation } from '../utils/geo.js'
+import { emitToAgent, emitToBank } from '../realtime/socket.js'
 import { PHONE, PHONE_MESSAGE } from '../middleware/validate.js'
 
 export async function updateBankCustomer(req, res) {
@@ -161,8 +162,14 @@ export async function updateBankCustomer(req, res) {
         updated_by: req.auth.sub,
       }], { session })
 
-      // Reply and delete old photos only after the transaction commits.
+      // Reply, tell open screens and delete old photos only after the transaction commits.
       return () => {
+        const agentId = String(customer.agent_id)
+        const changed = { customerId: String(customer._id), previousAgentId: oldDetails.agent_id, agentId, action: 'updated' }
+        if (oldDetails.agent_id !== agentId) emitToAgent(oldDetails.agent_id, 'customer:updated', changed)
+        emitToAgent(agentId, 'customer:updated', changed)
+        emitToBank(bank._id, 'customer:updated', changed)
+
         void Promise.all([
           deletePhotoIfReplaced('customer_photo', oldDetails.customer_photo_url, customer.customer_photo_url),
           deletePhotoIfReplaced('shop_photo', oldDetails.shop_photo_url, customer.shop_photo_url),
@@ -232,6 +239,9 @@ export async function setBankCustomerStatus(req, res) {
     })
     if (result.notFound) return res.status(HTTP_STATUS.NOT_FOUND).json({ message: 'Customer not found' })
     if (result.notApproved) return res.status(HTTP_STATUS.CONFLICT).json({ message: 'Only an approved customer can be deactivated or reactivated.' })
+    const changed = { customerId: id, agentId: String(result.customer.agent_id), status }
+    emitToAgent(result.customer.agent_id, 'customer:updated', changed)
+    emitToBank(bank._id, 'customer:updated', changed)
     res.json({ message: `Customer has been ${result.actionText}.`, customer: result.customer })
   } catch (error) {
     if (sendIfLockBusy(error, res)) return

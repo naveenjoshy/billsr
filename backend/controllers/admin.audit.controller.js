@@ -5,6 +5,7 @@ import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'
 import { User } from '../models/User.js'
 import { Customer } from '../models/Customer.js'
+import { Handover } from '../models/Handover.js'
 import { Transaction } from '../models/Transaction.js'
 import { Scheme } from '../models/Scheme.js'
 import { escapeRegex } from '../utils/regex.js'
@@ -45,6 +46,7 @@ async function buildAuditQueries({ bankId, agentId, customerId, startDate, endDa
   let customerIds = []
   let txIds = []
   let schemeIds = []
+  let handoverIds = []
 
   if (targetCustomerObj) {
     customerIds = [targetCustomerObj._id]
@@ -53,10 +55,12 @@ async function buildAuditQueries({ bankId, agentId, customerId, startDate, endDa
   } else if (targetAgentObj) {
     agentIds = [targetAgentObj._id]
     // shortcut: loads every receipt id of the agent into memory and one $in query; a few tens of thousands is fine, past that match audit rows by bank and time window instead.
-    const [custs, txs] = await Promise.all([
+    const [custs, txs, handovers] = await Promise.all([
       Customer.find({ agent_id: targetAgentObj._id }).select('_id').lean(),
       Transaction.find({ agent_id: targetAgentObj._id }).select('_id').lean(),
+      Handover.find({ agent_id: targetAgentObj._id }).select('_id').lean(),
     ])
+    handoverIds = handovers.map((h) => h._id)
     customerIds = custs.map((c) => c._id)
     txIds = txs.map((t) => t._id)
   } else if (targetBankObj) {
@@ -142,6 +146,7 @@ async function buildAuditQueries({ bankId, agentId, customerId, startDate, endDa
         { collection_name: 'agents', document_id: targetAgentObj._id },
         { collection_name: 'customers', document_id: { $in: customerIds } },
         { collection_name: 'transactions', document_id: { $in: txIds } },
+        { collection_name: 'handovers', document_id: { $in: handoverIds } },
         ...(targetAgentObj.user_id?._id ? [{ updated_by: targetAgentObj.user_id._id }] : []),
       ],
     })
@@ -153,6 +158,7 @@ async function buildAuditQueries({ bankId, agentId, customerId, startDate, endDa
         { collection_name: 'customers', document_id: { $in: customerIds } },
         { collection_name: 'schemes', document_id: { $in: schemeIds } },
         { collection_name: 'transactions', bank_id: targetBankObj._id },
+        { collection_name: 'handovers', bank_id: targetBankObj._id },
         ...(targetBankObj.user_id ? [{ updated_by: targetBankObj.user_id }] : []),
       ],
     })

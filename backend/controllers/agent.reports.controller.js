@@ -6,8 +6,8 @@ import { User } from '../models/User.js'
 import { Customer } from '../models/Customer.js'
 import { Transaction } from '../models/Transaction.js'
 import { buildCustomerStatement, newTally } from '../utils/statement.js'
-import { toLatLng } from '../utils/geo.js'
 import { sumBy } from './bank.common.js'
+import { formatHomeTransaction } from './agent.controller.js'
 import { istDayBounds, istDayKey, istReportRange } from '../utils/istDay.js'
 
 export async function getAgentLedger(req, res) {
@@ -58,44 +58,7 @@ export async function getAgentLedger(req, res) {
         tally.add(isDeposit, isCash, amt)
       }
 
-      return {
-        _id: String(t._id),
-        receiptNo: t.receipt_no,
-        customerId: t.customer_id?._id ? String(t.customer_id._id) : null,
-        customer: t.customer_id?.name || t.customer_id?.shop_name || null,
-        shopName: t.customer_id?.shop_name || '',
-        accountNo: t.customer_id?.account_no ?? null,
-        phone: t.customer_id?.phone || '',
-        address: t.customer_id?.address || '',
-        location: toLatLng(t.customer_id?.location),
-        scheme: t.scheme_id?.scheme_name ?? null,
-        type: t.transact_type,
-        mode: t.transact_mode || 'C',
-        amount: amt,
-        statusCode: t.transaction_status,
-        status:
-          t.transaction_status === 'A'
-            ? 'Completed'
-            : t.transaction_status === 'P'
-              ? 'Pending Cancellation'
-              : t.transaction_status === 'C'
-                ? 'Cancelled'
-                : 'Pending',
-        cancellationReason: t.cancellation_info?.cancellation_reason || null,
-        openingBalance:
-          t.balance_snapshot?.old_balance != null
-            ? Number(t.balance_snapshot.old_balance)
-            : (t.balance_snapshot?.opening_bal != null ? Number(t.balance_snapshot.opening_bal) : undefined),
-        newBalance:
-          t.balance_snapshot?.new_balance != null
-            ? Number(t.balance_snapshot.new_balance)
-            : undefined,
-        balance_snapshot: t.balance_snapshot || null,
-        at: t.collect_date,
-        transactTime: t.collect_date,
-        transactionTime: t.collect_date,
-        isCompleted: t.transaction_status === 'A',
-      }
+      return formatHomeTransaction(t)
     })
 
     const { receipts, payments } = tally

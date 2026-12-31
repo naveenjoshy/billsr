@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { csvCell, downloadCsv } from '../utils/csv'
 import { getBankAuditEvents } from '../services/bankService'
 import './AuditEventLog.css'
@@ -32,6 +32,19 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
   // Set while the server holds older events than those shown: the dates asked for and where to carry on.
   const [older, setOlder] = useState(null)
   const [loadingOlder, setLoadingOlder] = useState(false)
+  // Counts list reloads, so an "older" reply for a previous date choice is dropped.
+  const listVersion = useRef(0)
+  const initialRef = useRef(initialEvents)
+
+  // A page refresh adds its new events on top and keeps the older ones already loaded.
+  useEffect(() => {
+    initialRef.current = initialEvents
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setEvents((shown) => {
+      const fresh = initialEvents.filter((e) => !shown.some((s) => s.id === e.id))
+      return fresh.length ? [...fresh, ...shown] : shown
+    })
+  }, [initialEvents])
 
   // Escape key listener
   useEffect(() => {
@@ -55,8 +68,10 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
   useEffect(() => {
     if (!isOpen) return
     let active = true
+    listVersion.current += 1
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true)
+    setLoadingOlder(false)
     setLoadFailed(false)
     setOlder(null)
 
@@ -71,14 +86,14 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
         if (active && res?.events && (res.events.length > 0 || fromDay || toDay)) {
           setEvents(res.events)
           if (res.hasMore) setOlder({ startDate: fromDay, endDate: toDay, before: res.oldest })
-        } else if (active && initialEvents.length > 0) {
-          setEvents(initialEvents)
+        } else if (active && initialRef.current.length > 0) {
+          setEvents(initialRef.current)
         }
       })
       .catch(() => {
         if (active) setLoadFailed(true)
-        if (active && initialEvents.length > 0) {
-          setEvents(initialEvents)
+        if (active && initialRef.current.length > 0) {
+          setEvents(initialRef.current)
         }
       })
       .finally(() => {
@@ -88,18 +103,20 @@ export default function AuditEventLog({ isOpen, onClose, initialEvents = [] }) {
     return () => {
       active = false
     }
-  }, [isOpen, initialEvents, datePreset, startDate, endDate])
+  }, [isOpen, datePreset, startDate, endDate])
 
   const handleLoadOlder = async () => {
+    const version = listVersion.current
     setLoadingOlder(true)
     try {
       const res = await getBankAuditEvents(older)
+      if (version !== listVersion.current) return
       setEvents((shown) => [...shown, ...res.events.filter((e) => !shown.some((s) => s.id === e.id))])
       setOlder(res.hasMore ? { ...older, before: res.oldest } : null)
     } catch {
-      setLoadFailed(true)
+      if (version === listVersion.current) setLoadFailed(true)
     } finally {
-      setLoadingOlder(false)
+      if (version === listVersion.current) setLoadingOlder(false)
     }
   }
 

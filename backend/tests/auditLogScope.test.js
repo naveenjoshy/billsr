@@ -6,6 +6,7 @@ import { AuditLog } from '../models/AuditLog.js'
 import { Agent } from '../models/Agent.js'
 import { Bank } from '../models/Bank.js'
 import { Customer } from '../models/Customer.js'
+import { Handover } from '../models/Handover.js'
 import { Scheme } from '../models/Scheme.js'
 import { Transaction } from '../models/Transaction.js'
 import { User } from '../models/User.js'
@@ -59,6 +60,25 @@ describe('global audit log search for a whole bank', () => {
     const txClause = auditOr.find((clause) => clause.collection_name === 'transactions')
     assert.equal(String(txClause.bank_id), String(bankId))
     assert.equal(txClause.document_id, undefined)
+  })
+
+  it('keeps cash handover rows when filtered by bank or by agent', async () => {
+    const bankId = new mongoose.Types.ObjectId()
+    const agentId = new mongoose.Types.ObjectId()
+    const handoverId = new mongoose.Types.ObjectId()
+    jest.spyOn(Bank, 'findById').mockImplementation(() => chain({ _id: bankId }))
+    jest.spyOn(Agent, 'findById').mockImplementation(() => chain({ _id: agentId }))
+    jest.spyOn(Handover, 'find').mockImplementation(() => chain([{ _id: handoverId }]))
+    for (const model of [Bank, Agent, Customer, Scheme, Transaction]) jest.spyOn(model, 'find').mockImplementation(() => chain([]))
+    const auditFind = jest.spyOn(AuditLog, 'find').mockImplementation(() => chain([]))
+    const handoverClause = async (query) => {
+      auditFind.mockClear()
+      await getGlobalAuditLogs({ query }, createMockRes())
+      return auditFind.mock.calls[0][0].$and.flatMap((c) => c.$or ?? []).find((c) => c.collection_name === 'handovers')
+    }
+
+    assert.equal(String((await handoverClause({ bankId: String(bankId) })).bank_id), String(bankId))
+    assert.deepEqual((await handoverClause({ agentId: String(agentId) })).document_id.$in, [handoverId])
   })
 
   it('loads only the banks, agents and customers that the audit rows point to', async () => {

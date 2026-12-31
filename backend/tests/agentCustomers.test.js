@@ -30,19 +30,21 @@ describe('getAgentCustomersList stats', () => {
       populate: () => chain([{ customer_id: custId, scheme_id: { _id: schemeId, scheme_name: 'Daily' }, scheme_opening_amount: 0 }]),
     }))
     const fullHistoryMock = jest.spyOn(Transaction, 'find').mockImplementation(() => chain([]))
-    const aggregateMock = jest.spyOn(Transaction, 'aggregate').mockImplementation(async (pipeline) => {
-      const isStats = pipeline.some((stage) => stage.$group && 'txCount' in stage.$group)
-      return isStats
-        ? [{ _id: custId, totalDeposits: 150, totalWithdrawals: 40, monthCollections: 100, monthTxCount: 2, txCount: 4, lastTxDate: new Date('2026-12-01') }]
-        : [{ _id: { customer_id: custId, scheme_id: schemeId }, balance: mongoose.Types.Decimal128.fromString('110.50') }]
-    })
+    const aggregateMock = jest.spyOn(Transaction, 'aggregate').mockResolvedValue(
+      [{ _id: custId, totalDeposits: 150, totalWithdrawals: 40, monthCollections: 100, monthTxCount: 2, txCount: 4, lastTxDate: new Date('2026-12-01') }],
+    )
+    // The latest balance comes from the shared helper, which reads only the newest entry per scheme.
+    jest.spyOn(CustomerScheme, 'aggregate').mockResolvedValue(
+      [{ customer_id: custId, entry: { scheme_id: schemeId, new_balance: mongoose.Types.Decimal128.fromString('110.50'), collect_date: new Date() } }],
+    )
+    jest.spyOn(Customer, 'aggregate').mockResolvedValue([])
 
     const res = createMockRes()
     await getAgentCustomersList({ auth: { sub: 'u1' } }, res)
 
     assert.equal(res.statusCode, 200)
     assert.equal(fullHistoryMock.mock.calls.length, 0)
-    assert.equal(aggregateMock.mock.calls.length, 2)
+    assert.equal(aggregateMock.mock.calls.length, 1)
     const [c] = res.body.customers
     assert.equal(c.totalBalance, 110.5)
     assert.deepEqual(c.stats, {
@@ -139,6 +141,8 @@ describe('getAgentCustomersList approval flag', () => {
     jest.spyOn(CustomerScheme, 'find').mockImplementation(() => ({ populate: () => chain([]) }))
     jest.spyOn(Transaction, 'find').mockImplementation(() => chain([]))
     jest.spyOn(Transaction, 'aggregate').mockImplementation(async () => [])
+    jest.spyOn(CustomerScheme, 'aggregate').mockResolvedValue([])
+    jest.spyOn(Customer, 'aggregate').mockResolvedValue([])
 
     const res = createMockRes()
     await getAgentCustomersList({ auth: { sub: 'u1' } }, res)

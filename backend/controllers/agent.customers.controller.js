@@ -20,6 +20,7 @@ import { emitToBank } from '../realtime/socket.js'
 import { istDayKey, istDayStart } from '../utils/istDay.js'
 import { effectiveStatus } from './bank.common.js'
 import { zeroPastCycles } from '../utils/schemeOpening.js'
+import { latestBalances } from '../utils/latestBalances.js'
 import { PHONE, PHONE_MESSAGE } from '../middleware/validate.js'
 
 export async function onboardCustomer(req, res) {
@@ -427,7 +428,7 @@ export async function getAgentCustomersList(req, res) {
       $and: [{ $eq: ['$transact_type', 'D'] }, { $gte: ['$collect_date', monthStart] }],
     }
     // The database sums each customer's history, so only one summary row per customer comes back.
-    const [customerSchemes, txTotals, latestBalances] = await Promise.all([
+    const [customerSchemes, txTotals, latestTxs] = await Promise.all([
       CustomerScheme.find({ customer_id: { $in: customerIds } }).populate('scheme_id').lean(),
       Transaction.aggregate([
         { $match: { customer_id: { $in: customerIds }, transaction_status: { $ne: 'C' } } },
@@ -443,24 +444,7 @@ export async function getAgentCustomersList(req, res) {
           },
         },
       ]),
-      // Latest non-empty balance per customer and scheme, newest entry first.
-      Transaction.aggregate([
-        {
-          $match: {
-            customer_id: { $in: customerIds },
-            transaction_status: { $ne: 'C' },
-            'balance_snapshot.new_balance': { $ne: null },
-          },
-        },
-        { $sort: { customer_id: 1, scheme_id: 1, collect_date: -1, _id: -1 } },
-        {
-          $group: {
-            _id: { customer_id: '$customer_id', scheme_id: '$scheme_id' },
-            balance: { $first: '$balance_snapshot.new_balance' },
-            last_date: { $first: '$collect_date' },
-          },
-        },
-      ]),
+      latestBalances(customerIds),
     ])
 
     const custSchemeGroup = new Map()
@@ -471,7 +455,7 @@ export async function getAgentCustomersList(req, res) {
     })
 
     const schemeBalMap = new Map(
-      (await zeroPastCycles(latestBalances, 'balance')).map((b) => [`${b._id.customer_id}_${b._id.scheme_id}`, Number(b.balance)]),
+      (await zeroPastCycles(latestTxs, 'new_balance')).map((b) => [`${b._id.customer_id}_${b._id.scheme_id}`, Number(b.new_balance)]),
     )
     const custStatsMap = new Map(txTotals.map(({ _id, ...stats }) => [String(_id), stats]))
 

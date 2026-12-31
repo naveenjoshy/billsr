@@ -17,7 +17,7 @@ import { toRouteView } from './agent.route.controller.js'
 import { istDayBounds, istDayKey, istDayStart } from '../utils/istDay.js'
 import { zeroPastCycles } from '../utils/schemeOpening.js'
 
-function formatHomeTransaction(t) {
+export function formatHomeTransaction(t) {
   if (!t) return null
   return {
     _id: String(t._id),
