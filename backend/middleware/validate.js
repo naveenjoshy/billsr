@@ -1,4 +1,5 @@
 import { User } from '../models/User.js'
+import { passwordStrengthError } from '../utils/passwordPolicy.js'
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g
 // Only full tags such as <b> or </script>; a lone < or > in a name is kept (React escapes it on output).
@@ -183,12 +184,10 @@ function getUserSpec(User) {
   }
 }
 
+// Temporary passwords follow the same rule as the ones people choose.
 export function validatePassword(password, errors) {
-  if (typeof password !== 'string' || password.length < 8) {
-    errors['user.password'] = 'Password must be at least 8 characters'
-  } else if (Buffer.byteLength(password, 'utf8') > 72) {
-    errors['user.password'] = 'Password must be at most 72 bytes'
-  }
+  const weakness = passwordStrengthError(password)
+  if (weakness) errors['user.password'] = weakness
 }
 
 // The user-field rules, built once from the User schema and shared by the bank and agent validators.

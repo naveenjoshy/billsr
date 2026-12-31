@@ -12,7 +12,7 @@ export default function PasswordRulesList({ password, confirm }) {
           </li>
         )
       })}
-      <li className={same ? 'is-met' : ''}>{same ? '✓' : '•'} Both passwords match</li>
+      {confirm !== undefined && <li className={same ? 'is-met' : ''}>{same ? '✓' : '•'} Both passwords match</li>}
     </ul>
   )
 }

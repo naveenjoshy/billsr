@@ -3,6 +3,8 @@ import { addAgent, getBankSettings } from '../services/bankService'
 import { checkUserIdAvailability } from '../services/authService'
 import { toStoredPhone, validateEmail, validateName, validatePhone, validateUserID } from '../utils/validators'
 import { ALLOWED_IMAGE_TYPES, uploadPhoto, validateImageFile } from '../services/uploadService'
+import PasswordRulesList from './PasswordRulesList'
+import { isStrongPassword } from '../utils/passwordRules'
 import PhoneInput from './PhoneInput'
 import EmailOtpVerify from './EmailOtpVerify'
 import './AddAgent.css'
@@ -42,7 +44,7 @@ function validate({ user, agent }) {
   need('agent', agent, 'cash_holding_limit', 'Cash holding limit')
   need('agent', agent, 'cash_holding_days', 'Cash holding days')
 
-  if (user.password.length < 8) errors['user.password'] = 'Password must be at least 8 characters'
+  if (!isStrongPassword(user.password)) errors['user.password'] = 'Password does not meet all the requirements.'
   const limit = Number(agent.cash_holding_limit)
   if (agent.cash_holding_limit !== '' && !(limit > 0)) {
     errors['agent.cash_holding_limit'] = 'Cash holding limit must be greater than 0'
@@ -335,6 +337,7 @@ export default function AddAgent({ onClose, onCreated }) {
             }}
           />
           {field('user', 'password', 'Temporary password', { type: 'password', autoComplete: 'new-password' })}
+          <PasswordRulesList password={form.user.password} />
         </fieldset>
 
         <fieldset>
@@ -355,7 +358,7 @@ export default function AddAgent({ onClose, onCreated }) {
           <button className="aa-cancel" disabled={submitting} onClick={onClose} type="button">Cancel</button>
           <button
             className="aa-submit"
-            disabled={submitting || !emailVerificationToken}
+            disabled={submitting || !emailVerificationToken || !isStrongPassword(form.user.password)}
             title={!emailVerificationToken ? 'Complete Email OTP verification to enable creating agent' : undefined}
             type="submit"
           >

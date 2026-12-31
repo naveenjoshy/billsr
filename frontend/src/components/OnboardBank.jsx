@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { onboardBank } from '../services/adminService'
 import { checkUserIdAvailability } from '../services/authService'
 import { toStoredPhone, validateEmail, validateName, validatePhone, validateUserID } from '../utils/validators'
+import PasswordRulesList from './PasswordRulesList'
+import { isStrongPassword } from '../utils/passwordRules'
 import PhoneInput from './PhoneInput'
 import EmailOtpVerify from './EmailOtpVerify'
 
@@ -45,7 +47,7 @@ function validate({ user, bank }) {
     if (ceoErr) errors['bank.name_ceo'] = ceoErr
   }
 
-  if (user.password.length < 8) errors['user.password'] = 'Password must be at least 8 characters'
+  if (!isStrongPassword(user.password)) errors['user.password'] = 'Password does not meet all the requirements.'
   if (bank.account_status === 'Grace' && !bank.grace_period_end) {
     errors['bank.grace_period_end'] = 'Grace period end is required'
   }
@@ -259,6 +261,7 @@ export default function OnboardBank({ onClose, onCreated }) {
             }}
           />
           {field('user', 'password', 'Temporary password', { type: 'password', autoComplete: 'new-password' })}
+          <PasswordRulesList password={form.user.password} />
         </fieldset>
 
         <fieldset>
@@ -289,7 +292,7 @@ export default function OnboardBank({ onClose, onCreated }) {
           </button>
           <button
             className="admin-modal-submit"
-            disabled={submitting || !emailVerificationToken}
+            disabled={submitting || !emailVerificationToken || !isStrongPassword(form.user.password)}
             title={!emailVerificationToken ? 'Complete Email OTP verification to enable creating bank' : undefined}
             type="submit"
           >
