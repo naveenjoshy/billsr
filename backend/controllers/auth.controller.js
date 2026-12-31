@@ -96,7 +96,7 @@ async function createLoginSession(req, user, oldSid) {
       // Real writes, so a reset or removal in progress conflicts with this one.
       const unchanged = await User.updateOne({ _id: user._id, password_hash: user.password_hash }, { $set: { last_login_at: now } }, { session })
       if (!unchanged.matchedCount) return null
-      if (user.role === 'Agent') {
+      if (user.role === 'Agent' && req.headers?.['x-device-id']) {
         const phone = await Agent.updateOne({ user_id: user._id, 'device.hash': phoneHash(req) }, { $set: { 'device.used_at': now } }, { session })
         if (!phone.matchedCount) return null
       }
@@ -231,7 +231,9 @@ export async function login(req, res) {
   if (blocked) {
     return res.status(blocked.errorStatus).json({ message: blocked.errorMessage, code: blocked.errorCode })
   }
-  const refused = user.role === 'Agent' && await deviceRefusal(req, user._id)
+  // shortcut: a browser sends no phone id and is let in with the password alone, so phone approval binds only the app.
+  // Drop the header test here and in createLoginSession once every agent uses the app.
+  const refused = user.role === 'Agent' && req.headers?.['x-device-id'] && await deviceRefusal(req, user._id)
   if (refused) return res.status(refused.status).json(refused.body)
   const oldSid = extractSessionIdFromReq(req)
 

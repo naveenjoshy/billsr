@@ -48,7 +48,9 @@ describe('biometric device sign-in', () => {
     client.on('agent:device_requested', (payload) => told.push(payload))
     const phone = 'a'.repeat(64)
     const signIn = (id = '') => request(app).post('/api/auth/login').set('X-Device-Id', id).send({ username: 'fieldagent', password: 'ValidPass@1' })
-    assert.equal((await signIn()).body.code, 'DEVICE_REQUIRED')
+    // The web app sends no phone id and signs in with the password; fingerprint sign-in still needs the phone.
+    assert.equal((await signIn()).status, 200)
+    assert.equal((await signIn('not-a-phone-id')).body.code, 'DEVICE_REQUIRED')
     const waiting = await signIn(phone)
     assert.equal(waiting.status, 403)
     assert.equal(waiting.body.code, 'DEVICE_NOT_APPROVED')
@@ -66,7 +68,11 @@ describe('biometric device sign-in', () => {
     assert.equal((await decide('approve', code)).status, 200)
     const login = await signIn(phone)
     assert.equal(login.status, 200)
-    const enrol = await request(app).post('/api/auth/device').set('Cookie', login.headers['set-cookie']).send({})
+    // A browser sign-in cannot replace or remove the phone's fingerprint sign-in.
+    const browser = await signIn()
+    assert.equal((await request(app).post('/api/auth/device').set('Cookie', browser.headers['set-cookie']).send({})).status, 403)
+    assert.equal((await request(app).delete('/api/auth/device').set('Cookie', browser.headers['set-cookie'])).status, 403)
+    const enrol = await request(app).post('/api/auth/device').set('X-Device-Id', phone).set('Cookie', login.headers['set-cookie']).send({})
     assert.equal(enrol.status, 201)
     const { deviceToken } = enrol.body
 
@@ -80,6 +86,7 @@ describe('biometric device sign-in', () => {
     assert.equal((await request(app).post('/api/auth/device/login').set('X-Device-Id', phone).send({ deviceToken: 'wrong' })).status, 401)
 
     assert.equal((await request(app).post('/api/auth/device/login').set('X-Device-Id', 'b'.repeat(64)).send({ deviceToken })).status, 403)
+    assert.equal((await request(app).post('/api/auth/device/login').send({ deviceToken })).status, 403)
 
     // Removing the phone ends its fingerprint sign-in and its sessions.
     assert.equal((await decide('remove', code)).status, 200)
@@ -88,7 +95,7 @@ describe('biometric device sign-in', () => {
     await signIn(phone)
     assert.equal((await decide('approve', code)).status, 200)
     const fresh = await signIn(phone)
-    const { body: { deviceToken: second } } = await request(app).post('/api/auth/device').set('Cookie', fresh.headers['set-cookie']).send({})
+    const { body: { deviceToken: second } } = await request(app).post('/api/auth/device').set('X-Device-Id', phone).set('Cookie', fresh.headers['set-cookie']).send({})
 
     await User.updateOne({ _id: user._id }, { password_hash: await bcrypt.hash('OtherPass@2', 4) })
     const stale = await request(app).post('/api/auth/device/login').set('X-Device-Id', phone).send({ deviceToken: second })

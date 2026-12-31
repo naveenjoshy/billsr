@@ -25,14 +25,11 @@ Plain HTTP works in debug builds only. A release build is not signed; add a sign
 
 ## Phone approval
 
-Agents sign in only from the phone their bank has approved; the website refuses agent sign-in. The first sign-in shows a device
+The app signs an agent in only from the phone their bank has approved. The first app sign-in shows a device
 code. The bank admin opens Agent Management, compares the code and presses **Approve Phone**. Every password and fingerprint
 sign-in checks it. Reinstalling the app, clearing its data or changing phones needs a new approval. Removing a phone signs it
 out at once when it is online; one that is offline can still open its saved copy until it next reaches the server, which then
-refuses it.
-
-**Before deploying to a live server:** install the app on every agent's phone and have agents upload any collections queued in
-the web app. After the deploy they can no longer sign in on the website to upload them.
+refuses it. For now the website also lets agents sign in with their password, from any browser.
 
 ## Biometric sign-in
 

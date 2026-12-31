@@ -169,7 +169,7 @@ The Bank Admin manages one bank. Every screen is limited to that bank's records.
 
 ## 3. Collection Agent Modules
 
-The agent works in the field using the native Android app (`AndroidApp/`, Kotlin + Jetpack Compose); agents sign in only from a bank-approved Android phone, and the website refuses agent sign-in. Web agent screens also exist in `frontend/src/pages/Agent*.jsx`. Only the agent's own customers, routes, and transactions are visible.
+The agent works in the field using the native Android app (`AndroidApp/`, Kotlin + Jetpack Compose). The app signs agents in only from a bank-approved Android phone. For now the website also accepts an agent's password. Web agent screens also exist in `frontend/src/pages/Agent*.jsx`. Only the agent's own customers, routes, and transactions are visible.
 
 ### AG-1. Home
 **Purpose:** start-of-day and at-a-glance status.

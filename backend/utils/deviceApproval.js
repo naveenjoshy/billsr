@@ -36,3 +36,10 @@ export async function deviceRefusal(req, userId) {
   }
   return refuse(`This phone is waiting for your bank's approval. Device code: ${deviceCode(hash)}`, 'DEVICE_NOT_APPROVED')
 }
+
+// For requests only the approved phone may make, whatever the sign-in itself allowed.
+export async function requireApprovedPhone(req, res, next) {
+  const refused = await deviceRefusal(req, req.auth.sub)
+  if (refused) return res.status(refused.status).json(refused.body)
+  next()
+}

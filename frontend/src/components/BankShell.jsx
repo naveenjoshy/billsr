@@ -233,10 +233,6 @@ export default function BankShell({
             ))}
           </nav>
         ))}
-        <div className="bank-sync">
-          <span>AGENT SYNC <i /> Live</span>
-          <code>Bank Core Unified</code>
-        </div>
       </aside>
 
       <div className="bank-content" id="top">

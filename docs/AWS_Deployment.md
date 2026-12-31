@@ -257,7 +257,7 @@ Then log in at `https://billsr.neo-soft.in` in two windows. Record a collection 
 
 ## 9. Redeploy after new code or config changes
 
-Updating to the release that adds agent phone approval? Agents can no longer sign in on the website, so do this **before** you deploy:
+Updating to the release that adds agent phone approval? Agents can still sign in on the website for now. If that is switched off, do this **before** that deploy:
 
 1. Ask every agent to open the web app with a network connection and check that no collection is waiting to upload or marked **Failed**. Both exist only in that browser and cannot be uploaded afterwards. For failed ones, the agent taps **Failed**, notes down the details shown before confirming, and records each one where money really changed hands, deposit or withdrawal, again before you deploy. Tell the bank about any that still fail.
 2. Give each agent the Billsr Agent Android app.

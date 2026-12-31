@@ -14,6 +14,7 @@ import {
 } from '../controllers/auth.controller.js'
 import { resetPassword, sendPasswordResetOtp } from '../controllers/auth.password.controller.js'
 import { requireAuth, requireAuthAllowPending, requireRole } from '../middleware/auth.js'
+import { requireApprovedPhone } from '../utils/deviceApproval.js'
 import { authSchemas } from '../middleware/requestSchemas.js'
 import { emailCodeLimiters } from '../utils/rateLimits.js'
 
@@ -38,8 +39,8 @@ export const loginLimiter = rateLimit({
 
 router.get('/check-userid', requireAuth, requireRole('Superadmin', 'Bank'), checkUserIdAvailability)
 router.post('/login', loginLimiter, authSchemas.login, login)
-router.post('/device', requireAuth, requireRole('Agent'), authSchemas.enrolDevice, enrolDevice)
-router.delete('/device', requireAuth, requireRole('Agent'), removeDevice)
+router.post('/device', requireAuth, requireRole('Agent'), requireApprovedPhone, authSchemas.enrolDevice, enrolDevice)
+router.delete('/device', requireAuth, requireRole('Agent'), requireApprovedPhone, removeDevice)
 router.post('/device/login', loginLimiter, authSchemas.deviceLogin, deviceLogin)
 router.post('/refresh', authSchemas.refresh, refreshToken)
 router.post('/password-reset/send-otp', passwordResetLimiter, authSchemas.passwordResetVerify, ...passwordResetAccountLimiters, sendPasswordResetOtp)

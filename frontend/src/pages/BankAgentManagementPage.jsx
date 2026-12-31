@@ -153,7 +153,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
   }
 
   const decideDevice = async (agent, action, code) => {
-    if (action === 'remove' && !window.confirm(`Remove ${agent.name}'s phone? They are signed out until a phone is approved again.`)) return
+    if (action === 'remove' && !window.confirm(`Remove ${agent.name}'s phone? The app stays signed out until a phone is approved again, but they can still sign in on the website with their password. If the password may be known to someone else, suspend the agent too.`)) return
     try {
       const res = await setAgentDevice(agent._id, action, code)
       toast.success(res.message, 'Agent Phone')
@@ -1041,7 +1041,7 @@ export default function BankAgentManagementPage({ user, onUserUpdated, onLoggedO
                   <p className="custody-desc" style={{ marginBottom: 8 }}>
                     {selected.device
                       ? `Approved: ${selected.device.name} (code ${selected.device.code})`
-                      : 'No phone approved. This agent cannot sign in.'}
+                      : 'No phone approved. This agent cannot use the app, but can sign in on the website.'}
                     {selected.deviceRequest && (
                       <>
                         <br />
