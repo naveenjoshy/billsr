@@ -426,6 +426,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
       customerAcct,
       schemeName: selectedTx.scheme,
       openingBal,
+      newBal: selectedTx.newBalance,
       txDate,
       agentName: aName,
       agentPhone: aPhone,

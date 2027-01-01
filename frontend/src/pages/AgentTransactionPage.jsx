@@ -285,26 +285,24 @@ export default function AgentTransactionPage({
   // Keyboard shortcut listener for D, W, C, T
   useEffect(() => {
     const handleKeyDown = (e) => {
+      // Not over a receipt, where it would bring the form back, and not for copy/paste shortcuts.
+      if (completedTx || e.metaKey || e.ctrlKey || e.altKey) return
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return
       const k = e.key?.toLowerCase()
       if (k === 'd') {
         setTransactType('D')
-        setCompletedTx(null)
       } else if (k === 'w') {
         if (!isWithdrawalEnabled) return
         setTransactType('W')
-        setCompletedTx(null)
       } else if (k === 'c') {
         setTransactMode('C')
-        setCompletedTx(null)
       } else if (k === 't') {
         setTransactMode('T')
-        setCompletedTx(null)
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isWithdrawalEnabled])
+  }, [isWithdrawalEnabled, completedTx])
 
   const projectedBalance = isDeposit
     ? currentLedgerBalance + parsedAmount
@@ -359,6 +357,9 @@ export default function AgentTransactionPage({
 
     const saveOfflineFallback = async (cause) => {
       const offlineTime = new Date().toISOString()
+      const nextBal = isDeposit
+        ? currentLedgerBalance + parsedAmount
+        : Math.max(currentLedgerBalance - parsedAmount, 0)
       const queued = await enqueueOfflineTransaction(
         user,
         { ...txPayload, transactTime: offlineTime },
@@ -369,12 +370,12 @@ export default function AgentTransactionPage({
           phone: currentCustomer.phone || '',
           schemeName: currentScheme?.name || currentCustomer.schemeName || 'Standard Scheme',
           receiptConfig: currentScheme?.receiptConfig || null,
+          // A reprint must show what the first slip showed; today's balance already includes this entry.
+          openingBalance: currentLedgerBalance,
+          newBalance: nextBal,
         },
       )
       entrySaved(txPayload)
-      const nextBal = isDeposit
-        ? currentLedgerBalance + parsedAmount
-        : Math.max(currentLedgerBalance - parsedAmount, 0)
       const offlineTx = {
         _id: `offline-${queued.clientTxId}`,
         receiptNo: `OFFLINE-${queued.clientTxId.slice(0, 8).toUpperCase()}`,

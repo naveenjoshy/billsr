@@ -330,6 +330,8 @@ export function applyOutboxToAgentHome(data, outboxItems = [], now = new Date())
     accountNo: item.meta?.accountNo || '',
     scheme: item.meta?.schemeName || '',
     amount: Number(item.payload.amount),
+    openingBalance: item.meta?.openingBalance,
+    newBalance: item.meta?.newBalance,
     type: item.payload.type,
     mode: item.payload.mode,
     // Not 'P': that code means a cancellation is waiting for the bank.

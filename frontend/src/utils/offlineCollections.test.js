@@ -19,6 +19,14 @@ const homeData = () => ({
 })
 
 describe('applyOutboxToAgentHome', () => {
+  it('keeps the balances the first slip showed, for a reprint', () => {
+    const entry = { ...pending('D', 200), meta: { openingBalance: 1000, newBalance: 1200 } }
+    const [row] = applyOutboxToAgentHome(homeData(), [entry]).todayTransactions
+
+    assert.equal(row.openingBalance, 1000)
+    assert.equal(row.newBalance, 1200)
+  })
+
   it('keeps the first scheme balance when the entry is for another scheme', () => {
     const data = homeData()
     data.customers[0].enrolledSchemes.push({ schemeId: 's2', balance: 300 })
