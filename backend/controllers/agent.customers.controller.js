@@ -21,7 +21,7 @@ import { istDayKey, istDayStart } from '../utils/istDay.js'
 import { effectiveStatus } from './bank.common.js'
 import { zeroPastCycles } from '../utils/schemeOpening.js'
 import { latestBalances } from '../utils/latestBalances.js'
-import { PHONE, PHONE_MESSAGE } from '../middleware/validate.js'
+import { PHONE, PHONE_MESSAGE, blankedCustomerDetail } from '../middleware/validate.js'
 
 export async function onboardCustomer(req, res) {
   const agent = await Agent.findOne({ user_id: req.auth.sub })
@@ -294,6 +294,8 @@ export async function updateAgentCustomer(req, res) {
       }
 
       if (hasBadTarget(enrolledSchemeIds, schemeTargets)) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: TARGET_MESSAGE })
+      const blanked = blankedCustomerDetail(customer, { shopName, address })
+      if (blanked) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: blanked })
 
       let nextAccountNo = customer.account_no
       if (accountNo !== undefined) {

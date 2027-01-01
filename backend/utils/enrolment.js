@@ -48,6 +48,7 @@ export const hasBadTarget = (schemeIds, targets) =>
 
 // Makes a customer's enrolments match the chosen schemes, inside the caller's transaction. A scheme that already
 // has entries is never removed; reading them in the same transaction keeps a collection from slipping past.
+// Returns the enrolments the customer really has afterwards, and a notice when a scheme had to be kept.
 export async function syncCustomerSchemes({ customer, schemeIds, targets = {}, userId, session }) {
   const current = await CustomerScheme.find({ customer_id: customer._id }).session(session)
   const byScheme = new Map(current.map((cs) => [String(cs.scheme_id), cs]))
@@ -84,6 +85,15 @@ export async function syncCustomerSchemes({ customer, schemeIds, targets = {}, u
   )
   for (const cs of dropped) {
     if (!used.has(String(cs.scheme_id))) await CustomerScheme.deleteOne({ _id: cs._id }, { session })
+  }
+
+  const keptIds = dropped.map((cs) => String(cs.scheme_id)).filter((id) => used.has(id))
+  const kept = keptIds.length ? await Scheme.find({ _id: { $in: keptIds } }).select('scheme_name').session(session).lean() : []
+  return {
+    schemeIds: [...new Set([...chosen, ...keptIds])].sort(),
+    notice: keptIds.length
+      ? `Still enrolled, because receipts exist: ${kept.map((s) => s.scheme_name).join(', ') || `${keptIds.length} scheme(s)`}.`
+      : null,
   }
 }
 

@@ -237,7 +237,7 @@ export async function extendLicense(req, res) {
     let newExpiry
     if (expiryDate) {
       newExpiry = new Date(`${expiryDate}T00:00:00.000Z`)
-      if (Number.isNaN(newExpiry.getTime()) || newExpiry <= new Date()) {
+      if (Number.isNaN(newExpiry.getTime()) || newExpiry <= new Date() || newExpiry <= bank.license_expiry) {
         return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: MESSAGES.BANK.FUTURE_EXPIRY_REQUIRED })
       }
     } else if (Number.isInteger(days) && days > 0 && days <= MAX_EXTENSION_DAYS) {

@@ -319,11 +319,12 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
       ),
     )
     try {
-      await approveCustomerUpdate(target._id)
+      const res = await approveCustomerUpdate(target._id)
       toast.success(
         `Updated customer profile for "${target.name}" approved and saved to customer records.`,
         'Update Approved',
       )
+      if (res.notice) toast.warning(res.notice, 'Scheme Kept')
       loadCustomers()
     } catch (err) {
       setCustomers(prevCustomers)
@@ -476,7 +477,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
 
     setIsSubmittingEdit(true)
     try {
-      await updateBankCustomer(editingCustomer._id, {
+      const res = await updateBankCustomer(editingCustomer._id, {
         accountNo: editAccountNo.trim(),
         category: editCategory,
         name: editName.trim(),
@@ -496,6 +497,7 @@ export default function BankCustomersPage({ user, onUserUpdated, onLoggedOut, on
         }),
       })
       toast.success(`Customer details for "${editName}" updated successfully.`, 'Customer Updated')
+      if (res.notice) toast.warning(res.notice, 'Scheme Kept')
       setEditingCustomer(null)
       loadCustomers()
     } catch (err) {

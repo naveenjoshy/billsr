@@ -31,6 +31,7 @@ export function buildAgentCustomerStatementMessage({ reportData, agentName = '�
     `  • Cash Payments: ₹${pad(s.payments?.cash)} (${s.payments?.cashCount || 0} tx)`,
     `  • Transfer Payments: ₹${pad(s.payments?.transfer)} (${s.payments?.transferCount || 0} tx)`,
     `*Net Cash Flow:* ₹${pad(s.netDifference)}`,
+    ...(s.resetAmount > 0 ? [`*Month reset:* -₹${pad(s.resetAmount)}`] : []),
     `*Closing Balance:* ₹${pad(s.closingBalance)}`,
     `--------------------------------`,
     `*Transactions List (${reportData.transactions?.length || 0}):*`,

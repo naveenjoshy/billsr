@@ -57,7 +57,7 @@ export const MESSAGES = Object.freeze({
     EMAIL_IN_USE: 'Email is already in use',
     USER_ID_IN_USE: 'User ID is already in use',
     SUSPENDED_LICENSE_EXTENSION: 'Reactivate the suspended license before extending it',
-    FUTURE_EXPIRY_REQUIRED: 'Choose a valid future expiry date',
+    FUTURE_EXPIRY_REQUIRED: 'Choose a future date that is later than the current expiry date',
     EXTENSION_DAYS_OR_DATE_REQUIRED: 'Provide extension days or a custom expiry date',
     EXTEND_LICENSE_FAILED: 'Unable to extend license',
     SUSPEND_BOOLEAN_REQUIRED: 'suspend must be true or false',

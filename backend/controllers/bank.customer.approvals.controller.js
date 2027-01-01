@@ -185,8 +185,9 @@ export async function approveCustomerUpdate(req, res) {
       if (pu.shop_photo_url !== undefined) customer.shop_photo_url = pu.shop_photo_url
       if (pu.location?.coordinates?.length === 2) customer.location = pu.location
 
+      let synced = null
       if (Array.isArray(pu.enrolledSchemeIds) && pu.enrolledSchemeIds.length > 0) {
-        await syncCustomerSchemes({ customer, schemeIds: pu.enrolledSchemeIds, targets: pu.schemeTargets, userId: req.auth.sub, session })
+        synced = await syncCustomerSchemes({ customer, schemeIds: pu.enrolledSchemeIds, targets: pu.schemeTargets, userId: req.auth.sub, session })
       }
 
       customer.pending_update = null
@@ -202,7 +203,7 @@ export async function approveCustomerUpdate(req, res) {
         description: `Bank authorized and approved profile updates for "${customer.name}"`,
         changed_field: 'pending_update',
         previous_value: oldValues,
-        new_value: pu,
+        new_value: synced ? { ...pu, enrolledSchemeIds: synced.schemeIds } : pu,
         updated_by: req.auth.sub,
       }], { session })
 
@@ -220,7 +221,7 @@ export async function approveCustomerUpdate(req, res) {
         emitToAgent(customer.agent_id, 'customer:updated', updateApprovedPayload)
         emitToBank(bank._id, 'customer:approval_pending', updateApprovedPayload)
 
-        res.json({ message: 'Customer profile updates approved and committed.', customer })
+        res.json({ message: 'Customer profile updates approved and committed.', notice: synced?.notice ?? null, customer })
       }
     })
     if (typeof afterCommit === 'function') afterCommit()

@@ -121,6 +121,13 @@ export function validateSection(input, spec, label) {
 
 export const PHONE = /^\+?[0-9][0-9 ()-]{6,19}$/
 export const PHONE_MESSAGE = 'Phone must be 7–20 digits (may start with +)'
+// An edit must not empty a detail that signup requires. Records that are already empty can still be edited.
+export function blankedCustomerDetail(customer, { shopName, address }) {
+  const blanked = (next, current) => next !== undefined && !String(next).trim() && Boolean(current?.trim())
+  if (blanked(shopName, customer.shop_name)) return 'Business or trade name cannot be empty.'
+  if (blanked(address, customer.address)) return 'Customer address cannot be empty.'
+  return null
+}
 export const USER_ID = /^[A-Za-z._-]+$/
 export const NAME = /^[A-Za-z\s.'-]+$/
 

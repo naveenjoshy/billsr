@@ -14,7 +14,7 @@ import { effectiveStatus, findOwnBank } from './bank.common.js'
 import { recordMove } from '../utils/customerMoves.js'
 import { parseLocation } from '../utils/geo.js'
 import { emitToAgent, emitToBank } from '../realtime/socket.js'
-import { PHONE, PHONE_MESSAGE } from '../middleware/validate.js'
+import { PHONE, PHONE_MESSAGE, blankedCustomerDetail } from '../middleware/validate.js'
 
 export async function updateBankCustomer(req, res) {
   try {
@@ -44,6 +44,8 @@ export async function updateBankCustomer(req, res) {
       }
 
       if (hasBadTarget(enrolledSchemeIds, schemeTargets)) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: TARGET_MESSAGE })
+      const blanked = blankedCustomerDetail(customer, { shopName, address })
+      if (blanked) return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: blanked })
 
       let nextAccountNo = customer.account_no
       if (accountNo !== undefined) {
@@ -127,8 +129,9 @@ export async function updateBankCustomer(req, res) {
         }
       }
 
+      let synced = null
       if (Array.isArray(enrolledSchemeIds) && enrolledSchemeIds.length > 0) {
-        await syncCustomerSchemes({ customer, schemeIds: enrolledSchemeIds, targets: schemeTargets, userId: req.auth.sub, session })
+        synced = await syncCustomerSchemes({ customer, schemeIds: enrolledSchemeIds, targets: schemeTargets, userId: req.auth.sub, session })
       }
 
       const pendingBeforeDirect = customer.pending_update
@@ -155,9 +158,7 @@ export async function updateBankCustomer(req, res) {
           agent_id: String(customer.agent_id),
           customer_photo_url: customer.customer_photo_url ?? null,
           shop_photo_url: customer.shop_photo_url ?? null,
-          enrolledSchemeIds: Array.isArray(enrolledSchemeIds) && enrolledSchemeIds.length > 0
-            ? enrolledSchemeIds.map(String).sort()
-            : previousSchemeIds,
+          enrolledSchemeIds: synced?.schemeIds ?? previousSchemeIds,
         },
         updated_by: req.auth.sub,
       }], { session })
@@ -176,7 +177,7 @@ export async function updateBankCustomer(req, res) {
           deletePhotoIfReplaced('customer_photo', pendingBeforeDirect?.customer_photo_url, customer.customer_photo_url),
           deletePhotoIfReplaced('shop_photo', pendingBeforeDirect?.shop_photo_url, customer.shop_photo_url),
         ])
-        res.json({ message: 'Customer details updated successfully.', customer })
+        res.json({ message: 'Customer details updated successfully.', notice: synced?.notice ?? null, customer })
       }
     }))
     if (typeof afterCommit === 'function') afterCommit()

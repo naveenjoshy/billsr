@@ -25,6 +25,7 @@ export function buildBankCustomerStatementMessage({ reportData, money = defaultM
     `*Total Payments (DR):* ${money(reportData.summary?.payments?.total)}`,
     `--------------------------------`,
     `*Net Movement:* ${money(reportData.summary?.netDifference)}`,
+    ...(reportData.summary?.resetAmount > 0 ? [`*Month reset:* -${money(reportData.summary.resetAmount)}`] : []),
     `*Closing Balance:* ${money(reportData.summary?.closingBalance)}`,
     `*Total Records:* ${reportData.summary?.totalTransactions || 0}`,
     `--------------------------------`,

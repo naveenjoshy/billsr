@@ -186,4 +186,13 @@ class LogicTest {
         assertEquals("Rejected", lockedLabel(JSONObject().put("status", "R")))
         assertEquals("Pending Approval", lockedLabel(JSONObject().put("status", "P")))
     }
+
+    @Test
+    fun statementMessageShowsTheMonthReset() {
+        fun message(reset: Int) = statementMessage(
+            JSONObject("""{"customer":{},"bank":{},"period":{},"transactions":[],"summary":{"receipts":{},"payments":{},"resetAmount":$reset}}"""),
+        )
+        assertTrue("*Month reset:* -₹500" in message(500))
+        assertTrue("Month reset" !in message(0))
+    }
 }

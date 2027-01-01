@@ -79,6 +79,21 @@ describe('updateBankCustomer against a real MongoDB replica set', () => {
 
     assert.equal(res.statusCode, 200)
     assert.equal(await CustomerScheme.countDocuments({ customer_id: customer._id, scheme_id: s2 }), 1)
+    // The log and the reply say what really happened.
+    const log = await AuditLog.findOne({ changed_field: 'master_profile' }).lean()
+    assert.ok(log.new_value.enrolledSchemeIds.includes(String(s2)))
+    assert.match(res.body.notice, /receipts exist/)
+  })
+
+  it('refuses to empty a shop name, and changes nothing', async () => {
+    const { req, customer } = await setup()
+    req.body = { name: 'New Name', shopName: '  ' }
+    const res = createMockRes()
+
+    await updateBankCustomer(req, res)
+
+    assert.equal(res.statusCode, 400)
+    assert.equal((await Customer.findById(customer._id).lean()).name, 'Old Name')
   })
 
   it('rolls back the scheme drop when the customer save fails, and sends an error', async () => {

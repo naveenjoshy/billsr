@@ -107,6 +107,7 @@ fun statementMessage(report: JSONObject): String {
         "  • Cash Payments: ₹${pad(payments.d("cash"))} (${payments.optInt("cashCount")} tx)",
         "  • Transfer Payments: ₹${pad(payments.d("transfer"))} (${payments.optInt("transferCount")} tx)",
         "*Net Cash Flow:* ₹${pad(s.d("netDifference"))}",
+        *listOfNotNull(s.d("resetAmount").takeIf { it > 0 }?.let { "*Month reset:* -₹${pad(it)}" }).toTypedArray(),
         "*Closing Balance:* ₹${pad(s.d("closingBalance"))}",
         "--------------------------------",
         "*Transactions List (${txs.size}):*",

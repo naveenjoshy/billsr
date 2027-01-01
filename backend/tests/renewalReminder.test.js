@@ -41,6 +41,16 @@ it('emails an expiring bank once a day and leaves it unsent when the mail fails'
   assert.equal((await send()).statusCode, 409)
   assert.equal(log.mock.calls.length, 1)
 
+  // A picked date cannot shorten the license.
+  const { license_expiry: current } = await Bank.findById(bank._id).lean()
+  const earlier = createMockRes()
+  await extendLicense({
+    params: { id: String(bank._id) },
+    auth: { sub: String(new mongoose.Types.ObjectId()) },
+    body: { expiryDate: new Date(current.getTime() - 2 * 86400e3).toISOString().slice(0, 10), justification: 'Wrong pick' },
+  }, earlier)
+  assert.equal(earlier.statusCode, 400)
+
   // A new license term starts with no reminder recorded.
   const res = createMockRes()
   await extendLicense({
