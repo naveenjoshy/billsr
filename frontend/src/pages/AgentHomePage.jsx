@@ -71,7 +71,6 @@ export default function AgentHomePage({ user, onLoggedOut }) {
   // Transaction Details & Cancellation Action Popup Menu State
   const [selectedTx, setSelectedTx] = useState(null)
   const [duplicateReceiptTx, setDuplicateReceiptTx] = useState(null)
-  const [ereceiptPhone, setEreceiptPhone] = useState('')
   const [showEreceiptSection, setShowEreceiptSection] = useState(false)
   const [showCancelForm, setShowCancelForm] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
@@ -85,6 +84,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
     try {
       const res = await getAgentHome()
       setHomeData(res)
+      setError('')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to connect to live agent dashboard.')
     }
@@ -149,13 +149,8 @@ export default function AgentHomePage({ user, onLoggedOut }) {
 
   const handleRefresh = async () => {
     setIsRefreshing(true)
-    try {
-      await reloadHomeData()
-    } catch {
-      toast.error('Failed to reload transactions.', 'Network Error')
-    } finally {
-      setIsRefreshing(false)
-    }
+    await reloadHomeData() // shows its own error
+    setIsRefreshing(false)
   }
 
   const handleCancelRequestSubmit = async (e) => {
@@ -399,6 +394,11 @@ export default function AgentHomePage({ user, onLoggedOut }) {
     }
   }
 
+  // From the open receipt only: a number kept from an earlier one would send this receipt to someone else.
+  const ereceiptPhone = normalizePhoneDigits(
+    selectedTx?.phone || homeData?.customers?.find((c) => c._id === selectedTx?.customerId)?.phone || '',
+  )
+
   const selectedTxMessagePreview = useMemo(() => {
     if (!selectedTx) return ''
     const bName = homeData?.agent?.bankName || user?.bankName || '—'
@@ -407,7 +407,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
     const txDate = selectedTx.at
       ? formatDateTimeDDMMYYYY(selectedTx.at).toUpperCase()
       : '—'
-    const customerAcct = selectedTx.customerId ? `#${String(selectedTx.customerId).slice(-6).toUpperCase()}` : '—'
+    const customerAcct = selectedTx.accountNo || '—'
     const aName = homeData?.agent?.name || user?.name || '—'
     const aPhone = homeData?.agent?.phone || user?.phone || ''
     const openingBal =
@@ -650,7 +650,7 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                       Recipient Mobile Number:
                     </label>
                     <div className="agent-ereceipt-input-row">
-                      <PhoneInput id="ereceipt-phone-input" value={ereceiptPhone} onChange={setEreceiptPhone} disabled />
+                      <PhoneInput id="ereceipt-phone-input" value={ereceiptPhone} onChange={() => {}} disabled />
                     </div>
                   </div>
 
@@ -1298,8 +1298,6 @@ export default function AgentHomePage({ user, onLoggedOut }) {
                           className={`agent-vendor-item is-clickable ${itemRowClass}`}
                           onClick={() => {
                             setSelectedTx(item)
-                            const cust = homeData?.customers?.find((c) => c._id === item.customerId)
-                            setEreceiptPhone(normalizePhoneDigits(item.phone || cust?.phone || ''))
                             setShowEreceiptSection(false)
                             setShowCancelForm(false)
                             setCancelReason('')
