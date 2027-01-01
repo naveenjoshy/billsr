@@ -52,8 +52,10 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
     try {
       setDashboard(await getBankDashboard({ date: selectedDate }))
       setDashboardError('')
+      return true
     } catch (error) {
       setDashboardError(error.message)
+      return false
     }
   }, [selectedDate])
 
@@ -62,8 +64,10 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
     try {
       setTxState(await getBankTransactions({ page, search, date: selectedDate }))
       setTxError('')
+      return true
     } catch (error) {
       setTxError(error.message)
+      return false
     } finally {
       setTxLoading(false)
     }
@@ -77,15 +81,11 @@ export default function BankHomePage({ user, onUserUpdated, onLoggedOut, onNavig
 
   const handleRefresh = async () => {
     setIsRefreshing(true)
-    try {
-      await Promise.all([loadTransactions(), loadDashboard()])
-      broadcastCancellationsChanged()
-      toast.success('Live transactions and metrics reloaded.', 'Refreshed')
-    } catch (error) {
-      toast.error(error?.message || 'Failed to refresh transactions.', 'Refresh Failed')
-    } finally {
-      setIsRefreshing(false)
-    }
+    const loaded = await Promise.all([loadTransactions(), loadDashboard()])
+    broadcastCancellationsChanged()
+    // A failed load shows its own error on the page.
+    if (loaded.every(Boolean)) toast.success('Live transactions and metrics reloaded.', 'Refreshed')
+    setIsRefreshing(false)
   }
 
   useEffect(() => {

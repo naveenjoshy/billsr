@@ -6,7 +6,7 @@ const READER_ELEMENT_ID = 'billsr-agent-qr-reader'
 
 export default function QrScannerModal({ isOpen, onClose, onScanSuccess }) {
   const scannerRef = useRef(null)
-  const handledRef = useRef(false)
+  const lastCodeRef = useRef('')
   const [cameraError, setCameraError] = useState('')
   const [manualCode, setManualCode] = useState('')
 
@@ -14,7 +14,7 @@ export default function QrScannerModal({ isOpen, onClose, onScanSuccess }) {
     if (!isOpen) return undefined
 
     let cancelled = false
-    handledRef.current = false
+    lastCodeRef.current = ''
 
     const scanner = new Html5Qrcode(READER_ELEMENT_ID)
     scannerRef.current = scanner
@@ -24,8 +24,9 @@ export default function QrScannerModal({ isOpen, onClose, onScanSuccess }) {
         { facingMode: 'environment' },
         { fps: 10, qrbox: { width: 200, height: 200 } },
         (decodedText) => {
-          if (cancelled || handledRef.current) return
-          handledRef.current = true
+          // Only a repeat is ignored: after a wrong code, the next one must still be read.
+          if (cancelled || lastCodeRef.current === decodedText) return
+          lastCodeRef.current = decodedText
           onScanSuccess(decodedText)
         },
         () => { },

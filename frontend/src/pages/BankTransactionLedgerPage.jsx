@@ -123,14 +123,9 @@ export default function BankTransactionLedgerPage({
   // Reload transactions & summaries helper
   const handleRefresh = async () => {
     setIsRefreshing(true)
-    try {
-      await fetchLedger()
-      toast.success('Live transactions reloaded.', 'Refreshed', 2000)
-    } catch (err) {
-      toast.error(err?.message || 'Failed to refresh transactions.', 'Error')
-    } finally {
-      setIsRefreshing(false)
-    }
+    // A failed load shows its own error in the table.
+    if (await fetchLedger()) toast.success('Live transactions reloaded.', 'Refreshed', 2000)
+    setIsRefreshing(false)
   }
 
   // Load Dashboard metadata for the shell
@@ -184,6 +179,7 @@ export default function BankTransactionLedgerPage({
       if (request !== ledgerRequest.current) return
       setTxData(data)
       setError('')
+      return true
     } catch (err) {
       if (request !== ledgerRequest.current) return
       setError(err.message || 'Unable to load transaction ledger')
