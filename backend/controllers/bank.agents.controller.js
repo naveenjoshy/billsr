@@ -14,38 +14,9 @@ import { toLatLng } from '../utils/geo.js'
 import { isAgentCodeClash, randomAgentCode } from '../utils/receipt.js'
 import { deletePhotoIfReplaced, getPhotoUrl } from '../utils/s3.js'
 import { verifyEmailVerificationToken } from '../utils/otp.js'
-import { APPROACH_THRESHOLD, DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, netCashByAgent, num, toAuditEvent } from './bank.common.js'
+import { APPROACH_THRESHOLD, DAY_MS, buildBankAuditFilter, findOwnBank, licenseState, netCashByAgent, num, parseDateBounds, toAuditEvent } from './bank.common.js'
 import { emitToAgent, emitToUser } from '../realtime/socket.js'
 import { sendIfDuplicateUser } from '../utils/duplicateUser.js'
-import { istDayBounds } from '../utils/istDay.js'
-
-// The day shown on the agents screen: the requested date, or today. When today has no entries, the latest entry's day.
-async function resolveActiveDay(bank, query) {
-  const baseDate = query.date ? new Date(query.date) : new Date()
-  const { start: startOfDay, end: endOfDay } = istDayBounds(Number.isNaN(baseDate.getTime()) ? new Date() : baseDate)
-
-  let activeStart = startOfDay
-  let activeEnd = endOfDay
-
-  // If no specific date was queried and there are no transactions today in the bank,
-  // look for the most recent transaction date so seeded/historical transactions are accurately reflected
-  if (!query.date) {
-    const todayCount = await Transaction.countDocuments({
-      bank_id: bank._id,
-      collect_date: { $gte: startOfDay, $lte: endOfDay },
-    })
-    if (todayCount === 0) {
-      const latestTx = await Transaction.findOne({ bank_id: bank._id })
-        .sort({ collect_date: -1 })
-        .select('collect_date')
-        .lean()
-      if (latestTx?.collect_date) {
-        ({ start: activeStart, end: activeEnd } = istDayBounds(latestTx.collect_date))
-      }
-    }
-  }
-  return { activeStart, activeEnd }
-}
 
 // Per-agent counts and recent entries used by the agent rows.
 async function loadAgentActivity(bank, agentIds, activeStart, activeEnd) {
@@ -184,7 +155,7 @@ export async function listAgents(req, res) {
     const bank = await findOwnBank(req, res)
     if (!bank) return
 
-    const { activeStart, activeEnd } = await resolveActiveDay(bank, req.query)
+    const { startOfDay, endOfDay } = parseDateBounds(req.query.date)
 
     const agents = await Agent.find({ bank_id: bank._id })
       .populate('user_id', 'userID name email is_active')
@@ -197,7 +168,7 @@ export async function listAgents(req, res) {
       const agentIds = agents.map((a) => a._id)
       const [netByAgent, activity] = await Promise.all([
         netCashByAgent(bank._id, agents),
-        loadAgentActivity(bank, agentIds, activeStart, activeEnd),
+        loadAgentActivity(bank, agentIds, startOfDay, endOfDay),
       ])
       rows = await Promise.all(agents.map((agent) => buildAgentRow(agent, { netByAgent, now, ...activity })))
     }

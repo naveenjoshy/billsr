@@ -108,20 +108,15 @@ async function resolveTransactionTime(agent, rawClientTime, now) {
     return { error: 'Transactions can only be backdated up to 7 days.' }
   }
   if (agent.last_handover_date) {
-    const lastHandoverMs = new Date(agent.last_handover_date).getTime()
-    let effectiveCutoffMs = lastHandoverMs
-    // When a handover was confirmed for today, last_handover_date is 23:59:59.999 of today;
-    // allow collections made after the latest handover's actual confirmed_at timestamp.
-    if (lastHandoverMs > now.getTime()) {
-      const latestHandover = await Handover.findOne({ agent_id: agent._id })
-        .sort({ confirmed_at: -1 })
-        .select('confirmed_at')
-        .lean()
-      effectiveCutoffMs = latestHandover?.confirmed_at
-        ? new Date(latestHandover.confirmed_at).getTime()
-        : lastHandoverMs
-    }
-    if (parsed.getTime() <= effectiveCutoffMs) {
+    // last_handover_date is the end of the handed-over day. Cash collected after the confirm itself was not
+    // handed over, even on that day and however late it is uploaded.
+    const latestHandover = await Handover.findOne({ agent_id: agent._id })
+      .sort({ confirmed_at: -1 })
+      .select('confirmed_at')
+      .lean()
+    const dayEndMs = new Date(agent.last_handover_date).getTime()
+    const confirmedMs = latestHandover?.confirmed_at ? new Date(latestHandover.confirmed_at).getTime() : dayEndMs
+    if (parsed.getTime() <= Math.min(dayEndMs, confirmedMs)) {
       return { error: 'Transaction date falls within an already confirmed handover period.' }
     }
   }

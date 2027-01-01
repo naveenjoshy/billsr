@@ -8,6 +8,7 @@ import { summarizeHandoverTransactions } from '../utils/handoverTotals.js'
 import {
   cancelTransaction,
 } from '../controllers/bank.transactions.controller.js'
+import { istDayEnd, istDayKey } from '../utils/istDay.js'
 import { Agent } from '../models/Agent.js'
 import { AuditLog } from '../models/AuditLog.js'
 import { Bank } from '../models/Bank.js'
@@ -673,6 +674,24 @@ describe('createAgentTransaction withdrawal limit check', () => {
     await createAgentTransaction(req, res)
 
     assert.equal(res.statusCode, 201)
+    assert.equal(createMock.mock.calls.length, 1)
+  })
+
+  it('accepts cash collected after a handover confirm when it uploads the next day', async () => {
+    const dayEnd = istDayEnd(istDayKey(Date.now() - 24 * 60 * 60 * 1000))
+    const hoursBefore = (h) => new Date(dayEnd.getTime() - h * 60 * 60 * 1000)
+    stubActiveContext({ lastBalance: 500 })
+    const agent = { _id: ids.agentId, bank_id: ids.bankId, receipt_code: 'ABC', last_handover_date: dayEnd }
+    jest.spyOn(Agent, 'findOne').mockImplementation(async () => agent)
+    jest.spyOn(Agent, 'findById').mockImplementation(() => makeChainableQuery(agent))
+    jest.spyOn(Handover, 'findOne').mockImplementation(() => makeChainableQuery({ confirmed_at: hoursBefore(6) }))
+    const createMock = jest.spyOn(Transaction, 'create').mockImplementation(async () => { throw new Error('saved') })
+    const req = {
+      auth: { sub: ids.userId },
+      body: { customerId: ids.customerId, schemeId: ids.schemeId, amount: 100, type: 'D', mode: 'C', transactTime: hoursBefore(5).toISOString() },
+    }
+
+    await assert.rejects(createAgentTransaction(req, createMockRes()), /saved/)
     assert.equal(createMock.mock.calls.length, 1)
   })
 })

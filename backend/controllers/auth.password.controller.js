@@ -170,7 +170,11 @@ export async function resetPassword(req, res) {
     // Only the event is logged: never the password or its hash.
     const bankId = (await Agent.findOne({ user_id: user._id }).select('bank_id').lean())?.bank_id ?? null
     await withAuditTransaction(async (session) => {
-      await User.updateOne({ _id: user._id }, { $set: { password_hash, 'audit_trail.modified_at': now } }, { session })
+      await User.updateOne({ _id: user._id }, { $set: { password_hash, first_login_at: user.first_login_at ?? now, 'audit_trail.modified_at': now } }, { session })
+      // The agent chose this password, so it also replaces a temporary one.
+      if (user.role === 'Agent') {
+        await Agent.updateOne({ user_id: user._id }, { password_reset_flag: false, last_password_change_date: now }, { session })
+      }
       await AuditLog.create([{
         bank_id: bankId,
         collection_name: 'users',
