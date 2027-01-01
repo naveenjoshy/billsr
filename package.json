@@ -44,6 +44,7 @@
     "glob": "^14.0.9",
     "filelist": {
       "minimatch": "^5.1.9"
-    }
+    },
+    "serialize-javascript": "^7.1.3"
   }
 }
