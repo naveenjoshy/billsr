@@ -140,9 +140,11 @@ sudo chown -R $USER:$USER /var/www/billsr
 git clone https://github.com/naveenjoshy/billsr.git /var/www/billsr
 
 cd /var/www/billsr
-npm --prefix frontend ci
-npm --prefix frontend run build
-npm --prefix backend ci --omit=dev
+# Installs the tested versions for both folders, from the one lock file at the top.
+# The first line clears folders left by the older per-folder install, which would take priority.
+rm -rf backend/node_modules frontend/node_modules
+MONGOMS_DISABLE_POSTINSTALL=1 npm ci   # no test database download on the server
+npm run build
 ```
 
 ---
@@ -261,8 +263,11 @@ Run these on the VM every time you ship new code:
 ```bash
 cd /var/www/billsr
 git pull
-npm --prefix frontend ci && npm --prefix frontend run build
-npm --prefix backend ci --omit=dev
+# Installs the tested versions for both folders, from the one lock file at the top.
+# The first line clears folders left by the older per-folder install, which would take priority.
+rm -rf backend/node_modules frontend/node_modules
+MONGOMS_DISABLE_POSTINSTALL=1 npm ci   # no test database download on the server
+npm run build
 # One-time after the receipt-number change: gives existing agents a receipt code. Run it before the restart.
 node backend/scripts/backfillAgentReceiptCodes.js
 # One-time after the audit retention change: sets each audit row's expiry. Run it before the restart.

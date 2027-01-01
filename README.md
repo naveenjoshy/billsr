@@ -83,7 +83,7 @@ Install all dependencies across the workspace from the project root:
 npm install
 ```
 
-*(Alternatively, you can install individually: `npm --prefix backend install` and `npm --prefix frontend install`)*
+*(Run it in the top folder only. It installs both `backend` and `frontend` from the one lock file.)*
 
 ### 2. Environment Configuration
 
