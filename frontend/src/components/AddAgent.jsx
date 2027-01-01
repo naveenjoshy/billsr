@@ -8,6 +8,7 @@ import { isStrongPassword } from '../utils/passwordRules'
 import PhoneInput from './PhoneInput'
 import EmailOtpVerify from './EmailOtpVerify'
 import './AddAgent.css'
+import PasswordInput from './PasswordInput'
 
 const emptyForm = {
   user: { userID: '', name: '', email: '', password: '' },
@@ -222,6 +223,7 @@ export default function AddAgent({ onClose, onCreated }) {
 
   const field = (section, key, label, { phone, ...props } = {}) => {
     const errorKey = `${section}.${key}`
+    const Input = props.type === 'password' ? PasswordInput : 'input'
     const isUserID = section === 'user' && key === 'userID'
     return (
       <label className="aa-field">
@@ -234,7 +236,7 @@ export default function AddAgent({ onClose, onCreated }) {
             invalid={Boolean(errors[errorKey])}
           />
         ) : (
-          <input
+          <Input
             aria-invalid={Boolean(errors[errorKey])}
             onChange={setField(section, key)}
             onBlur={handleBlur(section, key)}

@@ -7,6 +7,7 @@ import { validateEmail, validateName } from '../utils/validators'
 import { useTheme } from '../context/ThemeContext'
 import EmailOtpVerify from './EmailOtpVerify'
 import './UserMenu.css'
+import PasswordInput from './PasswordInput'
 
 function EditProfileModal({ user, onClose, onSaved }) {
   const [form, setForm] = useState({
@@ -135,19 +136,22 @@ function EditProfileModal({ user, onClose, onSaved }) {
     }
   }
 
-  const field = (key, label, props = {}) => (
-    <label className="um-field">
-      <span>{label}</span>
-      <input
-        aria-invalid={Boolean(errors[`profile.${key}`])}
-        onChange={set(key)}
-        onBlur={handleBlur(key)}
-        value={form[key]}
-        {...props}
-      />
-      {errors[`profile.${key}`] && <small role="alert">{errors[`profile.${key}`]}</small>}
-    </label>
-  )
+  const field = (key, label, props = {}) => {
+    const Input = props.type === 'password' ? PasswordInput : 'input'
+    return (
+      <label className="um-field">
+        <span>{label}</span>
+        <Input
+          aria-invalid={Boolean(errors[`profile.${key}`])}
+          onChange={set(key)}
+          onBlur={handleBlur(key)}
+          value={form[key]}
+          {...props}
+        />
+        {errors[`profile.${key}`] && <small role="alert">{errors[`profile.${key}`]}</small>}
+      </label>
+    )
+  }
 
   return (
     <div className="um-backdrop" role="presentation">

@@ -143,18 +143,7 @@ export async function confirmHandover(req, res) {
         ],
       }).session(session).lean()
       if (existing) {
-        // Re-run marking and agent pointer update idempotently in case a prior request crashed mid-confirm.
-        await Transaction.updateMany(
-          {
-            agent_id: agent._id,
-            transaction_status: { $ne: 'C' },
-            handover_status: { $ne: 'handed_over' },
-            collect_date: { $lte: existing.to_date },
-            ...(existing.confirmed_at ? { created_at: { $lte: existing.confirmed_at } } : {}),
-          },
-          { $set: { handover_status: 'handed_over', handover_id: existing._id } },
-          { session },
-        )
+        // Nothing is marked here: a receipt still pending was never counted, so it goes into a new handover below.
         const confirmedToDate = existing.requested_to_date || existing.to_date
         await advancePointer(confirmedToDate, session)
         // Cash collected after the earlier confirm still needs its own handover.

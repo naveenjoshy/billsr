@@ -741,7 +741,7 @@ describe('confirmHandover idempotent re-run', () => {
     assert.equal(createHandoverMock.mock.calls[0][0][0].transaction_count, 1)
   })
 
-  it('re-runs transaction marking and updates agent pointer when partial-window handover already exists', async () => {
+  it('returns the existing handover on a re-run without marking any receipt, and updates the agent pointer', async () => {
     const userId = new mongoose.Types.ObjectId().toString()
     const agentId = new mongoose.Types.ObjectId()
     const handoverId = new mongoose.Types.ObjectId()
@@ -773,7 +773,8 @@ describe('confirmHandover idempotent re-run', () => {
     const createHandoverMock = jest.spyOn(Handover, 'create').mockImplementation(async () => {
       throw new Error('Handover.create should not be called on re-run')
     })
-    const updateManyMock = jest.spyOn(Transaction, 'updateMany').mockImplementation(async () => ({ modifiedCount: 2 }))
+    // Marking without adding to a total would make uncounted cash disappear.
+    const updateManyMock = jest.spyOn(Transaction, 'updateMany').mockImplementation(async () => ({ modifiedCount: 0 }))
     // No un-handed-over cash after the earlier confirm, so the existing record is returned.
     jest.spyOn(Transaction, 'find').mockImplementation(() => makeChainableQuery([]))
 
@@ -789,14 +790,7 @@ describe('confirmHandover idempotent re-run', () => {
     assert.equal(res.body.message, 'Handover already confirmed.')
     assert.equal(createHandoverMock.mock.calls.length, 0)
     assert.equal(findHandoverMock.mock.calls[0][0].$or.length, 2)
-    assert.equal(updateManyMock.mock.calls.length, 1)
-
-    const [filter, update] = updateManyMock.mock.calls[0]
-    assert.deepEqual(filter.agent_id, agentId)
-    assert.deepEqual(filter.handover_status, { $ne: 'handed_over' })
-    assert.deepEqual(filter.collect_date, { $lte: existingToDate })
-    assert.deepEqual(filter.created_at, { $lte: confirmedAt })
-    assert.deepEqual(update, { $set: { handover_status: 'handed_over', handover_id: handoverId } })
+    assert.equal(updateManyMock.mock.calls.length, 0)
 
     assert.deepEqual(pointer.mock.calls[0][1].$max, { last_handover_date: requestedToDate })
     assert.deepEqual(res.body.lastHandoverDate, requestedToDate)

@@ -4,6 +4,7 @@ import passwordIcon from '../assets/password-icon.svg'
 import FormField from './FormField'
 import PasswordRulesList from './PasswordRulesList'
 import { isNewPasswordReady } from '../utils/passwordRules'
+import PasswordInput from './PasswordInput'
 
 export default function PasswordResetForm({ onBack, onVerify, onReset }) {
   const [step, setStep] = useState('verify')
@@ -143,7 +144,7 @@ export default function PasswordResetForm({ onBack, onVerify, onReset }) {
           </FormField>
 
           <FormField htmlFor="new-password" icon={passwordIcon} label="New password">
-            <input
+            <PasswordInput
               autoComplete="new-password"
               disabled={isSubmitting}
               id="new-password"
@@ -151,7 +152,6 @@ export default function PasswordResetForm({ onBack, onVerify, onReset }) {
               name="newPassword"
               onChange={(event) => setNewPassword(event.target.value)}
               required
-              type="password"
               value={newPassword}
             />
           </FormField>
@@ -161,7 +161,7 @@ export default function PasswordResetForm({ onBack, onVerify, onReset }) {
             icon={passwordIcon}
             label="Confirm password"
           >
-            <input
+            <PasswordInput
               autoComplete="new-password"
               disabled={isSubmitting}
               id="confirm-password"
@@ -169,7 +169,6 @@ export default function PasswordResetForm({ onBack, onVerify, onReset }) {
               name="confirmPassword"
               onChange={(event) => setConfirmPassword(event.target.value)}
               required
-              type="password"
               value={confirmPassword}
             />
           </FormField>

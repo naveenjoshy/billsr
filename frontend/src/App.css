@@ -223,6 +223,24 @@
   display: block;
 }
 
+.password-input {
+  border-radius: inherit;
+  align-items: center;
+  display: flex;
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  position: relative;
+  width: 100%;
+}
+
+span.password-input input {
+  flex: 1;
+  min-width: 0;
+  padding-right: 44px;
+  width: 100%;
+}
+
 .submit-button {
   align-items: center;
   background: #ff633b;

@@ -3,6 +3,7 @@ import passwordIcon from '../assets/password-icon.svg'
 import FormField from './FormField'
 import PasswordRulesList from './PasswordRulesList'
 import { isNewPasswordReady } from '../utils/passwordRules'
+import PasswordInput from './PasswordInput'
 
 export default function SetPasswordForm({ user, onSubmit, onCancel }) {
   const [newPassword, setNewPassword] = useState('')
@@ -36,26 +37,24 @@ export default function SetPasswordForm({ user, onSubmit, onCancel }) {
 
       <form className="login-form reset-form" onSubmit={handleSubmit}>
         <FormField htmlFor="first-new-password" icon={passwordIcon} label="New password">
-          <input
+          <PasswordInput
             autoComplete="new-password"
             disabled={isSubmitting}
             id="first-new-password"
             maxLength={72}
             onChange={(event) => setNewPassword(event.target.value)}
             required
-            type="password"
             value={newPassword}
           />
         </FormField>
         <FormField htmlFor="first-confirm-password" icon={passwordIcon} label="Confirm password">
-          <input
+          <PasswordInput
             autoComplete="new-password"
             disabled={isSubmitting}
             id="first-confirm-password"
             maxLength={72}
             onChange={(event) => setConfirmPassword(event.target.value)}
             required
-            type="password"
             value={confirmPassword}
           />
         </FormField>

@@ -1,11 +1,10 @@
 // src/components/LoginForm.jsx
-import { useState } from 'react';
 import emailIcon from '../assets/email-icon.svg';
-import eyeIcon from '../assets/eye-icon.svg';
 import loginIcon from '../assets/login-icon.svg';
 import passwordIcon from '../assets/password-icon.svg';
 import BrandHeader from './BrandHeader';
 import FormField from './FormField';
+import PasswordInput from './PasswordInput';
 
 export default function LoginForm({
   onSubmit,
@@ -13,8 +12,6 @@ export default function LoginForm({
   statusMessage,
   isSubmitting,
 }) {
-  const [passwordVisible, setPasswordVisible] = useState(false);
-
   const handleSubmit = (e) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
@@ -42,25 +39,14 @@ export default function LoginForm({
         </FormField>
 
         <FormField htmlFor="password" icon={passwordIcon} label="Password">
-          <input
+          <PasswordInput
             autoComplete="current-password"
             id="password"
             name="password"
             placeholder="••••••••••••"
             required
-            type={passwordVisible ? 'text' : 'password'}
             disabled={isSubmitting}
           />
-          <button
-            aria-label={passwordVisible ? 'Hide password' : 'Show password'}
-            aria-pressed={passwordVisible}
-            className="visibility-toggle"
-            onClick={() => setPasswordVisible((visible) => !visible)}
-            type="button"
-            disabled={isSubmitting}
-          >
-            <img src={eyeIcon} alt="" />
-          </button>
         </FormField>
 
         <button className="submit-button" type="submit" disabled={isSubmitting}>

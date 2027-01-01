@@ -152,7 +152,7 @@ export default function AgentTransactionConfirmationPage({
     const cleanPhone = recipientPhone ? recipientPhone.replace(/[^0-9+]/g, '') : ''
     const shortSms = buildTransactionSmsMessage({
       bankName,
-      isDuplicate: false,
+      isDuplicate,
       isDeposit,
       amount: amountVal,
       customerName,

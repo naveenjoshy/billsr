@@ -364,7 +364,7 @@ export default function BankTransactionLedgerPage({
     const rows = transactions.map((t) => [
       t.transactId,
       t.receiptNo,
-      t.collectDate ? new Date(t.collectDate).toISOString() : '',
+      csvCell(t.collectDate ? formatDateTimeDDMMYYYY(t.collectDate) : ''),
       csvCell(t.customer),
       csvCell(t.accountNo),
       csvCell(t.customerShop || t.customerId),
