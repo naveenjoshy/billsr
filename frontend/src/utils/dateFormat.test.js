@@ -1,8 +1,14 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY, istDayEnd, istDayKey, istDayStart } from './dateFormat.js'
+import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY, istDayEnd, istDayKey, istDayStart, lastDaysRange } from './dateFormat.js'
 
 describe('IST day keys', () => {
+  it('counts today as one of the last days', () => {
+    const now = new Date('2026-12-30T00:30:00+05:30')
+    assert.deepEqual(lastDaysRange(7, now), { from: '2026-12-24', to: '2026-12-30' })
+    assert.deepEqual(lastDaysRange(30, now), { from: '2026-12-01', to: '2026-12-30' })
+  })
+
   it('gives the India day, not the UTC day, just after IST midnight', () => {
     // 00:30 IST on 9 December is still 8 December in UTC.
     assert.equal(istDayKey(new Date('2026-12-09T00:30:00+05:30')), '2026-12-09')

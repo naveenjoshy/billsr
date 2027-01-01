@@ -70,7 +70,7 @@ Billsr is a financial operations platform engineered for banks, co-operative cre
 
 ### Prerequisites
 
-- **Node.js**: v18.0.0 or higher
+- **Node.js**: v20.19.0 or higher (22 recommended)
 - **npm**: v9.0.0 or higher
 - **MongoDB**: MongoDB 5.2 or later (the agent list uses `$topN`). A running local MongoDB instance or MongoDB Atlas connection URI
   - Money writes use multi-document transactions, which only work on a **replica set**. A local server must be started with a replica set name (for example `mongod --replSet rs0`, then run `rs.initiate()` once in `mongosh`). Atlas clusters are already replica sets.

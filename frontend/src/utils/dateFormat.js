@@ -6,6 +6,12 @@ export const istDayKey = (value = new Date()) => {
   return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(date)
 }
 
+// The last `days` India days, today included, as 'YYYY-MM-DD' bounds.
+export const lastDaysRange = (days, now = new Date()) => ({
+  from: istDayKey(new Date(new Date(now).getTime() - (days - 1) * 24 * 60 * 60 * 1000)),
+  to: istDayKey(now),
+})
+
 // First and last instant of an IST day given as 'YYYY-MM-DD'.
 export const istDayStart = (day) => new Date(`${day}T00:00:00+05:30`)
 export const istDayEnd = (day) => new Date(`${day}T23:59:59+05:30`)

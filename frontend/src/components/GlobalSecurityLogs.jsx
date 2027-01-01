@@ -13,7 +13,7 @@ import './GlobalSecurityLogs.css'
 import securityIcon from '../assets/super-admin/nav-security.svg'
 import searchIcon from '../assets/super-admin/search.svg'
 import calendarIcon from '../assets/super-admin/authority-calendar.svg'
-import { istDayKey } from '../utils/dateFormat'
+import { istDayKey, lastDaysRange } from '../utils/dateFormat'
 import { Loader } from './Loader'
 
 const PAGE_SIZE = 50
@@ -58,10 +58,17 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
   // Secondary Filters
   const [typeFilter, setTypeFilter] = useState('all')
   const [searchTerm, setSearchTerm] = useState('')
+  // What is sent to the server: the typed text, once typing pauses.
+  const [search, setSearch] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchTerm.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [searchTerm])
 
   // Log Events Data & Loading
   const [logs, setLogs] = useState([])
   const [isLoading, setIsLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [isAgentsLoading, setIsAgentsLoading] = useState(false)
   const [isCustomersLoading, setIsCustomersLoading] = useState(false)
   const [selectedLogDetail, setSelectedLogDetail] = useState(null)
@@ -160,19 +167,22 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
         startDate: startDate || undefined,
         endDate: endDate || undefined,
         type: typeFilter !== 'all' ? typeFilter : undefined,
-        search: searchTerm.trim() || undefined,
+        search: search || undefined,
       })
       // Ignore a reply that arrives after a newer request was sent.
       if (requestId !== latestRequest.current) return
+      setLoadFailed(false)
       setLogs(res?.events || [])
       setPageInfo({ totalCount: res?.totalCount || 0, totalPages: res?.totalPages || 1 })
     } catch (err) {
       console.error('Error fetching global audit logs:', err)
+      if (requestId !== latestRequest.current) return
+      setLoadFailed(true)
       setLogs([])
     } finally {
       setIsLoading(false)
     }
-  }, [page, selectedBankId, selectedAgentId, selectedCustomerId, startDate, endDate, typeFilter, searchTerm])
+  }, [page, selectedBankId, selectedAgentId, selectedCustomerId, startDate, endDate, typeFilter, search])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -183,7 +193,7 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPage(1)
-  }, [selectedBankId, selectedAgentId, selectedCustomerId, startDate, endDate, typeFilter, searchTerm])
+  }, [selectedBankId, selectedAgentId, selectedCustomerId, startDate, endDate, typeFilter, search])
 
   // Date Preset Handler
   const handlePresetSelect = (presetKey) => {
@@ -197,14 +207,10 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
       const todayStr = istDayKey(now)
       setStartDate(todayStr)
       setEndDate(todayStr)
-    } else if (presetKey === '7days') {
-      const past = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
-      setStartDate(istDayKey(past))
-      setEndDate(istDayKey(now))
-    } else if (presetKey === '30days') {
-      const past = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
-      setStartDate(istDayKey(past))
-      setEndDate(istDayKey(now))
+    } else if (presetKey === '7days' || presetKey === '30days') {
+      const { from, to } = lastDaysRange(presetKey === '7days' ? 7 : 30, now)
+      setStartDate(from)
+      setEndDate(to)
     }
   }
 
@@ -218,6 +224,7 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
     setEndDate('')
     setTypeFilter('all')
     setSearchTerm('')
+    setSearch('')
   }
 
   // Active filter count
@@ -234,11 +241,10 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
 
   // Statistics Summary
   const stats = useMemo(() => {
-    const total = logs.length
     const warnings = logs.filter((l) => l.type === 'warning').length
     const critical = logs.filter((l) => l.type === 'danger').length
     const transactions = logs.filter((l) => l.type === 'transaction').length
-    return { total, warnings, critical, transactions }
+    return { warnings, critical, transactions }
   }, [logs])
 
   // Export CSV
@@ -326,37 +332,37 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
         <div className="gsl-kpi-card kpi-total">
           <span className="gsl-kpi-label">TOTAL AUDIT EVENTS</span>
           <div className="gsl-kpi-val-row">
-            <strong>{stats.total}</strong>
+            <strong>{loadFailed ? '—' : pageInfo.totalCount}</strong>
             <span className="gsl-kpi-tag">Recorded</span>
           </div>
-          <span className="gsl-kpi-desc">Global event streams captured</span>
+          <span className="gsl-kpi-desc">All records matching the filters</span>
         </div>
 
         <div className="gsl-kpi-card kpi-warning">
           <span className="gsl-kpi-label">SECURITY ALERTS</span>
           <div className="gsl-kpi-val-row">
-            <strong>{stats.warnings}</strong>
+            <strong>{loadFailed ? '—' : stats.warnings}</strong>
             <span className="gsl-kpi-tag amber">Alert</span>
           </div>
-          <span className="gsl-kpi-desc">Limits, warnings &amp; cancellations</span>
+          <span className="gsl-kpi-desc">Limits, warnings &amp; cancellations, on this page</span>
         </div>
 
         <div className="gsl-kpi-card kpi-critical">
           <span className="gsl-kpi-label">SUSPENSIONS &amp; LOCKS</span>
           <div className="gsl-kpi-val-row">
-            <strong>{stats.critical}</strong>
+            <strong>{loadFailed ? '—' : stats.critical}</strong>
             <span className="gsl-kpi-tag red">Critical</span>
           </div>
-          <span className="gsl-kpi-desc">Tenant, license &amp; agent lockdowns</span>
+          <span className="gsl-kpi-desc">Tenant, license &amp; agent lockdowns, on this page</span>
         </div>
 
         <div className="gsl-kpi-card kpi-tx">
           <span className="gsl-kpi-label">CBS TRANSACTIONS</span>
           <div className="gsl-kpi-val-row">
-            <strong>{stats.transactions}</strong>
+            <strong>{loadFailed ? '—' : stats.transactions}</strong>
             <span className="gsl-kpi-tag blue">Ledger</span>
           </div>
-          <span className="gsl-kpi-desc">Collections &amp; payout audit entries</span>
+          <span className="gsl-kpi-desc">Collections &amp; payouts, on this page</span>
         </div>
       </section>
 
@@ -545,14 +551,22 @@ export default function GlobalSecurityLogs({ initialBanks = [] }) {
       {/* 4. Audit Log Records Table */}
       <section className="gsl-table-card">
         <div className="gsl-table-header-bar">
-          <div className="gsl-table-count">
+          {!loadFailed && <div className="gsl-table-count">
             Showing <strong>{logs.length ? (page - 1) * PAGE_SIZE + 1 : 0}–{(page - 1) * PAGE_SIZE + logs.length}</strong> of <strong>{pageInfo.totalCount}</strong> security audit records
-          </div>
+          </div>}
         </div>
 
         {isLoading ? (
           <div className="gsl-loading-state">
             <Loader />
+          </div>
+        ) : loadFailed ? (
+          <div className="gsl-empty-state" role="alert">
+            <h3>Could Not Load Audit Events</h3>
+            <p>The records were not received, so this is not an empty log. Check the connection and try again.</p>
+            <button type="button" className="gsl-btn gsl-btn-primary" onClick={fetchLogs}>
+              Try again
+            </button>
           </div>
         ) : logs.length === 0 ? (
           <div className="gsl-empty-state">
