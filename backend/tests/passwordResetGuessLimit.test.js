@@ -46,30 +46,4 @@ describe('password reset guess limit', () => {
     assert.equal((await User.findById(user._id).lean()).password_hash, 'old-hash')
     assert.equal(await OtpChallenge.countDocuments({ target: email }), 0)
   })
-
-  it('lets an agent or bank reset the password only once a day', async () => {
-    const email = 'daily@example.com'
-    const user = await User.create({ userID: 'DLY1', name: 'Daily User', role: 'Bank', email, password_hash: 'old-hash' })
-    const reset = async (newPassword) => {
-      await OtpChallenge.create({
-        channel: 'email',
-        target: email,
-        purpose: 'password_reset',
-        code_hash: hashOtpCode({ code: '123456', target: email, purpose: 'password_reset' }),
-        requested_by: user._id,
-        expires_at: new Date(Date.now() + 5 * 60 * 1000),
-      })
-      const res = createMockRes()
-      await resetPassword({ ip: '203.0.113.10', body: { email, otp: '123456', newPassword, confirmPassword: newPassword } }, res)
-      return res.statusCode
-    }
-
-    assert.equal(await reset('Stronger#Pass99'), 200)
-    const { password_hash: first } = await User.findById(user._id).lean()
-    assert.equal(await reset('Another#Pass99'), 429)
-    assert.equal((await User.findById(user._id).lean()).password_hash, first)
-
-    await User.updateOne({ _id: user._id }, { password_reset_at: new Date(Date.now() - 25 * 60 * 60 * 1000) })
-    assert.equal(await reset('Another#Pass99'), 200)
-  })
 })

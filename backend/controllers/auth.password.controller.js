@@ -20,8 +20,6 @@ import {
   verifyOtpHash,
 } from '../utils/otp.js'
 
-const RESET_INTERVAL_MS = 24 * 60 * 60 * 1000
-
 // Stored emails are trimmed and lowercased by the schema, so this uses the email index.
 async function findActiveUserByEmail(email) {
   return User.findOne({ email: normalizeEmail(email), is_active: { $ne: false } })
@@ -161,12 +159,6 @@ export async function resetPassword(req, res) {
     }
 
     clearFailures(failureKey)
-    // Told only to someone holding a valid code, so it does not reveal accounts to strangers.
-    if (['Agent', 'Bank'].includes(user.role) && Date.now() - user.password_reset_at?.getTime() < RESET_INTERVAL_MS) {
-      return res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json({
-        message: 'The password can be reset only once a day. Please try again later.',
-      })
-    }
     // Only the request that removes the code goes on, so parallel requests cannot reset twice.
     const { deletedCount } = await OtpChallenge.deleteOne({ _id: challenge._id })
     if (!deletedCount) {
@@ -178,7 +170,7 @@ export async function resetPassword(req, res) {
     // Only the event is logged: never the password or its hash.
     const bankId = (await Agent.findOne({ user_id: user._id }).select('bank_id').lean())?.bank_id ?? null
     await withAuditTransaction(async (session) => {
-      await User.updateOne({ _id: user._id }, { $set: { password_hash, password_reset_at: now, 'audit_trail.modified_at': now } }, { session })
+      await User.updateOne({ _id: user._id }, { $set: { password_hash, 'audit_trail.modified_at': now } }, { session })
       await AuditLog.create([{
         bank_id: bankId,
         collection_name: 'users',

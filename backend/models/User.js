@@ -9,7 +9,6 @@ const UserSchema = new mongoose.Schema({
   password_hash: { type: String, required: true },
   role: { type: String, required: true, enum: ['Superadmin', 'Bank', 'Agent'] },
   is_active: { type: Boolean, default: true },
-  password_reset_at: { type: Date, default: null },
   first_login_at: { type: Date, default: null },
   last_login_at: { type: Date, default: null },
   audit_trail: {

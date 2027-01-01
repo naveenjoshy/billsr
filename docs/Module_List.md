@@ -282,7 +282,6 @@ The agent works in the field using the native Android app (`AndroidApp/`, Kotlin
 **Endpoints:** `POST /api/auth/first-login-password`.
 
 ### SH-3. Forgot Password
-**Limit:** an agent or bank login can reset its password once in 24 hours.
 **Features:** request a one-time code by email, then set a new password. The request response does not reveal whether the email exists.
 **Endpoints:** `POST /api/auth/password-reset/send-otp`, `POST /api/auth/password-reset`.
 
